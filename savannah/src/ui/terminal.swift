@@ -8,9 +8,10 @@
 
 import AppKit
 
-/// The browser's half in Rust hears of the key, with the window's number, and of the agents.
+/// The browser's half in Rust hears of the key, with the window's number, of the agents, and of a right click.
 private var pressed: (@convention(c) (Int) -> Void)?
-private var changed: (@convention(c) (Int32, Int32, Int32) -> Void)?
+private var changed: (@convention(c) (Int32, Int32, Int32, Int32) -> Void)?
+private var asked: (@convention(c) () -> Void)?
 private var program = ""
 private var folder = ""
 
@@ -22,10 +23,10 @@ private func byTheUser(_ event: NSEvent) -> Bool {
 @_cdecl("savannah_terminal_prepare")
 public func savannahTerminalPrepare(
   _ path: UnsafePointer<CChar>, _ data: UnsafePointer<CChar>, _ onKey: @escaping @convention(c) (Int) -> Void,
-  _ onChange: @escaping @convention(c) (Int32, Int32, Int32) -> Void
+  _ onChange: @escaping @convention(c) (Int32, Int32, Int32, Int32) -> Void, _ onMenu: @escaping @convention(c) () -> Void
 ) {
   guard pressed == nil else { return }
-  (program, folder, pressed, changed) = (String(cString: path), String(cString: data), onKey, onChange)
+  (program, folder, pressed, changed, asked) = (String(cString: path), String(cString: data), onKey, onChange, onMenu)
   // ⌃⌘T, and nothing else, opens it. It isn't one of the browser's commands, which can be run in other ways.
   NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
     guard event.keyCode == 17, event.modifierFlags.intersection([.command, .control, .option, .shift]) == [.command, .control],
@@ -46,7 +47,8 @@ public func savannahTerminalView() -> UnsafeMutableRawPointer? {
   return Unmanaged.passUnretained(SavannahTerminal.shared).toOpaque()
 }
 
-/// 0 ends it, 1 picks an agent, 2 starts that one again, 3 is the panel's colour.
+/// 0 ends it, 1 picks an agent, 2 starts that one anew, 3 is the panel's colour,
+/// 4 unloads an agent and 5 quits its session.
 @_cdecl("savannah_terminal_do")
 public func savannahTerminalDo(_ what: Int32, _ first: Int32, _ second: Int32) {
   let terminal = SavannahTerminal.shared
@@ -54,7 +56,9 @@ public func savannahTerminalDo(_ what: Int32, _ first: Int32, _ second: Int32) {
   case 0: terminal.stop()
   case 1: terminal.say("pick \(first)")
   case 2: terminal.say("again")
-  default: terminal.dress("look \(first) \(second)")
+  case 3: terminal.dress("look \(first) \(second)")
+  case 4: terminal.say("unload \(first)")
+  default: terminal.say("quit \(first)")
   }
 }
 
@@ -115,7 +119,7 @@ final class SavannahTerminal: NSView, NSTextInputClient {
     (running, pipe) = (nil, nil)
     picture?.removeFromSuperlayer()
     picture = nil
-    changed?(-1, 0, -1)
+    changed?(-1, 0, 0, -1)
   }
 
   /// Not on the main thread: a terminal that hangs must not hang the browser.
@@ -144,7 +148,7 @@ final class SavannahTerminal: NSView, NSTextInputClient {
     if words.count == 2, words[0] == "picture", let id = UInt32(words[1]) { return show(id) }
     let numbers = words.dropFirst().compactMap { Int32($0) }
     switch (words.first, numbers.count) {
-    case ("agents", 3): changed?(numbers[0], numbers[1], numbers[2])
+    case ("agents", 4): changed?(numbers[0], numbers[1], numbers[2], numbers[3])
     case ("cursor", 1):
       pointer = [NSCursor.arrow, .iBeam, .pointingHand][min(max(Int(numbers[0]), 0), 2)]
       window?.invalidateCursorRects(for: self)
@@ -245,11 +249,10 @@ final class SavannahTerminal: NSView, NSTextInputClient {
     press(true, 1, event)
   }
   override func mouseUp(with event: NSEvent) { press(false, 1, event) }
-  override func rightMouseDown(with event: NSEvent) { press(true, 2, event) }
-  override func rightMouseUp(with event: NSEvent) { press(false, 2, event) }
+  /// The agent's own menu, and not the agent's to have.
+  override func rightMouseDown(with event: NSEvent) { asked?() }
   override func mouseMoved(with event: NSEvent) { move(event) }
   override func mouseDragged(with event: NSEvent) { move(event) }
-  override func rightMouseDragged(with event: NSEvent) { move(event) }
 
   override func scrollWheel(with event: NSEvent) {
     let exact = event.hasPreciseScrollingDeltas

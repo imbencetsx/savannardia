@@ -23,6 +23,7 @@
     "slots": [
       { "slot": "menus.page", "mode": "append", "view": "src/reload-menu.tsx" },
       { "slot": "settings.section", "key": "appearance", "mode": "append", "view": "src/appearance.tsx" },
+      { "slot": "settings.section", "key": "automations", "mode": "append", "view": "src/terminal.tsx" },
       { "slot": "settings.section", "key": "advanced", "mode": "append", "view": "src/spoof-mode.tsx" }
     ],
     "commands": [

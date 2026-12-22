@@ -13,6 +13,9 @@ enum Told: Equatable {
     case focus(Bool)
     case pick(Int)
     case again
+    /// Ends an agent, for its session to go on later, or for good.
+    case unload(Int)
+    case quit(Int)
     case key(action: Int, mods: Int, used: Int, code: Int, plain: Int, composing: Bool, text: String?)
     /// What an input method is still at.
     case mark(String?)
@@ -46,7 +49,8 @@ enum Link {
         let far = -10_000_000...10_000_000, flag = 0...1, mods = 0...1023
         let ranges: [String: [ClosedRange<Int>]] = [
             "size": [1...20_000, 1...20_000, 1...8], "look": [flag, 0...0xFFFFFF], "show": [flag], "focus": [flag],
-            "pick": [0...Agent.allCases.count - 1], "again": [], "mouse": [far, far, mods], "button": [flag, 1...3, mods],
+            "pick": [0...Agent.allCases.count - 1], "again": [], "unload": [0...Agent.allCases.count - 1],
+            "quit": [0...Agent.allCases.count - 1], "mouse": [far, far, mods], "button": [flag, 1...3, mods],
             "wheel": [far, far, 0...15],
         ]
         guard let range = ranges[name], let n = numbers(rest, range) else { return nil }
@@ -57,6 +61,8 @@ enum Link {
         case "focus": return .focus(n[0] == 1)
         case "pick": return .pick(n[0])
         case "again": return .again
+        case "unload": return .unload(n[0])
+        case "quit": return .quit(n[0])
         case "mouse": return .mouse(n[0], n[1], mods: n[2])
         case "button": return .button(down: n[0] == 1, button: n[1], mods: n[2])
         default: return .wheel(n[0], n[1], how: n[2])
@@ -108,8 +114,9 @@ enum Link {
     enum Said {
         /// The layer to show, by the window server's number for it.
         case picture(UInt32)
-        /// Which agents are there and which run, a bit for each, and the one that is picked, or -1.
-        case agents(installed: Int, running: Int, picked: Int)
+        /// Which agents are there, which run and which have a session to go back to,
+        /// a bit for each, and the one that is picked, or -1.
+        case agents(installed: Int, running: Int, kept: Int, picked: Int)
         case cursor(Int)
         /// Where an input method's own window goes, in points from the top left.
         case caret(Int, Int, Int)
@@ -118,7 +125,7 @@ enum Link {
     static func say(_ said: Said) {
         let line = switch said {
         case .picture(let id): "picture \(id)\n"
-        case .agents(let installed, let running, let picked): "agents \(installed) \(running) \(picked)\n"
+        case .agents(let installed, let running, let kept, let picked): "agents \(installed) \(running) \(kept) \(picked)\n"
         case .cursor(let kind): "cursor \(kind)\n"
         case .caret(let x, let y, let height): "caret \(x) \(y) \(height)\n"
         }

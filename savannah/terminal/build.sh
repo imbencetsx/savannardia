@@ -52,7 +52,7 @@ cp "$here/Info.plist" "$out/Contents/Info.plist"
 xcrun swiftc -O -wmo -swift-version 5 -target arm64-apple-macos14.0 -module-name Terminal \
   -I "$library/Headers" "$here"/*.swift "$library/libghostty.a" \
   -framework AppKit -framework Carbon -framework CoreText -framework Metal -framework QuartzCore -framework IOSurface \
-  -framework GameController -lc++ -Xlinker -dead_strip -o "$out/Contents/MacOS/Terminal"
+  -framework GameController -lsqlite3 -lc++ -Xlinker -dead_strip -o "$out/Contents/MacOS/Terminal"
 strip -Sx "$out/Contents/MacOS/Terminal"
 # Hardened, so nothing can be loaded into it from outside.
 codesign --force --options runtime --sign "${SAVANNAH_IDENTITY:--}" "$out" 2>/dev/null

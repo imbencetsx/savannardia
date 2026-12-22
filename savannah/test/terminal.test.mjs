@@ -70,3 +70,22 @@ test("no agent starts with a shell or with servers other than the browser's", ()
   assert.match(part("case .opencode:\n            let settings", "case .agy"), /"\*": "ask"[^]*"bash": "deny"/);
   assert.match(part("offerServer(path)\n", "}\n"), /"--sandbox"[^]*command\(\*\)/);
 });
+
+test("a session goes on after its agent was unloaded, and only until it is quit", { skip: !mac }, () => {
+  const folder = mkdtempSync(join(tmpdir(), "savannah-session-"));
+  try {
+    const program = join(folder, "check");
+    execFileSync("xcrun", ["swiftc", "-swift-version", "5", "-parse-as-library", "-o", program, "-lsqlite3", file("terminal/Session.swift"), file("test/fixtures/terminal-session.swift")]);
+    const { status, stdout } = spawnSync(program, [folder], { encoding: "utf8" });
+    assert.equal(status, 0, stdout);
+  } finally {
+    rmSync(folder, { recursive: true });
+  }
+});
+
+test("dragging the terminal's edge doesn't drag the window", () => {
+  const panel = read("src/ui/terminal.rs");
+  for (const id of ["savannah-terminal", "savannah-terminal-edge"]) {
+    assert.match(panel.split(`.id("${id}")`)[1].split(".absolute()")[0], /\.occlude\(\)/, id);
+  }
+});

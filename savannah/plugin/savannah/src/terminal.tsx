@@ -1,0 +1,37 @@
+import type { ViewContext } from "ardia/ui";
+import { Group, Row, useControls } from "./controls.tsx";
+import { useFeatures, type Feature } from "./features.tsx";
+import { setAgent } from "./schema.ts";
+import { useAgents } from "./use-agents.ts";
+import { useSettings } from "./use-settings.ts";
+
+const TERMINAL: Feature[] = [
+  ["terminal", "Terminal", "⌃⌘T opens your AI agents beside the page. They see which page you’re on."],
+];
+
+export default function Terminal(_props: {}, cx: ViewContext<{}>) {
+  const controls = useControls(cx);
+  const { Several, onKeyDown } = controls;
+  const settings = useSettings(cx);
+  const { rows, slider } = useFeatures(controls, settings);
+  const { profiles, agents } = useAgents(cx);
+  const { terminal, terminalAgents } = settings.get();
+  return (
+    <div onKeyDown={onKeyDown} class="flex flex-col">
+      <Group title="Terminal and AI agents" detail="Right-click an agent to unload it and go on later, or to quit its session.">
+        {rows(TERMINAL)}
+        {profiles.map(({ id, name }) => (
+          <Row title={profiles.length > 1 ? `Agents in ${name}` : "Agents"} detail="Only these show in it." off={!terminal}>
+            <Several
+              options={agents}
+              values={terminalAgents[id] ?? []}
+              off={!terminal}
+              onChange={(agent, on) => void settings.update(setAgent(id, agent, on))}
+            />
+          </Row>
+        ))}
+        {slider("terminalWidth", "Terminal width", "You can also drag its edge.")}
+      </Group>
+    </div>
+  );
+}

@@ -59,9 +59,13 @@ final class Screen {
             pick(Agent.allCases[index])
         case .again:
             if let picked {
-                terminals.removeValue(forKey: picked)?.end()
+                end(picked, for: .good)
                 pick(picked)
             }
+        case .unload(let index):
+            end(Agent.allCases[index], for: .now)
+        case .quit(let index):
+            end(Agent.allCases[index], for: .good)
         case .key(let action, let mods, let used, let code, let plain, let composing, let text):
             current?.key(action: action, mods: mods, used: used, code: code, plain: plain, composing: composing, text: text)
         case .mark(let text):
@@ -114,12 +118,18 @@ final class Screen {
         tell()
     }
 
-    func ended(_ terminal: Terminal) {
-        guard terminals[terminal.agent] === terminal else { return }
-        terminals.removeValue(forKey: terminal.agent)
-        terminal.end()
-        if picked == terminal.agent { picked = nil }
+    private enum Span { case now, good }
+
+    private func end(_ agent: Agent, for span: Span) {
+        if span == .good { agent.quitSession() }
+        terminals.removeValue(forKey: agent)?.end()
+        if picked == agent { picked = nil }
         tell()
+    }
+
+    /// The agent was quit in the terminal, with its session.
+    func ended(_ terminal: Terminal) {
+        if terminals[terminal.agent] === terminal { end(terminal.agent, for: .good) }
     }
 
     private func tell() {
@@ -128,6 +138,7 @@ final class Screen {
         }
         Link.say(.agents(
             installed: bits(installed ?? []), running: bits(Array(terminals.keys)),
+            kept: bits(Agent.allCases.filter(\.hasSession)),
             picked: picked.flatMap { Agent.allCases.firstIndex(of: $0) } ?? -1))
     }
 }

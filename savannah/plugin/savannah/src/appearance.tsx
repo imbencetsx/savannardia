@@ -1,11 +1,9 @@
 import type { ViewContext } from "ardia/ui";
 import { Group, Row, useControls } from "./controls.tsx";
+import { useFeatures, type Feature } from "./features.tsx";
 import { sidebarButtons } from "./pictures.ts";
-import { NAV_ICON, NUMBERS, setAgent, type Adjustable, type Switchable } from "./schema.ts";
-import { useAgents } from "./use-agents.ts";
+import { NAV_ICON } from "./schema.ts";
 import { useSettings } from "./use-settings.ts";
-
-type Feature = [name: Switchable, title: string, detail: string];
 
 const BARS: Feature[] = [
   ["longAddress", "Longer address bar", "Opens wide enough for a whole URL, without the info button."],
@@ -27,39 +25,14 @@ const POP_UPS: Feature[] = [
   ["accentColors", "Savannah's accent colors", "As strong as the sidebar shows them. Only the glow is vivid."],
 ];
 
-const TERMINAL: Feature[] = [
-  ["terminal", "Terminal", "⌃⌘T opens your AI agents beside the page. They see which page you’re on."],
-];
-
 export default function Appearance(_props: {}, cx: ViewContext<{}>) {
-  const { Switch, Slider, Choice, Several, Pictures, onKeyDown } = useControls(cx);
+  const controls = useControls(cx);
+  const { Slider, Choice, Pictures, onKeyDown } = controls;
   const settings = useSettings(cx);
-  const { profiles, agents } = useAgents(cx);
-  const { navIconSize, terminal, terminalAgents } = settings.get();
+  const { rows, slider } = useFeatures(controls, settings);
+  const { navIconSize } = settings.get();
   const setSize = (next: number | null) => {
     if (next !== settings.get().navIconSize) void settings.update((doc) => (doc.navIconSize = next));
-  };
-  const rows = (features: Feature[]) =>
-    features.map(([name, title, detail]) => (
-      <Row title={title} detail={detail}>
-        <Switch on={settings.get()[name]} onChange={(on) => void settings.update((doc) => (doc[name] = on))} />
-      </Row>
-    ));
-  const slider = (name: Adjustable, title: string, detail: string, unit = "") => {
-    const { min, max, step } = NUMBERS[name];
-    const value = settings.get()[name];
-    return (
-      <Row title={title} detail={detail}>
-        <Slider
-          value={(value - min) / (max - min)}
-          label={`${value}${unit}`}
-          onChange={(at) => {
-            const next = Math.round((min + at * (max - min)) / step) * step;
-            if (next !== settings.get()[name]) void settings.update((doc) => (doc[name] = next));
-          }}
-        />
-      </Row>
-    );
   };
   return (
     <div onKeyDown={onKeyDown} class="flex flex-col">
@@ -82,20 +55,6 @@ export default function Appearance(_props: {}, cx: ViewContext<{}>) {
         {rows(POP_UPS)}
         {slider("glassColor", "Color strength", "At 100% the glass is as colorful as the sidebar.", "%")}
         {slider("glassSolid", "Glass solidness", "Lower lets more of the page through.", "%")}
-      </Group>
-      <Group title="Savannah terminal" detail="It runs apart from the browser and starts when you first open it.">
-        {rows(TERMINAL)}
-        {profiles.map(({ id, name }) => (
-          <Row title={profiles.length > 1 ? `Agents in ${name}` : "Agents"} detail="Only these show in it." off={!terminal}>
-            <Several
-              options={agents}
-              values={terminalAgents[id] ?? []}
-              off={!terminal}
-              onChange={(agent, on) => void settings.update(setAgent(id, agent, on))}
-            />
-          </Row>
-        ))}
-        {slider("terminalWidth", "Terminal width", "You can also drag its edge.")}
       </Group>
       <Group title="Savannah sidebar buttons">
         <Pictures

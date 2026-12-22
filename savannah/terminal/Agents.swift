@@ -85,10 +85,11 @@ enum Agent: String, CaseIterable {
         else { stop("That agent isn't installed.") }
         unsetenv("SAVANNAH_AGENT")
         chdir(folder)
-        // What `login` says about the last login goes.
-        print("\u{1B}[H\u{1B}[2J", terminator: "")
+        // What `login` says about the last login goes, from above the first line too.
+        print("\u{1B}[H\u{1B}[2J\u{1B}[3J", terminator: "")
         fflush(stdout)
-        let arguments = [path] + agent.locked(path)
+        let session = agent.session(path)
+        let arguments = [path] + agent.locked(path, session)
         var list = arguments.map { strdup($0) } + [nil]
         execv(path, &list)
         stop("\(agent.name) couldn't be started.")
@@ -99,14 +100,14 @@ enum Agent: String, CaseIterable {
         exit(1)
     }
 
-    private func locked(_ path: String) -> [String] {
+    private func locked(_ path: String, _ session: String?) -> [String] {
         let tools: [String: Any] = ["command": Agent.command, "args": ["mcp"], "env": ["ARDIA_DATA_DIR": Agent.data]]
         switch self {
         case .claude:
             return [
                 "--restricted", "--strict-mcp-config", "--mcp-config", json(["mcpServers": [Agent.server: tools]]),
                 "--append-system-prompt", Agent.lesson,
-            ]
+            ] + (session.map { ["--resume", $0] } ?? [])
 
         case .codex:
             // It adds to the servers in its settings, so the others are turned off by name.
@@ -127,7 +128,7 @@ enum Agent: String, CaseIterable {
                 "\(ours).command=\(json(Agent.command))", "\(ours).args=[\"mcp\"]", "\(ours).enabled=true",
                 "\(ours).env={ARDIA_DATA_DIR=\(json(Agent.data))}",
             ]
-            return ["--sandbox", "read-only", "--ask-for-approval", "on-request", "--no-daemon"] + off + settings.flatMap { ["-c", $0] }
+            return (session.map { ["resume", $0] } ?? []) + ["--sandbox", "read-only", "--ask-for-approval", "on-request", "--no-daemon"] + off + settings.flatMap { ["-c", $0] }
 
         case .opencode:
             let settings: [String: Any] = [
@@ -142,13 +143,14 @@ enum Agent: String, CaseIterable {
                 ]],
             ]
             setenv("OPENCODE_CONFIG_CONTENT", json(settings), 1)
-            return ["--standalone"]
+            return ["--standalone"] + (session.map { ["--session", $0] } ?? [])
 
         case .agy:
             offerServer(path)
             // The name of a file only Antigravity reads.
             try? Agent.lesson.write(toFile: Agent.folder + "/GEMINI.md", atomically: true, encoding: .utf8)
             return ["--sandbox", "--settings", json(["permissions": ["deny": ["command(*)"]], "enableTerminalSandbox": true])]
+                + (session.map { ["--conversation", $0] } ?? [])
         }
     }
 
@@ -166,14 +168,14 @@ enum Agent: String, CaseIterable {
         if answer.lowercased().hasPrefix("y") { _ = Agent.run(path, ["mcp", "add", Agent.server, Agent.command, "mcp"], patience: 20) }
     }
 
-    private func json(_ value: Any) -> String {
+    func json(_ value: Any) -> String {
         let data = try? JSONSerialization.data(withJSONObject: value, options: [.fragmentsAllowed, .withoutEscapingSlashes, .sortedKeys])
         return String(decoding: data ?? Data(), as: UTF8.self)
     }
 
     /// What a program prints in the time it is given. `end` comes twice, and nothing is waited for after
     /// it: what a shell starts in the background may keep its output open for good.
-    private static func run(_ path: String, _ arguments: [String], patience: Double, until end: String? = nil) -> Data {
+    static func run(_ path: String, _ arguments: [String], patience: Double, until end: String? = nil) -> Data {
         let process = Process(), pipe = Pipe()
         process.executableURL = URL(fileURLWithPath: path)
         process.arguments = arguments

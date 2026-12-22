@@ -10,7 +10,13 @@ use objc2::msg_send;
 const PROGRAM: &str = "Helpers/Terminal.app/Contents/MacOS/Terminal";
 const LIBRARY: &CStr = c"@executable_path/../Frameworks/libardia_popovers.dylib";
 
-type Prepare = unsafe extern "C" fn(*const c_char, *const c_char, extern "C" fn(isize), extern "C" fn(i32, i32, i32));
+type Prepare = unsafe extern "C" fn(
+    *const c_char,
+    *const c_char,
+    extern "C" fn(isize),
+    extern "C" fn(i32, i32, i32, i32),
+    extern "C" fn(),
+);
 
 pub fn prepare(data_dir: &Path) {
     if connect(data_dir).is_none() {
@@ -39,7 +45,9 @@ fn connect(data_dir: &Path) -> Option<()> {
     let program = CString::new(program.to_str()?).ok()?;
     let data = CString::new(data_dir.to_str()?).ok()?;
     panel::connect(panel::Terminal {
-        prepare: Box::new(move || unsafe { prepare(program.as_ptr(), data.as_ptr(), panel::pressed, panel::changed) }),
+        prepare: Box::new(move || unsafe {
+            prepare(program.as_ptr(), data.as_ptr(), panel::pressed, panel::changed, panel::asked)
+        }),
         window: |window| {
             crate::host_window::backend::ns_window_of(window)
                 .map_or(0, |window| unsafe { msg_send![&window, windowNumber] })

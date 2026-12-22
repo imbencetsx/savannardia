@@ -15,11 +15,12 @@ use ardia_theme::tokens::icon_button;
 use futures::StreamExt as _;
 use futures::channel::mpsc::{UnboundedSender, unbounded};
 use gpui::{
-    AnyElement, App, Focusable as _, InteractiveElement, IntoElement, NativeView,
-    ParentElement, StatefulInteractiveElement, Styled, Window, div, prelude::*,
+    AnyElement, App, Div, DragMoveEvent, Focusable as _, InteractiveElement, IntoElement, MouseButton, NativeView,
+    ParentElement, Stateful, StatefulInteractiveElement, Styled, Window, div, prelude::*,
 };
 
 use super::bar::glass_button;
+use crate::host::{NativeMenuItem, UiHost};
 use crate::look::Palette;
 use crate::popovers::side_panel::body_corners;
 use crate::primitives::controls::{CloseButton, EmptyDrag, IconButton};
@@ -42,6 +43,8 @@ const BUTTON: f32 = 28.0;
 const START_WIDTH: f32 = 190.0;
 /// The least of the page that is left beside it.
 const PAGE: f32 = 360.0;
+/// How much of its card its edge can be grabbed by.
+const INSIDE: f32 = 4.0;
 
 pub type View = unsafe extern "C" fn() -> *mut c_void;
 pub type Act = unsafe extern "C" fn(i32, i32, i32);
@@ -49,6 +52,8 @@ const END: i32 = 0;
 const PICK: i32 = 1;
 const AGAIN: i32 = 2;
 const LOOK: i32 = 3;
+const UNLOAD: i32 = 4;
+const QUIT: i32 = 5;
 
 /// The app's half (`savannah/src/terminal.rs`).
 pub struct Terminal {
@@ -64,10 +69,14 @@ static WAKE: OnceLock<UnboundedSender<()>> = OnceLock::new();
 /// The number of the window it is open in, or 0.
 static OPEN_IN: AtomicIsize = AtomicIsize::new(0);
 static STARTED: AtomicBool = AtomicBool::new(false);
-/// A bit for each agent that is there (-1 until it has looked), and for each that runs, and the one shown.
+/// A bit for each agent that is there (-1 until it has looked), for each that runs,
+/// and for each with a session to go back to. Then the one shown.
 static INSTALLED: AtomicI32 = AtomicI32::new(-1);
 static RUNNING: AtomicI32 = AtomicI32::new(0);
+static KEPT: AtomicI32 = AtomicI32::new(0);
 static PICKED: AtomicI32 = AtomicI32::new(-1);
+/// Whether the terminal was right-clicked, for the next frame to open the menu.
+static ASKED: AtomicBool = AtomicBool::new(false);
 
 #[derive(Default)]
 struct Shown {
@@ -76,8 +85,9 @@ struct Shown {
     opening: bool,
     /// The profile whose agent it was last opened with, none when it has just been opened.
     profile: String,
-    /// The width while its edge is dragged.
+    /// The width while its edge is dragged, and how far off the edge it was grabbed.
     dragged: Option<f32>,
+    grabbed: f32,
 }
 
 thread_local! {
@@ -114,13 +124,19 @@ fn toggle(window: isize) {
 
 /// The terminal's own news: which agents are there, which run, and which is shown.
 /// None known is that it has ended, and its card goes with it. ⌃⌘T starts it again.
-pub extern "C" fn changed(installed: i32, running: i32, picked: i32) {
+pub extern "C" fn changed(installed: i32, running: i32, kept: i32, picked: i32) {
     if installed < 0 {
         OPEN_IN.store(0, Ordering::Relaxed);
     }
     INSTALLED.store(installed, Ordering::Relaxed);
     RUNNING.store(running, Ordering::Relaxed);
+    KEPT.store(kept, Ordering::Relaxed);
     PICKED.store(picked, Ordering::Relaxed);
+    wake();
+}
+
+pub extern "C" fn asked() {
+    ASKED.store(true, Ordering::Relaxed);
     wake();
 }
 
@@ -290,13 +306,19 @@ pub fn card(c: &Chrome, room: Rect, window: &mut Window, cx: &mut App) -> Option
     if picked.is_some() && SHOWN.with_borrow_mut(|shown| std::mem::take(&mut shown.opening)) {
         window.focus(&view.focus_handle(cx), cx);
     }
-    let right = !c.layout.trailing;
-    let outer = if right { room.right() } else { room.x };
+    if ASKED.swap(false, Ordering::Relaxed)
+        && let Some(agent) = picked
+    {
+        let host = c.host.clone();
+        window.defer(cx, move |_, cx| menu(&*host, agent, cx));
+    }
     let body = div().flex_1().min_h_0().relative();
     let body = if picked.is_some() { body.child(view) } else { body.child(start(c, &mine)) };
     Some(
         div()
             .id("savannah-terminal")
+            // Ardia drags the window by what is beside the page, which this is over.
+            .occlude()
             .absolute()
             .left(px(room.x))
             .top(px(room.y))
@@ -308,7 +330,7 @@ pub fn card(c: &Chrome, room: Rect, window: &mut Window, cx: &mut App) -> Option
             .flex_col()
             .child(header(c, &mine, picked))
             .child(body)
-            .child(edge(right, outer))
+            .child(edge(c, room))
             .into_any_element(),
     )
 }
@@ -343,14 +365,15 @@ fn header(c: &Chrome, mine: &Mine, picked: Option<usize>) -> AnyElement {
                     let quiet = running & 1 << index == 0;
                     let name = name.split(' ').next().unwrap_or(name);
                     let label = button(name, p, None).when(quiet, |label| label.text_color(p.text_secondary));
-                    glass_button(id, label.id(name).on_click(move |_, _, _| pick(&profile, index)), c.look, Some(index) == picked)
+                    let label = label.id(name).on_click(move |_, _, _| pick(&profile, index));
+                    glass_button(id, with_menu(c, label, index), c.look, Some(index) == picked)
                 })),
         )
         .when(picked.is_some(), |row| {
             row.child(
                 IconButton::new("terminal-again", Icon::Reload, p)
                     .size(icon_button::S)
-                    .tooltip("Start Again", p)
+                    .tooltip("New Session", p)
                     .on_click(|_, _, _| act(AGAIN, 0, 0)),
             )
         })
@@ -360,6 +383,37 @@ fn header(c: &Chrome, mine: &Mine, picked: Option<usize>) -> AnyElement {
                 .on_click(|_, _, _| toggle(0)),
         )
         .into_any_element()
+}
+
+/// What a right click offers: to end the agent and keep its session, or both.
+fn menu(host: &dyn UiHost, agent: usize, cx: &mut App) {
+    let has = |of: &AtomicI32| of.load(Ordering::Relaxed) & 1 << agent != 0;
+    let mut items = Vec::new();
+    if has(&RUNNING) {
+        items.push(NativeMenuItem::new("unload", "Unload", "moon.zzz"));
+    }
+    if has(&RUNNING) || has(&KEPT) {
+        items.push(NativeMenuItem::new("quit", "Quit Session", "xmark"));
+    }
+    if items.is_empty() {
+        return;
+    }
+    let Some(chosen) = host.show_menu(items) else {
+        return;
+    };
+    cx.spawn(async move |_| match chosen.await {
+        Ok(Some(id)) => act(if id == "unload" { UNLOAD } else { QUIT }, agent as i32, 0),
+        _ => {}
+    })
+    .detach();
+}
+
+fn with_menu(c: &Chrome, button: Stateful<Div>, agent: usize) -> Stateful<Div> {
+    let host = c.host.clone();
+    button.on_mouse_down(MouseButton::Right, move |_, _, cx| {
+        cx.stop_propagation();
+        menu(&*host, agent, cx);
+    })
 }
 
 /// Starts or shows an agent, which its profile has from then on.
@@ -399,8 +453,10 @@ fn start(c: &Chrome, mine: &Mine) -> AnyElement {
         Some("Looking for your agents…")
     } else if offered.is_empty() {
         Some("No agent is installed yet")
+    } else if offered.iter().any(|agent| KEPT.load(Ordering::Relaxed) & 1 << agent != 0) {
+        Some("Unloaded agents go on where you left them")
     } else {
-        new.then_some("Choose more in Settings, Appearance")
+        new.then_some("Choose more in Settings, Automations")
     };
     div()
         .absolute()
@@ -414,34 +470,46 @@ fn start(c: &Chrome, mine: &Mine) -> AnyElement {
         .children(offered.into_iter().map(|index| {
             let (id, name) = AGENTS[index];
             let profile = mine.profile.clone();
-            let label = button(name, c.p, Some(START_WIDTH)).id(name);
-            glass_button(id, label.on_click(move |_, _, _| pick(&profile, index)), c.look, false)
+            let label = button(name, c.p, Some(START_WIDTH)).id(name).on_click(move |_, _, _| pick(&profile, index));
+            glass_button(id, with_menu(c, label, index), c.look, false)
         }))
         .children(note.map(|note| TextRole::Supporting.apply(div()).text_color(c.p.text_secondary).child(note)))
         .into_any_element()
 }
 
-/// The side towards the page, to drag its width by.
-fn edge(right: bool, outer: f32) -> AnyElement {
+/// The side towards the page, to drag its width by: the whole gap between the two
+/// and a little of the card.
+fn edge(c: &Chrome, room: Rect) -> AnyElement {
+    let gap = c.layout.frame.split_gap.max(INSIDE);
+    let right = !c.layout.trailing;
+    // How far into this the card's own edge is, and the side of the card that stays.
+    let (at, outer) = if right { (gap, room.right()) } else { (INSIDE, room.x) };
     div()
         .id("savannah-terminal-edge")
+        .occlude()
         .absolute()
         .top_0()
         .bottom_0()
-        .when(right, |edge| edge.left(px(-4.0)))
-        .when(!right, |edge| edge.right(px(-4.0)))
-        .w(px(8.0))
+        .when(right, |edge| edge.left(px(-gap)))
+        .when(!right, |edge| edge.right(px(-gap)))
+        .w(px(gap + INSIDE))
         .cursor(gpui::CursorStyle::ResizeLeftRight)
-        .on_drag(Dragged, |_, _, _, cx| cx.new(|_| EmptyDrag))
-        .on_drag_move(move |event: &gpui::DragMoveEvent<Dragged>, window, _| {
+        .on_drag(Dragged, move |_, from, _, cx| {
+            let from = crate::scale::points(from.x) - at;
+            SHOWN.with_borrow_mut(|shown| shown.grabbed = from);
+            cx.new(|_| EmptyDrag)
+        })
+        .on_drag_move(move |event: &DragMoveEvent<Dragged>, window, _| {
             let x = crate::scale::points(event.event.position.x);
-            let width = if right { outer - x } else { x - outer };
-            let width = ardia_theme::savannah::terminal_width(width);
-            SHOWN.with_borrow_mut(|shown| shown.dragged = Some(width));
+            SHOWN.with_borrow_mut(|shown| {
+                let edge = x - shown.grabbed;
+                let width = if right { outer - edge } else { edge - outer };
+                shown.dragged = Some(ardia_theme::savannah::terminal_width(width));
+            });
             window.refresh();
         })
         .on_drop(|_: &Dragged, _, _| keep_width())
-        .on_mouse_up_out(gpui::MouseButton::Left, |_, _, _| keep_width())
+        .on_mouse_up_out(MouseButton::Left, |_, _, _| keep_width())
         .into_any_element()
 }
 
