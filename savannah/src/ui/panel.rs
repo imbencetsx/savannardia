@@ -20,6 +20,8 @@ pub use draw::panel;
 
 use crate::msg::Msg;
 use crate::native_popover::PopoverEvent;
+use crate::settings::SettingsDestination;
+use crate::settings::rows::Pane;
 use crate::site::model::SitePanel;
 use crate::site::spec::{ActionSpec, ExtensionSpec, PanelSpec, RowSpec};
 use crate::window::chrome::Chrome;
@@ -84,9 +86,9 @@ pub fn spec(c: &Chrome, tab: &Tab, data: &SitePanel, full: PanelSpec) -> PanelSp
 
 fn actions(c: &Chrome, tab: &Tab, host: Option<String>, full: Vec<ActionSpec>) -> Vec<ActionSpec> {
     let bookmarked = crate::bookmarks_bar::tab_is_bookmarked(c.state, tab);
-    let spoofed = host
+    let rule = host
         .as_ref()
-        .is_some_and(|host| super::get().spoof_rule(host).is_some());
+        .and_then(|host| super::get().spoof_rule(host).cloned());
     let share = full.into_iter().find(|action| action.id == "site-share");
     vec![
         ActionSpec {
@@ -110,14 +112,21 @@ fn actions(c: &Chrome, tab: &Tab, host: Option<String>, full: Vec<ActionSpec>) -
             } else {
                 SPOOF_UNAVAILABLE
             },
-            symbol: if spoofed {
+            symbol: if rule.is_some() {
                 "theatermasks.fill"
             } else {
                 "theatermasks"
             },
             title: "Spoof Mode for This Site",
-            on: spoofed,
-            msgs: Vec::new(),
+            on: rule.is_some(),
+            // On by a parent site's rule: that rule is changed in Settings.
+            msgs: match (rule, host) {
+                (Some((site, _)), Some(host)) if site != host => {
+                    let spoof = SettingsDestination::pane(Pane::Advanced);
+                    vec![Msg::CloseOverlays, Msg::SettingsTo(spoof)]
+                }
+                _ => Vec::new(),
+            },
         },
         ActionSpec {
             id: "savannah-capture",
@@ -195,7 +204,10 @@ fn flip_spoof(cx: &mut App) {
     let Some(host) = SHOWN.with_borrow(|shown| shown.now.as_ref().map(|now| now.2.clone())) else {
         return;
     };
-    let on = super::get().spoof_rule(&host).is_none();
+    let on = match super::get().spoof_rule(&host) {
+        Some((site, _)) if *site != host => return,
+        rule => rule.is_none(),
+    };
     if !ardia_theme::savannah::set_spoof(&host, on) {
         log::warn!("[savannah] Spoof Mode couldn't be saved");
     }

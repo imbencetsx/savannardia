@@ -15,8 +15,9 @@ struct Live;
 impl Global for Live {}
 
 /// Redraws every window when a setting changes. Safe to call on every render.
+/// Not in tests: those are many apps in one process, each with its own thread.
 pub fn keep_live(cx: &mut App) {
-    if cx.has_global::<Live>() {
+    if cfg!(test) || cx.has_global::<Live>() {
         return;
     }
     cx.set_global(Live);

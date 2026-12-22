@@ -107,6 +107,15 @@ fn pressing_the_masks_saves_spoof_mode_and_shows_it(cx: &mut TestAppContext) {
     press(&browser, cx, SPOOF);
     assert_eq!(native(&browser)["body"]["actions"][1]["on"], false);
     assert_eq!(popover(&browser), Some(Popover::SiteControls));
+
+    let parent = r#"{"spoof":{"sites":[{"host":"spoofed.example","subdomains":true}]}}"#;
+    std::fs::write(&file, parent).expect("the settings file");
+    ardia_theme::savannah::reload();
+    let browser = open(cx, "https://mail.spoofed.example/", true);
+    assert_eq!(native(&browser)["body"]["actions"][1]["on"], true);
+    press(&browser, cx, SPOOF);
+    assert_eq!(popover(&browser), None);
+    assert_eq!(std::fs::read_to_string(&file).expect("the file"), parent);
     let _ = std::fs::remove_file(file);
 }
 

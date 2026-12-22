@@ -105,4 +105,14 @@ said "WARNING" && said "src/bar.rs" || no "it names the file"
 works "status answers" status
 said "newest    v1.2.0" || no "status knows the newest release"
 works "replay answers" replay 30
+
+app="$(cd "$ours" && pwd)/build/[savannardia].app/Contents/MacOS/ardia"
+(exec -a "$app" sleep 60) &
+pid=$!
+sleep 0.2
+works "the app is found by its name with brackets" stop
+said "^stopped" || no "it says it stopped it"
+if wait "$pid" 2>/dev/null; then no "and it is stopped"; else ok "and it is stopped"; fi
+works "stopping nothing is fine" stop
+said "isn't running" || no "it says there was nothing"
 printf '%s passed\n' "$passed"

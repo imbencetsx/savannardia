@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>savannardia · Owner’s guide</title>
+<style>
+:root{color-scheme:light dark;--paper:#faf9f5;--ink:#252722;--muted:#60635c;--rule:#d6d7ce;--wash:#efefe9;--accent:#00685e}
+@media(prefers-color-scheme:dark){:root{--paper:#191b1a;--ink:#e8e9e3;--muted:#b0b6af;--rule:#414641;--wash:#242825;--accent:#80d5c1}}
+*{box-sizing:border-box}
+body{margin:auto;padding:0 4vw 6rem;max-width:70rem;background:var(--paper);color:var(--ink);font:1.04rem/1.6 system-ui,sans-serif;display:grid;grid-template-columns:13rem minmax(0,42rem);justify-content:center;gap:6vw;overflow-wrap:anywhere}
+nav{position:sticky;top:0;align-self:start;padding:4.5rem 0 1rem;max-height:100vh;overflow:auto;background:var(--paper);font-size:.92rem}
+nav a{display:block;color:var(--muted);text-decoration:none;padding:.35rem 0}
+nav a:hover, a{color:var(--accent);text-underline-offset:.18em}
+nav b,small{display:block;font:bold .76rem/1.6 system-ui;letter-spacing:.13em;text-transform:uppercase;color:var(--accent);margin-bottom:1rem}
+main{min-width:0}
+section{padding:2.4rem 0;border-bottom:1px solid var(--rule)}
+section:first-child{padding-top:4.5rem}
+h1,h2{font:normal clamp(2rem,4vw,2.7rem)/1.12 Georgia,serif;letter-spacing:-.03em;margin:0 0 1.3rem}
+h1{font-size:clamp(2.6rem,6vw,4rem)}
+h3{font-size:1.15rem;line-height:1.35;margin:1.9rem 0 .45rem}
+p{margin:.65rem 0}li{margin:.55rem 0}ul,ol{padding-left:1.4rem}
+li::marker,dt{color:var(--accent);font-weight:600}
+code{font:.9em/1.55 ui-monospace,Menlo,monospace}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--wash);padding:.85rem 1rem;border-radius:.25rem;font-size:1rem;user-select:all}
+blockquote{border-left:2px solid var(--accent);padding-left:1rem;margin:1rem 0;color:var(--muted)}
+figure{margin:2rem 0 .5rem;font-size:.94rem;text-align:center}
+figure div{border-block:1px solid var(--rule);padding:.7rem 0}
+figure strong{display:block;color:var(--accent);padding:.3rem}
+dd{margin:0 0 .85rem}
+@media(max-width:850px){body{display:block;max-width:44rem;padding-inline:5vw}nav{display:flex;gap:1rem;white-space:nowrap;align-items:center;padding:.5rem 0;border-bottom:1px solid var(--rule)}nav b{margin:0}section{scroll-margin-top:4rem}section:first-child{padding-top:2rem}}
+@media print{nav{display:none}body{display:block}h2,h3{break-after:avoid}}
+</style>
+</head>
+<body>
+<nav aria-label="Contents">
+<b>Contents</b>
+<a href="#start">The fork</a>
+<a href="#update">Update</a>
+<a href="#undo">Undo</a>
+<a href="#repair">When it stops</a>
+<a href="#features">Features</a>
+<a href="#map">Inside Ardia</a>
+<a href="#add">Make a change</a>
+<a href="#habits">Maintenance</a>
+<a href="#ci">GitHub checks</a>
+<a href="#limits">Limits</a>
+<a href="#commands">Commands</a>
+</nav>
+<main>
+<section id="start">
+<small>macOS · Owner’s guide</small>
+<h1>savannardia</h1>
+<p>Ardia supplies the browser. Savannah adds a few controls and changes how parts of the window look. The trick to keeping up with Ardia is to leave its files untouched on <code>main</code>, the fork’s working branch.</p>
+<p>A patch is a saved edit. At build time the script applies these edits to a separate copy of Ardia. Most just call a function in our folder.</p>
+<figure aria-label="How the app is assembled">
+<div>Ardia on main &nbsp; + &nbsp; <code>savannah/patches/</code></div>
+<strong>↓</strong>
+<div>Patched copy in <code>build/tree/</code> &nbsp; + &nbsp; native code in <code>savannah/src/</code></div>
+<strong>↓</strong>
+<div>Compiled browser &nbsp; + &nbsp; bundled plugin from <code>savannah/plugin/savannah/</code></div>
+<strong>↓ &nbsp; build/[savannardia].app</strong>
+</figure>
+</section>
+<section id="update">
+<small>01 / Routine</small>
+<h2>One command to update</h2>
+<pre><code>./savannah.sh update</code></pre>
+<p>Run commands from the repository root. Commit your changes first. Save any edits in <code>build/tree</code> as patches. Quit the installed fork before installation. For an easy way back, <a href="#undo">mark the current version</a> first.</p>
+<p><b>First build?</b> See <a href="../README.md">README.md</a> for Xcode, Rust, Node and pnpm setup. Allow disk space for a second source tree, the downloaded engine and build files.</p>
+<ol>
+<li><b>Fetch and merge.</b> The script contacts Ardia’s repository, called <code>upstream</code>. Network speed matters here. It chooses the highest local version tag starting with v and a digit, skipping names containing a hyphen. The merge is usually quick. You’ll see <code>merged</code> or <code>already has</code>.</li>
+<li><b>Check the patches.</b> After a new merge, Git tries each patch in order. This is local and usually brief. Each gets <code>ok</code> or <code>BROKEN</code>. If the release was already present, sync skips this step.</li>
+<li><b>Compare versions.</b> A quick read of the installed app’s saved Git revision can end the update here with <code>the installed app is up to date</code>.</li>
+<li><b>Build.</b> The script prepares the patched copy and runs Ardia’s macOS build. Fetching the matching Chromium engine and compiling Rust usually take the longest, especially the first time. Follow <code>build/build.log</code>. The script bundles the plugin, signs the app and verifies the signature.</li>
+<li><b>Install.</b> A local copy replaces <code>/Applications/[savannardia].app</code>. Quit the app before updating. If installation stops because it is running, quit it and run just the command below. The build is already done.</li>
+</ol>
+<pre><code>./savannah.sh install</code></pre>
+</section>
+<section id="undo">
+<h2>Go back one version</h2>
+<p><b>Before updating</b>, mark a known good, committed version. Start with a clean working folder. A Git branch is a name for that point in history. This example uses a fresh name. If it already exists, choose another in both commands. Back up browser data separately before a major upgrade.</p>
+<pre><code>git status --short</code></pre>
+<p>If this lists changes, commit them before making the branch.</p>
+<pre><code>git branch savannah-before-update HEAD</code></pre>
+<p><code>HEAD</code> means the current commit.</p>
+<p><b>After updating</b>, quit the fork. Make a separate working copy of the marked version in an unused sibling folder. Build and install from there.</p>
+<pre><code>git worktree add --detach ../savannah-before savannah-before-update
+cd ../savannah-before
+./savannah.sh build &amp;&amp; ./savannah.sh install</code></pre>
+<p>This restores the app only. Your main folder keeps the merge. Return there for the next update. Running <code>update</code> in the old copy would bring the release back in. There is no automatic backup of the old app. A newer profile may be incompatible with an older engine. Use <code>run</code> to test on scratch data first.</p>
+</section>
+<section id="repair">
+<small>02 / Recovery</small>
+<h2>When an update stops</h2>
+<p>Start with the first error. A failed Git merge is aborted. A successful merge followed by a broken patch stays in history. In the examples below, use the patch name printed by the tool, without <code>.patch</code>.</p>
+<h3>1. A patch no longer fits</h3>
+<p>For example, <code>BROKEN 20-loading-glow</code> means Git could not place our drawing call. Work on the first failure first.</p>
+<pre><code>./savannah.sh fix 20-loading-glow</code></pre>
+<p>Open the file after <code>conflict:</code> in <code>build/tree</code>. Keep Ardia’s new logic, restore the small call to our code and remove the conflict markers. If you see <code>not placed:</code>, find the replacement function and add the call by hand. The patch header describes its purpose.</p>
+<pre><code>./savannah.sh save 20-loading-glow
+./savannah.sh check</code></pre>
+<p>Look for <code>saved</code> and then <code>ok</code>. Repeat for any remaining failures. Review the patch folder including <code>BASE</code>, which records the revision used to save the patches.</p>
+<blockquote>Read savannah/AGENTS.md. Repair 20-loading-glow in build/tree. Preserve Ardia’s new logic. Save the smallest hook, check all patches and show me the diff.</blockquote>
+<h3>2. Rust reports an error in savannah/src</h3>
+<p>Look in <code>build/build.log</code> for the first <code>error</code> and the file and line below it. A message like <code>no method named</code> often means Ardia renamed a function. Find how Ardia calls it now in <code>build/tree</code>. Edit our real file in <code>savannah/src</code> directly.</p>
+<pre><code>./savannah.sh compile</code></pre>
+<p>Wait for <code>it compiles</code>. No patch save is needed for our own files.</p>
+<blockquote>Read savannah/AGENTS.md and the first Rust error in build/build.log. Find the current API in build/tree. Adapt our code in savannah/src and verify with ./savannah.sh compile.</blockquote>
+<h3>3. Ardia already has the feature</h3>
+<p>There’s no automatic warning. Even an <code>ok</code> patch can leave two controls for one feature. Compare the upstream behavior first. For example, if Ardia ever ships the same glow, start with a clean build tree and remove our version.</p>
+<pre><code>git rm savannah/patches/20-loading-glow.patch savannah/src/ui/glow.rs</code></pre>
+<p>Delete <code>pub mod glow;</code> in <code>savannah/src/ui/mod.rs</code>. Remove the switch, the <code>loadingGlow</code> setting and its Rust counterpart <code>loading_glow</code> from readers and tests. Then verify.</p>
+<pre><code>./savannah.sh check &amp;&amp; ./savannah.sh compile
+./savannah.sh test</code></pre>
+<blockquote>Compare Ardia’s loading indicator with ours. If it covers the same need, remove our glow patch, module, settings row and stale references. Check, compile and test. Leave Ardia’s files untouched on main.</blockquote>
+<p><b>Finish any repair.</b> Review and commit the repair first or sync will say <code>commit your changes first</code>. Then retry.</p>
+<pre><code>./savannah.sh update</code></pre>
+</section>
+<section id="features">
+<small>03 / Field guide</small>
+<h2>Find or remove a feature</h2>
+<p>To turn a feature off, use its control. For permanent removal, the native files below are in <code>savannah/src/ui/</code>. Patch names refer to <code>savannah/patches/</code>. Plugin paths start at <code>savannah/plugin/savannah/</code>.</p>
+<p>When deleting a native feature, remove its patch, file and <code>pub mod</code> declaration in <code>mod.rs</code> together. Clean up its settings in <code>savannah/src/theme.rs</code>, plugin <code>src/schema.ts</code> and the corresponding view. Update tests in <code>savannah/test/</code>. Keep <code>00-core.patch</code>, which connects the shared code.</p>
+<h3>Navigation icon size</h3>
+<p><b>Settings → Appearance → Savannah.</b> The slider changes back, forward and reload from 8 to 24 points. Stop scales with reload. The buttons keep their hit areas. Turn on <b>Use the default icon size</b> for Ardia’s sizing.</p>
+<p>Remove <code>nav.rs</code>, <code>10-nav-icons.patch</code> and both rows in <code>src/appearance.tsx</code>. Move the patch’s <code>keep_live(cx)</code> call to another common drawing path first. It refreshes windows for all settings.</p>
+<h3>Glow while loading</h3>
+<p><b>Settings → Appearance → Savannah → Glow while loading.</b> The profile colors follow page progress under the address bar. Switch it off for Ardia’s drawing. Remove <code>glow.rs</code>, <code>20-loading-glow.patch</code> and the row in <code>src/appearance.tsx</code> as in <a href="#repair">recovery</a>.</p>
+<h3>Liquid Glass sidebar</h3>
+<p><b>Settings → Profiles → Theme.</b> At the foot of the editor, turn on <b>Liquid Glass sidebar</b> for each profile you want. The switch appears only when the Mac supports the effect. Your profile tint stays on top.</p>
+<p>Remove <code>glass.rs</code>, <code>30-liquid-sidebar.patch</code> and <code>savannah/src/mac.rs</code>. Remove the Mac module and glass setup in <code>savannah/src/app.rs</code> too.</p>
+<h3>Compact site panel</h3>
+<p>Click Site Controls in the address bar. Use <b>All Site Controls</b> for the full panel, or turn off <b>Settings → Appearance → Savannah → Compact site panel</b> permanently.</p>
+<p>Remove <code>40-site-panel.patch</code>, <code>panel.rs</code>, <code>panel.swift</code>, the <code>panel/</code> folder and the row in <code>src/appearance.tsx</code>. Swift draws the native popover. Rust chooses its content and draws the fallback.</p>
+<h3>Spoof Mode</h3>
+<p>Use <b>Spoof Mode for This Site</b> in the compact panel or add a host in <b>Settings → Advanced → Spoof Mode</b>. Choose whether it covers subdomains. The switches and browser and system choices apply to listed sites. Remove a host to stop using it there. Save work first. Affected tabs reload when you change these settings.</p>
+<p>To retire it, remove its startup in <code>src/main.ts</code>, <code>src/spoof.ts</code>, the extension in <code>ext/</code> and its registration in <code>plugin.json</code>. Drop <code>50-hide-helper.patch</code>, which hides the helper from the toolbar and extensions menu. Remove the panel action and the Spoof Mode rows in <code>src/spoof-mode.tsx</code>. Keep a site list for Type Clipboard or retire it too.</p>
+<h3>Type Clipboard</h3>
+<p>Focus a field on a Spoof Mode site and press <b>Control–Command–V</b>. A keypress or click interrupts typing. Change <b>Typing speed</b> under <b>Settings → Advanced → Type Clipboard</b>. There’s no separate on switch.</p>
+<p>Remove <code>src/typing.ts</code>, <code>src/keystrokes.ts</code>, the startup in <code>src/main.ts</code>, the speed group in <code>src/spoof-mode.tsx</code> and the command and shortcut in <code>plugin.json</code>.</p>
+<h3>Reload Every</h3>
+<p>Right-click a page and choose <b>Reload Every</b>, or search the command bar for that phrase. Choose 1, 5, 15, 30 or 60 minutes. Choose <b>Off</b> to stop. The timer belongs to the tab and ends when it closes. It skips sleeping or loading tabs and checks for unsaved edits.</p>
+<p>Remove <code>src/reload-menu.tsx</code>, <code>src/reload.ts</code>, <code>src/reloads.ts</code>, the startup in <code>src/main.ts</code>, the page menu entry and reload commands in <code>plugin.json</code>.</p>
+</section>
+<section id="map">
+<small>04 / Code map</small>
+<h2>Inside Ardia</h2>
+<p>A Rust <em>crate</em> is a library or executable, much like a Swift package target. Follow a click on a sidebar tab through these folders under <code>crates/</code>.</p>
+<ol>
+<li><code>ardia-ui</code> draws the sidebar and settings with GPUI, Ardia’s native interface toolkit. <code>ardia-theme</code> supplies colors and measurements.</li>
+<li><code>ardia-app</code> coordinates windows and tab selection. <code>ardia-state</code> holds models and persistent state.</li>
+<li><code>ardia-engine</code> connects the app to ArdiaCore, the Chromium engine that runs the page. A sidebar change usually belongs in the interface. A change to what a site sees usually belongs in a page script.</li>
+<li><code>ardia-shell</code> runs plugin code. Ardia provides slots, named places where plugins can insert controls, such as a section in Settings.</li>
+</ol>
+<h3>Where changes live</h3>
+<p>The installed app normally uses <code>~/Library/Application Support/</code> followed by the <code>bundle_id</code> in <a href="../savannah.sh">savannah.sh</a>. The default folder for Ardia’s file-based configuration is <code>~/.config/ardia/</code>. An explicit <code>ARDIA_DATA_DIR</code> puts config under that directory instead.</p>
+<p>Our controls share <code>savannah.json</code> in the data folder. The plugin’s <code>src/settings.ts</code> and native <code>theme.rs</code> read changes and preserve unfamiliar keys when writing. At launch <code>app.rs</code> installs the bundled plugin in <code>Plugins/savannah/</code> when its build stamp changes. Keep permanent edits in the repository. A later bundle can replace the installed copy.</p>
+<p>Read more in <a href="../.agents/guides/architecture.md">.agents/guides/architecture.md</a>, <a href="../spec/plugins-v3.md">spec/plugins-v3.md</a>, <a href="../spec/config.md">spec/config.md</a> and <a href="../spec/privacy.md">spec/privacy.md</a>.</p>
+</section>
+<section id="add">
+<small>05 / Workshop</small>
+<h2>Make a change</h2>
+<h3>1. Try the plugin first</h3>
+<p>To add a ten-minute reload command, insert this entry before the five-minute entry in <code>plugin.json</code>.</p>
+<pre><code>{ "id": "savannah.reload.10", "title": "Reload Every 10 Minutes" },</code></pre>
+<p>The handler in <code>src/reload.ts</code> already reads the number from the command. Add <code>["10", "10m"],</code> after the five-minute choice in <code>src/reload-menu.tsx</code> for the menu too. Ardia reloads enabled plugin files when saved. For a quick trial, make the same edit in the scratch copy’s plugin folder. A build packages the repository copy for installation.</p>
+<h3>2. Change native drawing in our Rust</h3>
+<p>To slow down the glow, change the existing period in <code>savannah/src/ui/glow.rs</code> from 1.4 seconds to two. The <code>f32</code> type is Swift’s <code>Float</code>.</p>
+<pre><code>const PERIOD: f32 = 2.0;</code></pre>
+<p>No change to Ardia is needed. Build a quick copy and start it hidden on separate data.</p>
+<pre><code>./savannah.sh build --fast &amp;&amp; ./savannah.sh run</code></pre>
+<h3>3. Add a hook only when necessary</h3>
+<p>A hook is the call from Ardia into our file. Here’s how <code>10-nav-icons</code> connects the slider to native drawing. To inspect the existing edit, run</p>
+<pre><code>./savannah.sh tree</code></pre>
+<p>In <code>build/tree/crates/ardia-ui/src/content/nav_buttons.rs</code>, find <code>glyph</code>. The original icon call passed <code>side</code> directly. Our patch passes it through <code>nav::size</code>, which returns the chosen size or the original value.</p>
+<pre><code>crate::primitives::icons::icon(icon, crate::savannah::nav::size(side), color)</code></pre>
+<p>The line is already there. To extend this hook, edit only that feature in the patched copy, then save the actual edits.</p>
+<pre><code>./savannah.sh save 10-nav-icons
+./savannah.sh check</code></pre>
+<p>For a new feature choose an unused two-digit prefix and a short lowercase name. Save collects all edits in the copy. <code>build/tree/savannah</code> links directly to the real folder, so changes there need no patch.</p>
+</section>
+<section id="habits">
+<h2>Keep maintenance small</h2>
+<ul>
+<li>Never edit Ardia’s files on main. Keep the patch count low. Aim for one feature, one file, one patch and a one-line hook in a stable function.</li>
+<li>Prefer releases. After the first sync, to try the last fetched development branch without merging, run <code>./savannah.sh check upstream/main</code>. Plain <code>check</code> tests the current commit. Neither fetches.</li>
+<li>Run one Rust job at a time. Use scratch data for experiments. Never point a test run at a live profile.</li>
+<li>Commit work you want to keep. Use <code>build</code> and <code>install</code> directly when repackaging the same revision. The update shortcut compares commit IDs.</li>
+</ul>
+</section>
+<section id="ci">
+<h2>What GitHub checks</h2>
+<p><a href="../.github/workflows/savannah.yml">.github/workflows/savannah.yml</a> runs automatically at 05:23 UTC daily, manually from Actions, and on pushes to main touching <code>savannah/</code>, <code>savannah.sh</code>, the workflow or <code>version.env</code>.</p>
+<p>Linux merges the latest release in its own copy, checks patches and runs plugin and script tests. A separate check against <code>upstream/main</code> is an early warning and can fail without blocking the run. After Linux passes, macOS checks compilation. Scheduled runs skip that job when there was no new merge. Nothing gets installed on your Mac.</p>
+<p>GitHub’s standard runners are free for public repositories. Ardia’s own workflows depend on paid runners. The <code>quiet</code> job disables other workflows, including ones imported by future merges.</p>
+</section>
+<section id="limits">
+<h2>Limits worth knowing</h2>
+<ul>
+<li>The script looks for a signing identity and falls back to an ad hoc signature. macOS may ask for permissions again after an update. Set <code>SAVANNAH_SIGN</code> to a valid signing identity in your keychain to choose it explicitly.</li>
+<li>Ardia’s updater is disabled on purpose. Its update would replace this fork with Ardia.</li>
+<li>Spoof Mode can miss the earliest inline script in a frame from another origin. It can see the real identity. Screen-share spoofing is unverified.</li>
+<li>Leave usage sharing off. Reports go to Ardia’s makers. Ardia also documents a separate anonymous daily launch count for release builds that the sharing switch does not control.</li>
+</ul>
+</section>
+<section id="commands">
+<small>06 / Reference</small>
+<h2>Command sheet</h2>
+<p>Run one line at a time. The examples use a real patch name. Only use <code>fix</code> for a broken patch and <code>save</code> after an edit.</p>
+<dl>
+<dt><code>./savannah.sh help</code></dt><dd>Print the built-in guide. Also accepts <code>-h</code> and <code>--help</code>.</dd>
+<dt><code>./savannah.sh status</code></dt><dd>Compare local and installed versions and check patches. The default with no command.</dd>
+<dt><code>./savannah.sh update</code></dt><dd>Sync, build if needed and install.</dd>
+<dt><code>./savannah.sh sync</code></dt><dd>Fetch and merge only. An optional tag or branch selects another revision.</dd>
+<dt><code>./savannah.sh check</code></dt><dd>Try patches locally. Accepts an optional tag, branch or commit.</dd>
+<dt><code>./savannah.sh build</code></dt><dd>Make a release app. Add <code>--fast</code> for a development build. Unsaved edits in the build tree are included.</dd>
+<dt><code>./savannah.sh install</code></dt><dd>Replace the installed fork with the last build. Quit it first.</dd>
+<dt><code>./savannah.sh run</code></dt><dd>Start the built app hidden. Scratch data persists in <code>~/.savannardia-scratch</code> unless <code>SAVANNAH_DATA</code> overrides it.</dd>
+<dt><code>./savannah.sh stop</code></dt><dd>Request that the local build quit.</dd>
+<dt><code>./savannah.sh compile</code></dt><dd>Check Rust without packaging the app.</dd>
+<dt><code>./savannah.sh test</code></dt><dd>Run plugin and script tests. Add <code>--rust</code> for Savannah’s theme and interface tests too.</dd>
+<dt><code>./savannah.sh tree</code></dt><dd>Prepare the patched working copy for edits.</dd>
+<dt><code>./savannah.sh fix 20-loading-glow</code></dt><dd>Show conflicts in the working copy.</dd>
+<dt><code>./savannah.sh save 20-loading-glow</code></dt><dd>Record the edits as a patch and regenerate later patches.</dd>
+<dt><code>./savannah.sh replay 30</code></dt><dd>Sample recent Ardia history to estimate how often patches would apply. The default is 30 days.</dd>
+</dl>
+<a href="#start">Back to the beginning ↑</a>
+</section>
+</main>
+</body>
+</html>

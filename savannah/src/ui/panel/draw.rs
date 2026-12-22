@@ -185,7 +185,9 @@ fn tile(tile: ActionTile, id: &str, height: f32) -> gpui::Div {
 fn action_tile(c: &Chrome, action: &ActionSpec) -> AnyElement {
     let p = c.p;
     let press: Option<Click> = match action.id {
-        SPOOF => Some(crate::site::parts::click(|_, _, cx| flip_spoof(cx))),
+        SPOOF if action.msgs.is_empty() => {
+            Some(crate::site::parts::click(|_, _, cx| flip_spoof(cx)))
+        }
         id if id.ends_with(UNAVAILABLE) => None,
         _ => Some(emit_click(c, action.msgs.clone())),
     };

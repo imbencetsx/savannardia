@@ -271,8 +271,13 @@ cmd_build() {
   say "built build/$app_name.app"
 }
 
-# The app's name has brackets, which a pattern would read as a set of letters.
-running() { pgrep -f "$(printf '%s' "$1/Contents/MacOS/" | sed 's/[][.*^$]/\\&/g')"; }
+# The app $1's own process. Compared as plain text: its name has brackets, which a pattern would read as a set.
+running() {
+  ps -axo pid=,command= | at="$1/Contents/MacOS/" awk '
+    { pid = $1; sub(/^ *[0-9]+ +/, "") }
+    index($0, ENVIRON["at"]) == 1 { print pid; found = 1 }
+    END { exit !found }'
+}
 
 cmd_install() {
   local to="/Applications/$app_name.app"
@@ -295,7 +300,10 @@ cmd_run() {
   say "running hidden on $data"
 }
 
-cmd_stop() { running "$app" | xargs kill 2>/dev/null || say "it isn't running"; }
+cmd_stop() {
+  local pid
+  if pid="$(running "$app")"; then kill $pid; say "stopped"; else say "it isn't running"; fi
+}
 
 installed_commit() { plutil -extract SavannahCommit raw "/Applications/$app_name.app/Contents/Info.plist" 2>/dev/null || true; }
 
