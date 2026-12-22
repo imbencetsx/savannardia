@@ -1,0 +1,339 @@
+#!/usr/bin/env bash
+# savannardia: Ardia, with everything of ours in savannah/ and laid over it at
+# build time. Ardia's own files are never edited on main, so a new Ardia
+# always merges cleanly.
+#
+#   ./savannah.sh update          newest Ardia release in, checked, built, installed
+#   ./savannah.sh status          where things stand and what to do next
+#
+#   ./savannah.sh sync [REF]      merge the newest Ardia release (or REF, e.g. upstream/main)
+#   ./savannah.sh check [REF]     do the patches still apply (on REF, before merging it)?
+#   ./savannah.sh build [--fast]  build the app into build/ (--fast: quick, unoptimised)
+#   ./savannah.sh install         put the built app in /Applications
+#   ./savannah.sh run             open the built app hidden, on a scratch profile
+#   ./savannah.sh test            the plugin's and the tool's own tests
+#
+#   ./savannah.sh tree            write the patched sources to build/tree, to edit there
+#   ./savannah.sh save NAME       put the edits made in build/tree into patch NAME
+#   ./savannah.sh fix NAME        open a patch that no longer applies, conflicts marked
+#   ./savannah.sh replay [DAYS]   how the patches would have fared on Ardia's last DAYS days
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$root"
+patches="$root/savannah/patches"
+tree="$root/build/tree"
+app_name="[savannardia]"
+app="$root/build/$app_name.app"
+bundle_id="com.imbencetsx.savannardia"
+upstream_url="https://github.com/ardia-browser/ardia.git"
+core="00-core"
+
+say() { printf '%s\n' "$*"; }
+fail() { printf 'savannah: %s\n' "$*" >&2; exit 1; }
+
+scratch="$(mktemp -d "${TMPDIR:-/tmp}/savannah.XXXXXX")"
+trap 'rm -rf "$scratch"' EXIT
+
+names() { (cd "$patches" && ls ./*.patch 2>/dev/null | sed 's|^\./||; s|\.patch$||' | LC_ALL=C sort); }
+header() { [[ ! -f "$1" ]] || sed '/^diff --git /,$d' "$1"; }
+in_index() { local index="$1"; shift; GIT_INDEX_FILE="$index" git "$@"; }
+commit() {
+  GIT_AUTHOR_NAME=savannah GIT_AUTHOR_EMAIL=savannah@localhost GIT_AUTHOR_DATE='2000-01-01T00:00:00Z' \
+    GIT_COMMITTER_NAME=savannah GIT_COMMITTER_EMAIL=savannah@localhost GIT_COMMITTER_DATE='2000-01-01T00:00:00Z' \
+    git commit-tree "$@"
+}
+
+# Ardia's files at a commit, with savannah/ a link back to the one being worked on.
+base_tree() {
+  local index="$scratch/base.index" link
+  rm -f "$index"
+  in_index "$index" read-tree "$1"
+  in_index "$index" rm -rq --cached --ignore-unmatch savannah savannah.sh >/dev/null
+  link="$(printf '%s' ../../savannah | git hash-object -w --stdin)"
+  in_index "$index" update-index --add --cacheinfo "120000,$link,savannah"
+  in_index "$index" write-tree
+}
+
+# Tree $1 with patch file $2 on it. Prints the new tree, or fails and leaves why in $scratch/why.
+apply_to() {
+  local index="$scratch/apply.index"
+  rm -f "$index"
+  in_index "$index" read-tree "$1"
+  in_index "$index" apply --cached --3way --whitespace=nowarn "$2" 2>"$scratch/why" || return 1
+  in_index "$index" write-tree
+}
+
+# A later patch may stand on what an earlier one wrote; git can only merge it
+# if it has seen that. Applying them where they were made shows it, once.
+prime() {
+  local base at next name
+  [[ -f "$patches/BASE" ]] || return 0
+  base="$(cat "$patches/BASE")"
+  git cat-file -e "$base^{commit}" 2>/dev/null || return 0
+  at="$(base_tree "$base")"
+  for name in $(names); do
+    next="$(apply_to "$at" "$patches/$name.patch")" && at="$next"
+  done
+}
+
+# Every patch in turn on commit $1. Sets tip (a commit) and broken (names).
+compose() {
+  local at next name parent
+  prime
+  broken=""
+  at="$(base_tree "$1")"
+  parent="$(commit "$at" -m "ardia $(git rev-parse --short "$1")")"
+  for name in $(names); do
+    if next="$(apply_to "$at" "$patches/$name.patch")"; then
+      at="$next"
+      parent="$(commit "$at" -p "$parent" -m "$name")"
+      [[ -n "${quiet:-}" ]] || say "  ok      $name"
+    else
+      broken="$broken $name"
+      [[ -n "${quiet:-}" ]] || { say "  BROKEN  $name"; sed -n 's/^error: /            /p' "$scratch/why" | sort -u; }
+    fi
+  done
+  tip="$parent"
+}
+
+# The commit in the build tree for patch $1, or the one it would follow.
+commit_of() { git log --format='%H %s' "$tip" | awk -v n="$1" '$2 == n { print $1; exit }'; }
+
+show_tree() {
+  if [[ ! -e "$tree/.git" ]]; then
+    git worktree prune
+    git worktree add -q --detach "$tree" "$tip"
+  elif [[ "$(git -C "$tree" rev-parse HEAD)" != "$tip" ]]; then
+    # Only files that differ are written, so cargo rebuilds only those.
+    git -C "$tree" checkout -q --detach "$tip"
+  fi
+}
+
+edited() { [[ -e "$tree/.git" ]] && [[ -n "$(git -C "$tree" status --porcelain 2>/dev/null)" ]]; }
+no_edits() {
+  ! edited || fail "build/tree has edits that aren't in a patch:
+$(git -C "$tree" status --short | head -10)
+Keep them with ./savannah.sh save NAME, or drop them with git -C build/tree checkout -f"
+}
+
+cmd_tree() {
+  no_edits
+  compose HEAD
+  show_tree
+  [[ -z "$broken" ]] || fail "no longer applies:$broken. Start with ./savannah.sh fix$(printf '%s' "$broken" | awk '{print " " $1}')"
+  say "build/tree is ready"
+}
+
+cmd_check() {
+  local ref="${1:-HEAD}"
+  say "patches on $ref ($(git log -1 --format='%h, %cd' --date=short "$ref")):"
+  compose "$ref"
+  local touched
+  touched="$(git diff --name-only --diff-filter=MD "$(upstream_base)" HEAD | grep -vE '^savannah(/|\.sh$)' || true)"
+  [[ -z "$touched" ]] || { say "  WARNING Ardia's own files changed on this branch (move these into a patch):"; say "$touched" | sed 's/^/            /'; }
+  [[ -z "$broken" ]] || return 1
+}
+
+# Folds what was edited in build/tree into one patch, and writes the ones after it again.
+cmd_save() {
+  local name="${1:-}" index="$scratch/save.index" work at next each before="" delta="$scratch/delta.patch"
+  [[ "$name" =~ ^[0-9][0-9]-[a-z0-9-]+$ ]] || fail "name the patch NN-what-it-does, e.g. 20-loading-glow"
+  [[ -e "$tree/.git" ]] || fail "no build/tree yet: ./savannah.sh tree"
+  # Not the unmerged entries a fix leaves: they are what is being saved.
+  if git -C "$tree" grep -nE '^(<<<<<<<|>>>>>>>) ' -- $(git -C "$tree" diff --name-only HEAD) >"$scratch/marks" 2>/dev/null && [[ -s "$scratch/marks" ]]; then
+    fail "conflict marks left:
+$(cat "$scratch/marks")"
+  fi
+  (cd "$tree" && in_index "$index" read-tree HEAD && in_index "$index" add -A && in_index "$index" write-tree) >"$scratch/work"
+  work="$(cat "$scratch/work")"
+  tip="$(git -C "$tree" rev-parse HEAD)"
+  git diff --binary --full-index "$tip" "$work" >"$delta"
+  [[ -s "$delta" ]] || fail "nothing was edited in build/tree"
+
+  quiet=1 prime
+  at="$(git rev-parse "$(git rev-list --max-parents=0 "$tip" | tail -1)^{tree}")"
+  mkdir -p "$scratch/new"
+  for each in $( (names; echo "$name") | LC_ALL=C sort -u); do
+    before="$at"
+    if [[ -f "$patches/$each.patch" ]] && ! { [[ "$each" == "$name" && -f "$tree/../fixing" ]]; }; then
+      if next="$(apply_to "$at" "$patches/$each.patch")"; then at="$next"
+      elif [[ -z "$(commit_of "$each")" ]]; then say "  left as it was, still broken: $each"; continue
+      else fail "$each no longer applies after this edit: $(cat "$scratch/why")"; fi
+    fi
+    if [[ "$each" == "$name" ]]; then
+      at="$(apply_to "$at" "$delta")" || fail "the edit needs a later patch than $name: $(cat "$scratch/why")"
+    fi
+    header "$patches/$each.patch" >"$scratch/new/$each.patch"
+    [[ -s "$scratch/new/$each.patch" ]] || printf '%s\n\n' "${2:-$each}" >"$scratch/new/$each.patch"
+    git diff --binary --full-index "$before" "$at" -- . ':(exclude)savannah' >>"$scratch/new/$each.patch"
+  done
+  [[ "$at" == "$work" ]] || fail "the patches would not give back build/tree as it is; nothing was saved"
+  cp "$scratch/new/"*.patch "$patches/"
+  git rev-parse HEAD >"$patches/BASE"
+  rm -f "$tree/../fixing"
+  quiet=1 compose HEAD
+  git -C "$tree" reset -q --mixed "$tip"
+  git -C "$tree" checkout -q --detach "$tip"
+  say "saved savannah/patches/$name.patch ($(grep -cE '^[+-][^+-]' "$patches/$name.patch") lines changed)"
+}
+
+cmd_fix() {
+  local name="${1:-}" each at next
+  [[ -f "$patches/$name.patch" ]] || fail "no patch named '$name'. There are: $(names | tr '\n' ' ')"
+  no_edits
+  quiet=1 compose HEAD
+  [[ " $broken " == *" $name "* ]] || { say "$name applies; nothing to fix"; return 0; }
+  show_tree
+  touch "$tree/../fixing"
+  git -C "$tree" apply --3way --whitespace=nowarn "$patches/$name.patch" >/dev/null 2>"$scratch/why" || true
+  git -C "$tree" reset -q
+  say "build/tree has $name half applied. Finish it there, then: ./savannah.sh save $name"
+  git -C "$tree" grep -nE '^<<<<<<< ' | sed 's/:<<<.*//; s|^|  conflict: build/tree/|' || true
+  sed -n 's/^error: \(.*\): \(does not exist in index\|patch does not apply\).*/  not placed: \1/p' "$scratch/why" | sort -u
+  say "  what it should do: $(header "$patches/$name.patch" | sed '/^$/d' | head -3 | tr '\n' ' ')"
+}
+
+ensure_upstream() {
+  git remote get-url upstream >/dev/null 2>&1 || git remote add upstream "$upstream_url"
+  git remote set-url --push upstream DISABLED
+  git config rerere.enabled true
+}
+newest_release() { git tag --list 'v[0-9]*' --sort=-version:refname | grep -vE -- '-' | head -1; }
+upstream_base() { git merge-base HEAD "$(git rev-parse -q --verify upstream/main || git rev-parse HEAD)"; }
+
+cmd_sync() {
+  local ref="${1:-}"
+  [[ -z "$(git status --porcelain --untracked-files=no)" ]] || fail "commit your changes first"
+  no_edits
+  ensure_upstream
+  git fetch -q --tags upstream
+  [[ -n "$ref" ]] || ref="$(newest_release)"
+  if git merge-base --is-ancestor "$ref" HEAD; then
+    say "already has $ref"
+    return 0
+  fi
+  local count; count="$(git rev-list --count "HEAD..$ref")"
+  git merge -q --no-edit -m "Ardia $ref" "$ref" || {
+    git merge --abort
+    fail "Ardia changed a file this branch also changed. ./savannah.sh check names it; it belongs in a patch"
+  }
+  say "merged $ref ($count commits)"
+  cmd_check || fail "merged, but$broken no longer applies. Next: ./savannah.sh fix$(printf '%s' "$broken" | awk '{print " " $1}')"
+}
+
+plugin_into() {
+  mkdir -p "$1"
+  rsync -a --delete --exclude test --exclude node_modules --exclude .DS_Store "$root/savannah/plugin/savannah/" "$1/"
+  (cd "$1" && find . -type f ! -name .savannah-build -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256 | shasum -a 256 | cut -d' ' -f1) >"$scratch/stamp"
+  cp "$scratch/stamp" "$1/.savannah-build"
+}
+
+signing_identity() {
+  [[ -z "${SAVANNAH_SIGN:-}" ]] || { printf '%s' "$SAVANNAH_SIGN"; return; }
+  security find-identity -v -p codesigning 2>/dev/null | awk '/Savannardia|Apple Development|Developer ID Application/ { print $2; exit }'
+}
+
+cmd_build() {
+  local flags=(--release) kind=release out="$root/build/out" plist identity
+  if [[ "${1:-}" == --fast ]]; then flags=(--dev-fast); kind=fast; fi
+  cmd_tree
+  mkdir -p "$root/build"
+  say "building ($kind); the whole log is build/build.log"
+  if ! (cd "$tree" && ARDIACORE_ENGINE_COMMIT="$(upstream_base)" scripts/build-gpui-macos.sh "${flags[@]}" --out "$out") >"$root/build/build.log" 2>&1; then
+    grep -E -A6 '^(error|build-gpui-macos: )' "$root/build/build.log" | head -60 >&2 || tail -20 "$root/build/build.log" >&2
+    fail "the build failed (above). savannah/src is ours; Ardia's side is build/tree"
+  fi
+
+  rm -rf "$app"
+  cp -cR "$out/Ardia.app" "$app"
+  plist="$app/Contents/Info.plist"
+  plutil -replace CFBundleIdentifier -string "$bundle_id" "$plist"
+  plutil -replace CFBundleName -string "$app_name" "$plist"
+  plutil -replace CFBundleDisplayName -string "$app_name" "$plist"
+  # Ardia's updater would put Ardia back over this app. Without a feed it stays off.
+  local key
+  for key in SUFeedURL SUPublicEDKey SUEnableAutomaticChecks SUAutomaticallyUpdate; do
+    plutil -remove "$key" "$plist" >/dev/null 2>&1 || true
+  done
+  plutil -replace SavannahCommit -string "$(git rev-parse --short HEAD)" "$plist"
+  plugin_into "$app/Contents/Resources/Savannah/plugin"
+  identity="$(signing_identity)"
+  codesign --force --sign "${identity:--}" --entitlements "$tree/crates/ardia-app/resources/Ardia.entitlements" "$app" 2>/dev/null
+  codesign --verify --strict "$app" || fail "the app's signature doesn't hold"
+  say "built build/$app_name.app"
+}
+
+cmd_install() {
+  local to="/Applications/$app_name.app"
+  [[ -d "$app" ]] || fail "nothing built yet: ./savannah.sh build"
+  if pgrep -f "$to/Contents/MacOS/" >/dev/null; then fail "quit $app_name first, then ./savannah.sh install"; fi
+  rm -rf "$to.new"
+  cp -cR "$app" "$to.new" 2>/dev/null || cp -R "$app" "$to.new"
+  rm -rf "$to"
+  mv "$to.new" "$to"
+  say "installed $to"
+}
+
+cmd_run() {
+  [[ -d "$app" ]] || fail "nothing built yet: ./savannah.sh build --fast"
+  local data="${SAVANNAH_DATA:-$HOME/.savannardia-scratch}"
+  mkdir -p "$data"
+  open -g -n --env ARDIA_BACKGROUND=1 --env ARDIA_DATA_DIR="$data" "$app"
+  say "running hidden on $data"
+}
+
+cmd_update() {
+  cmd_sync "${1:-}"
+  cmd_build
+  cmd_install
+}
+
+cmd_test() {
+  local status=0
+  if ls savannah/test/*.test.mjs >/dev/null 2>&1; then node --test savannah/test/*.test.mjs || status=1; fi
+  savannah/test/tool.sh || status=1
+  return $status
+}
+
+cmd_status() {
+  ensure_upstream
+  local base; base="$(upstream_base)"
+  say "Ardia     $(git show "$base:version.env" | sed -n 's/ARDIA_VERSION=//p') ($(git log -1 --format='%h, %cd' --date=short "$base"))"
+  say "newest    $(newest_release || true)"
+  if [[ -d "/Applications/$app_name.app" ]]; then
+    say "installed $(plutil -extract SavannahCommit raw "/Applications/$app_name.app/Contents/Info.plist" 2>/dev/null) (here: $(git rev-parse --short HEAD))"
+  else
+    say "installed no"
+  fi
+  if edited; then say "edits     build/tree has some that aren't in a patch: ./savannah.sh save NAME"; fi
+  if cmd_check; then say "next      ./savannah.sh update"; else say "next      ./savannah.sh fix$(printf '%s' "$broken" | awk '{print " " $1}')"; fi
+}
+
+# Each patch, alone on the core one, on Ardia as it was each day: how often it would have held.
+cmd_replay() {
+  local days="${1:-30}" step commits total name held at ref index=0
+  prime
+  commits="$(git rev-list --first-parent --since="$days days ago" "$(upstream_base)")"
+  total="$(printf '%s\n' "$commits" | wc -l | tr -d ' ')"
+  step=$(((total + 59) / 60))
+  printf '%s\n' "$commits" | awk -v step="$step" 'NR % step == 1 || step == 1' >"$scratch/replay"
+  say "$total Ardia commits in $days days, tried at $(wc -l <"$scratch/replay" | tr -d ' ') of them:"
+  for name in $(names); do
+    held=0; index=0; : >"$scratch/lost"
+    while read -r ref; do
+      index=$((index + 1))
+      at="$(base_tree "$ref")"
+      if apply_to "$at" "$patches/$name.patch" >/dev/null; then held=$((held + 1)); else git log -1 --format='%cd' --date=short "$ref" >>"$scratch/lost"; fi
+    done <"$scratch/replay"
+    say "  $name: held on $held of $index$([[ -s "$scratch/lost" ]] && printf ' (lost before %s)' "$(sort "$scratch/lost" | tail -1)")"
+  done
+}
+
+command="${1:-status}"
+[[ $# -eq 0 ]] || shift
+case "$command" in
+  tree | check | save | fix | sync | build | install | run | update | test | status | replay) "cmd_$command" "$@" ;;
+  -h | --help | help) sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//' ;;
+  *) fail "no command '$command'. ./savannah.sh help lists them" ;;
+esac

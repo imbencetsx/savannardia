@@ -1,0 +1,255 @@
+//! Savannah's settings: one JSON file, `<data>/savannah.json`, read by the
+//! native code here and written by both it and the plugin. Unknown keys are
+//! kept, so either side can add one without the other knowing.
+
+use std::collections::BTreeSet;
+use std::path::PathBuf;
+use std::sync::{Arc, LazyLock, Mutex, RwLock};
+
+use serde_json::{Map, Value, json};
+
+pub const FILE: &str = "savannah.json";
+pub const NAV_ICON_RANGE: (f32, f32) = (8.0, 24.0);
+pub const NAV_ICON_DEFAULT: f32 = 11.0;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Settings {
+    /// Points across the back, forward and reload marks. `None` is Ardia's own size.
+    pub nav_icon: Option<f32>,
+    /// The profile's colours along the address bar's foot while a page loads.
+    pub loading_glow: bool,
+    /// Savannah's small site panel in place of Ardia's Site Controls.
+    pub compact_panel: bool,
+    /// Profiles whose sidebar stands on Liquid Glass, by profile id.
+    pub liquid_sidebar: BTreeSet<String>,
+    /// Hosts Spoof Mode is on for: (host, with its subdomains).
+    pub spoof_sites: Vec<(String, bool)>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self::from_json(&json!({}))
+    }
+}
+
+impl Settings {
+    pub fn from_json(doc: &Value) -> Self {
+        let flag = |key: &str| doc.get(key).and_then(Value::as_bool).unwrap_or(true);
+        let nav_icon = match doc.get("navIconSize") {
+            Some(Value::Null) => None,
+            Some(size) => size.as_f64().map(|size| size as f32),
+            None => Some(NAV_ICON_DEFAULT),
+        };
+        let list = |value: Option<&Value>| value.and_then(Value::as_array).cloned().unwrap_or_default();
+        Settings {
+            nav_icon: nav_icon
+                .filter(|size| size.is_finite())
+                .map(|size| size.clamp(NAV_ICON_RANGE.0, NAV_ICON_RANGE.1)),
+            loading_glow: flag("loadingGlow"),
+            compact_panel: flag("compactSitePanel"),
+            liquid_sidebar: list(doc.get("liquidSidebar"))
+                .iter()
+                .filter_map(|id| id.as_str().map(str::to_owned))
+                .collect(),
+            spoof_sites: list(doc.pointer("/spoof/sites"))
+                .iter()
+                .filter_map(|site| {
+                    let host = site.get("host")?.as_str()?.to_ascii_lowercase();
+                    let subdomains = site.get("subdomains").and_then(Value::as_bool);
+                    (!host.is_empty()).then(|| (host, subdomains.unwrap_or(true)))
+                })
+                .collect(),
+        }
+    }
+
+    /// The site Spoof Mode is on for that covers `host`, if any.
+    pub fn spoof_rule(&self, host: &str) -> Option<&(String, bool)> {
+        let host = host.to_ascii_lowercase();
+        self.spoof_sites.iter().find(|(site, subdomains)| {
+            host == *site
+                || (*subdomains
+                    && host
+                        .strip_suffix(site.as_str())
+                        .is_some_and(|rest| rest.ends_with('.')))
+        })
+    }
+}
+
+type Listener = Box<dyn Fn() + Send + Sync>;
+
+static PATH: RwLock<Option<PathBuf>> = RwLock::new(None);
+static CURRENT: LazyLock<RwLock<Arc<Settings>>> = LazyLock::new(RwLock::default);
+static LISTENERS: Mutex<Vec<Listener>> = Mutex::new(Vec::new());
+static WRITING: Mutex<()> = Mutex::new(());
+
+/// The settings now. Cheap enough to ask for while drawing.
+pub fn get() -> Arc<Settings> {
+    CURRENT.read().map(|now| Arc::clone(&now)).unwrap_or_default()
+}
+
+/// Calls `listener` after every change, from whichever thread saw it.
+pub fn on_change(listener: impl Fn() + Send + Sync + 'static) {
+    if let Ok(mut listeners) = LISTENERS.lock() {
+        listeners.push(Box::new(listener));
+    }
+}
+
+pub fn open(path: PathBuf) {
+    if let Ok(mut slot) = PATH.write() {
+        *slot = Some(path);
+    }
+    reload();
+}
+
+fn document() -> Option<Map<String, Value>> {
+    let path = PATH.read().ok()?.clone()?;
+    match std::fs::read_to_string(path) {
+        Ok(text) => match serde_json::from_str(&text) {
+            Ok(Value::Object(doc)) => Some(doc),
+            _ => None,
+        },
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Some(Map::new()),
+        Err(_) => None,
+    }
+}
+
+/// Reads the file again. One that is half written or broken changes nothing.
+pub fn reload() {
+    if let Some(doc) = document() {
+        show(Settings::from_json(&Value::Object(doc)));
+    }
+}
+
+fn show(next: Settings) {
+    let changed = CURRENT.write().is_ok_and(|mut now| {
+        let changed = **now != next;
+        *now = Arc::new(next);
+        changed
+    });
+    if changed && let Ok(listeners) = LISTENERS.lock() {
+        listeners.iter().for_each(|listener| listener());
+    }
+}
+
+/// Changes the file through `edit`, keeping every key it doesn't touch, and
+/// shows the result at once. A file that can't be read or written is left alone.
+pub fn update(edit: impl FnOnce(&mut Map<String, Value>)) -> bool {
+    let Ok(_one_at_a_time) = WRITING.lock() else {
+        return false;
+    };
+    let (Some(mut doc), Some(path)) = (document(), PATH.read().ok().and_then(|path| path.clone()))
+    else {
+        return false;
+    };
+    edit(&mut doc);
+    let doc = Value::Object(doc);
+    let staged = path.with_extension("json.native");
+    let written = std::fs::write(&staged, format!("{doc:#}\n"))
+        .and_then(|()| std::fs::rename(&staged, &path))
+        .is_ok();
+    if written {
+        show(Settings::from_json(&doc));
+    }
+    written
+}
+
+/// Puts a profile's sidebar on Liquid Glass, or takes it off.
+pub fn set_liquid_sidebar(profile: &str, on: bool) -> bool {
+    update(|doc| {
+        let mut profiles: BTreeSet<String> = doc
+            .get("liquidSidebar")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|id| id.as_str().map(str::to_owned))
+            .collect();
+        if on {
+            profiles.insert(profile.to_owned());
+        } else {
+            profiles.remove(profile);
+        }
+        doc.insert("liquidSidebar".to_owned(), json!(profiles));
+    })
+}
+
+/// Turns Spoof Mode on or off for `host`. Off removes the rule that covers it,
+/// so a rule for a parent domain goes for all of its subdomains.
+pub fn set_spoof(host: &str, on: bool) -> bool {
+    let rule = get().spoof_rule(host).map(|(site, _)| site.clone());
+    update(|doc| {
+        let spoof = doc.entry("spoof").or_insert_with(|| json!({}));
+        if !spoof.is_object() {
+            *spoof = json!({});
+        }
+        let mut sites = spoof
+            .get("sites")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+        match (on, rule) {
+            (true, None) => sites.push(json!({ "host": host.to_ascii_lowercase(), "subdomains": true })),
+            (false, Some(rule)) => sites.retain(|site| {
+                site.get("host")
+                    .and_then(Value::as_str)
+                    .is_none_or(|host| !host.eq_ignore_ascii_case(&rule))
+            }),
+            _ => {}
+        }
+        spoof["sites"] = Value::Array(sites);
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_empty_file_gives_savannahs_defaults() {
+        let settings = Settings::default();
+        assert_eq!(settings.nav_icon, Some(NAV_ICON_DEFAULT));
+        assert!(settings.loading_glow && settings.compact_panel);
+        assert!(settings.liquid_sidebar.is_empty() && settings.spoof_sites.is_empty());
+    }
+
+    #[test]
+    fn sizes_are_clamped_and_null_means_ardias_own() {
+        let size = |value: Value| Settings::from_json(&json!({ "navIconSize": value })).nav_icon;
+        assert_eq!(size(json!(2)), Some(NAV_ICON_RANGE.0));
+        assert_eq!(size(json!(99)), Some(NAV_ICON_RANGE.1));
+        assert_eq!(size(Value::Null), None);
+    }
+
+    #[test]
+    fn a_spoof_rule_covers_its_subdomains_only_when_it_says_so() {
+        let settings = Settings::from_json(&json!({ "spoof": { "sites": [
+            { "host": "Example.com", "subdomains": true },
+            { "host": "one.test", "subdomains": false },
+        ] } }));
+        assert!(settings.spoof_rule("example.com").is_some());
+        assert!(settings.spoof_rule("a.b.EXAMPLE.com").is_some());
+        assert!(settings.spoof_rule("notexample.com").is_none());
+        assert!(settings.spoof_rule("one.test").is_some());
+        assert!(settings.spoof_rule("a.one.test").is_none());
+    }
+
+    #[test]
+    fn changes_keep_unknown_keys_and_broken_files_change_nothing() {
+        let path = std::env::temp_dir().join(format!("savannah-{}.json", std::process::id()));
+        std::fs::write(&path, r#"{"future":{"kept":1},"spoof":{"identity":"edge"}}"#).unwrap();
+        open(path.clone());
+        assert!(set_liquid_sidebar("work", true));
+        assert!(set_spoof("a.test", true));
+        assert!(get().liquid_sidebar.contains("work") && get().spoof_rule("x.a.test").is_some());
+        let doc: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(doc["future"]["kept"], 1);
+        assert_eq!(doc["spoof"]["identity"], "edge");
+        assert!(set_spoof("x.a.test", false));
+        assert!(get().spoof_sites.is_empty());
+        std::fs::write(&path, "{ half").unwrap();
+        reload();
+        assert!(get().liquid_sidebar.contains("work"));
+        assert!(!set_spoof("b.test", true));
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "{ half");
+        std::fs::remove_file(path).unwrap();
+    }
+}

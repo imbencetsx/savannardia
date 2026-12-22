@@ -1,0 +1,44 @@
+Where savannah/src joins Ardia: one module in each of three crates, and its start.
+
+diff --git a/crates/ardia-app/src/boot.rs b/crates/ardia-app/src/boot.rs
+index 27111809a5b1f42a633545179047293dc37f7f71..bcc7529201dca05413221b8c9272a6b82ffc4ce5 100644
+--- a/crates/ardia-app/src/boot.rs
++++ b/crates/ardia-app/src/boot.rs
+@@ -136,7 +136,11 @@ impl OwnerWrites {
+     }
+ }
+ 
++#[path = "../../../savannah/src/app.rs"]
++mod savannah;
++
+ pub fn open_store(config: &LaunchConfig) -> anyhow::Result<(Arc<BrowserStore>, bool, OwnerWrites)> {
++    savannah::prepare(&config.data_dir);
+     crate::private_folder::ensure(&config.data_dir)?;
+     let dir = DataDir::new(&config.data_dir);
+     let saved = documents::load_onboarding(&dir);
+diff --git a/crates/ardia-theme/src/lib.rs b/crates/ardia-theme/src/lib.rs
+index 0caa6e9034ed503f5911f7b0ff727b02e4634d4e..4341cad681535e39f5f1640cc624b08c4860ee0b 100644
+--- a/crates/ardia-theme/src/lib.rs
++++ b/crates/ardia-theme/src/lib.rs
+@@ -12,6 +12,8 @@ pub mod motion;
+ pub mod plugin_overlay;
+ pub mod plugin_style;
+ pub mod profile_theme;
++#[path = "../../../savannah/src/theme.rs"]
++pub mod savannah;
+ pub mod theme_file;
+ mod theme_hue;
+ pub mod theme_look;
+diff --git a/crates/ardia-ui/src/lib.rs b/crates/ardia-ui/src/lib.rs
+index 391f69e788596795d0fc8dcb4cc8d421b6a8e60b..b9ff580ad2d9af402d94c006b9fc5ffb37382ccd 100644
+--- a/crates/ardia-ui/src/lib.rs
++++ b/crates/ardia-ui/src/lib.rs
+@@ -35,6 +35,8 @@ pub mod primitives;
+ pub mod profiled;
+ pub mod profiles;
+ pub mod report;
++#[path = "../../../savannah/src/ui/mod.rs"]
++pub mod savannah;
+ pub mod scale;
+ pub mod settings;
+ pub mod shell_widgets;

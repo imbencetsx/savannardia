@@ -1,0 +1,33 @@
+//! Savannah's native views. Each patch in `savannah/patches` calls into one
+//! file here and does as little else as it can.
+
+pub mod glass;
+pub mod glow;
+pub mod nav;
+pub mod panel;
+
+use futures::StreamExt as _;
+use gpui::{App, Global};
+
+pub use ardia_theme::savannah::get;
+
+struct Live;
+impl Global for Live {}
+
+/// Redraws every window when a setting changes. Safe to call on every render.
+pub fn keep_live(cx: &mut App) {
+    if cx.has_global::<Live>() {
+        return;
+    }
+    cx.set_global(Live);
+    let (changed, mut changes) = futures::channel::mpsc::unbounded();
+    ardia_theme::savannah::on_change(move || {
+        let _ = changed.unbounded_send(());
+    });
+    cx.spawn(async move |cx| {
+        while changes.next().await.is_some() {
+            cx.update(|cx| cx.refresh_windows());
+        }
+    })
+    .detach();
+}
