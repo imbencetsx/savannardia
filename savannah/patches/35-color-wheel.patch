@@ -1,0 +1,25 @@
+The colour wheel in the theme editor, in place of Ardia's colour pad (colorWheel).
+
+diff --git a/crates/ardia-ui/src/theme_editor.rs b/crates/ardia-ui/src/theme_editor.rs
+index a935c62ea3339a2d733fe04893fb92715dc57ca8..5309333503aa0e68d982094f79e77658846ecc4b 100644
+--- a/crates/ardia-ui/src/theme_editor.rs
++++ b/crates/ardia-ui/src/theme_editor.rs
+@@ -856,12 +856,18 @@ impl RenderOnce for EditorView {
+         if let Some(draft) = gesture.draft(cx) {
+             self.editor.theme = draft.clone();
+         }
++        if wheel::on() {
++            return wheel::editor(&self.editor, &gesture, self.modes, self.details, window, cx);
++        }
+         let dots = motion::frame(id, &self.editor, &gesture, window, cx);
+         self.editor
+             .content(&gesture, options, dots, self.modes, self.details)
+     }
+ }
+ 
++#[path = "../../../savannah/src/ui/wheel.rs"]
++mod wheel;
++
+ pub fn texture_menu_items(current: ThemeTexture) -> Vec<crate::host::NativeMenuItem> {
+     ThemeTexture::ALL
+         .iter()

@@ -106,7 +106,7 @@ works "status answers" status
 said "newest    v1.2.0" || no "status knows the newest release"
 works "replay answers" replay 30
 
-app="$(cd "$ours" && pwd)/build/[savannardia].app/Contents/MacOS/ardia"
+app="$(cd "$ours" && pwd)/build/app.noindex/[savannardia].app/Contents/MacOS/ardia"
 (exec -a "$app" sleep 60) &
 pid=$!
 sleep 0.2

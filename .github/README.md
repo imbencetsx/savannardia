@@ -17,7 +17,7 @@ pnpm install
 ./savannah.sh build
 ```
 
-The result is `build/[savannardia].app`. To merge the latest stable Ardia
+The result is `build/app.noindex/[savannardia].app`. To merge the latest stable Ardia
 release, build and install in one step, run `./savannah.sh update`.
 
 Open the [owner’s guide](../savannah/guide.html) locally in a browser.

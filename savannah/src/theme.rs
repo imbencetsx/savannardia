@@ -10,7 +10,6 @@ use serde_json::{Map, Value, json};
 
 pub const FILE: &str = "savannah.json";
 pub const NAV_ICON_RANGE: (f32, f32) = (8.0, 24.0);
-pub const NAV_ICON_DEFAULT: f32 = 11.0;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
@@ -20,6 +19,8 @@ pub struct Settings {
     pub loading_glow: bool,
     /// Savannah's small site panel in place of Ardia's Site Controls.
     pub compact_panel: bool,
+    /// The colour wheel in the theme editor, in place of Ardia's colour pad.
+    pub color_wheel: bool,
     /// Profiles whose sidebar stands on Liquid Glass, by profile id.
     pub liquid_sidebar: BTreeSet<String>,
     /// Hosts Spoof Mode is on for: (host, with its subdomains).
@@ -35,19 +36,17 @@ impl Default for Settings {
 impl Settings {
     pub fn from_json(doc: &Value) -> Self {
         let flag = |key: &str| doc.get(key).and_then(Value::as_bool).unwrap_or(true);
-        let nav_icon = match doc.get("navIconSize") {
-            Some(Value::Null) => None,
-            Some(size) => size.as_f64().map(|size| size as f32),
-            None => Some(NAV_ICON_DEFAULT),
-        };
+        let nav_icon = doc.get("navIconSize").and_then(Value::as_f64);
         let list =
             |value: Option<&Value>| value.and_then(Value::as_array).cloned().unwrap_or_default();
         Settings {
             nav_icon: nav_icon
+                .map(|size| size as f32)
                 .filter(|size| size.is_finite())
                 .map(|size| size.clamp(NAV_ICON_RANGE.0, NAV_ICON_RANGE.1)),
             loading_glow: flag("loadingGlow"),
             compact_panel: flag("compactSitePanel"),
+            color_wheel: flag("colorWheel"),
             liquid_sidebar: list(doc.get("liquidSidebar"))
                 .iter()
                 .filter_map(|id| id.as_str().map(str::to_owned))
@@ -212,8 +211,8 @@ mod tests {
     #[test]
     fn an_empty_file_gives_savannahs_defaults() {
         let settings = Settings::default();
-        assert_eq!(settings.nav_icon, Some(NAV_ICON_DEFAULT));
-        assert!(settings.loading_glow && settings.compact_panel);
+        assert_eq!(settings.nav_icon, None);
+        assert!(settings.loading_glow && settings.compact_panel && settings.color_wheel);
         assert!(settings.liquid_sidebar.is_empty() && settings.spoof_sites.is_empty());
     }
 

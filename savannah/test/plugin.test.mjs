@@ -14,8 +14,8 @@ function fileOf(text) {
 
 test("an empty file gives Savannah's defaults", () => {
   const settings = readSettings({});
-  assert.equal(settings.navIconSize, 11);
-  assert.deepEqual([settings.loadingGlow, settings.compactSitePanel, settings.liquidSidebar], [true, true, []]);
+  assert.equal(settings.navIconSize, null);
+  assert.deepEqual([settings.loadingGlow, settings.compactSitePanel, settings.colorWheel, settings.liquidSidebar], [true, true, true, []]);
   assert.equal(settings.typing.speed, 1);
   assert.deepEqual([settings.spoof.platform, settings.spoof.browser, settings.spoof.sites], ["win64", "chrome", []]);
   const off = Object.entries(settings.spoof.features).filter(([, on]) => !on).map(([name]) => name);

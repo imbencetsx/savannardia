@@ -25,7 +25,8 @@ cd "$root"
 patches="$root/savannah/patches"
 tree="$root/build/tree"
 app_name="[savannardia]"
-app="$root/build/$app_name.app"
+# Kept out of Spotlight, which would otherwise offer it beside the installed one.
+app="$root/build/app.noindex/$app_name.app"
 bundle_id="com.imbencetsx.savannardia"
 upstream_url="https://github.com/ardia-browser/ardia.git"
 fixing="$root/build/fixing"
@@ -245,6 +246,7 @@ signing_identity() {
 cmd_build() {
   local flags=(--release) kind=release out="$root/build/out" plist identity
   if [[ "${1:-}" == --fast ]]; then flags=(--dev-fast); kind=fast; fi
+  if running "$app" >/dev/null; then fail "the last build is still open: ./savannah.sh stop"; fi
   if edited; then say "building build/tree as it stands, with edits that aren't in a patch yet"; else cmd_tree; fi
   say "building ($kind); the whole log is build/build.log"
   if ! (cd "$tree" && ARDIACORE_ENGINE_COMMIT="$(upstream_base)" scripts/build-gpui-macos.sh "${flags[@]}" --out "$out") >"$root/build/build.log" 2>&1; then
@@ -253,6 +255,7 @@ cmd_build() {
   fi
 
   rm -rf "$app"
+  mkdir -p "$(dirname "$app")"
   cp -cR "$out/Ardia.app" "$app"
   plist="$app/Contents/Info.plist"
   plutil -replace CFBundleIdentifier -string "$bundle_id" "$plist"
@@ -268,7 +271,7 @@ cmd_build() {
   identity="$(signing_identity)"
   codesign --force --sign "${identity:--}" --entitlements "$tree/crates/ardia-app/resources/Ardia.entitlements" "$app" 2>/dev/null
   codesign --verify --strict "$app" || fail "the app's signature doesn't hold"
-  say "built build/$app_name.app"
+  say "built build/app.noindex/$app_name.app"
 }
 
 # The app $1's own process. Compared as plain text: its name has brackets, which a pattern would read as a set.
