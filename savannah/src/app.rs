@@ -13,6 +13,9 @@ use crate::folder_watch::FolderWatcher;
 use crate::plugins::v3::{discovery, grants::GrantBook};
 use crate::screen_share::Pending;
 
+#[path = "terminal.rs"]
+mod terminal;
+
 const PLUGIN: &str = "savannah";
 const STAMP: &str = ".savannah-build";
 const PATIENCE: Duration = Duration::from_secs(5);
@@ -25,6 +28,7 @@ pub fn prepare(data_dir: &Path) {
     let watcher = FolderWatcher::new(Box::new(|_| settings::reload()));
     watcher.watch(vec![file.to_string_lossy().into_owned()]);
     std::mem::forget(watcher);
+    terminal::prepare(data_dir);
     if let Some(bundled) = bundled_plugin()
         && let Err(problem) = install(&bundled, data_dir)
     {

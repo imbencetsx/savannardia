@@ -1,7 +1,8 @@
 import type { ViewContext } from "ardia/ui";
 import { Group, Row, useControls } from "./controls.tsx";
 import { sidebarButtons } from "./pictures.ts";
-import { NAV_ICON, NUMBERS, type Adjustable, type Switchable } from "./schema.ts";
+import { NAV_ICON, NUMBERS, setAgent, type Adjustable, type Switchable } from "./schema.ts";
+import { useAgents } from "./use-agents.ts";
 import { useSettings } from "./use-settings.ts";
 
 type Feature = [name: Switchable, title: string, detail: string];
@@ -26,10 +27,15 @@ const POP_UPS: Feature[] = [
   ["accentColors", "Savannah's accent colors", "As strong as the sidebar shows them. Only the glow is vivid."],
 ];
 
+const TERMINAL: Feature[] = [
+  ["terminal", "Terminal", "⌃⌘T opens your AI agents beside the page. They see which page you’re on."],
+];
+
 export default function Appearance(_props: {}, cx: ViewContext<{}>) {
-  const { Switch, Slider, Choice, Pictures, onKeyDown } = useControls(cx);
+  const { Switch, Slider, Choice, Several, Pictures, onKeyDown } = useControls(cx);
   const settings = useSettings(cx);
-  const { navIconSize } = settings.get();
+  const { profiles, agents } = useAgents(cx);
+  const { navIconSize, terminal, terminalAgents } = settings.get();
   const setSize = (next: number | null) => {
     if (next !== settings.get().navIconSize) void settings.update((doc) => (doc.navIconSize = next));
   };
@@ -76,6 +82,20 @@ export default function Appearance(_props: {}, cx: ViewContext<{}>) {
         {rows(POP_UPS)}
         {slider("glassColor", "Color strength", "At 100% the glass is as colorful as the sidebar.", "%")}
         {slider("glassSolid", "Glass solidness", "Lower lets more of the page through.", "%")}
+      </Group>
+      <Group title="Savannah terminal" detail="It runs apart from the browser and starts when you first open it.">
+        {rows(TERMINAL)}
+        {profiles.map(({ id, name }) => (
+          <Row title={profiles.length > 1 ? `Agents in ${name}` : "Agents"} detail="Only these show in it." off={!terminal}>
+            <Several
+              options={agents}
+              values={terminalAgents[id] ?? []}
+              off={!terminal}
+              onChange={(agent, on) => void settings.update(setAgent(id, agent, on))}
+            />
+          </Row>
+        ))}
+        {slider("terminalWidth", "Terminal width", "You can also drag its edge.")}
       </Group>
       <Group title="Savannah sidebar buttons">
         <Pictures

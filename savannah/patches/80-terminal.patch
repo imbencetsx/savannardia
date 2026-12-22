@@ -1,0 +1,36 @@
+⌃⌘T opens a terminal beside the page: its room in the window, its card, and the view that shows it.
+
+diff --git a/crates/ardia-app/swift/popovers/SavannahTerminal.swift b/crates/ardia-app/swift/popovers/SavannahTerminal.swift
+new file mode 120000
+index 0000000000000000000000000000000000000000..5bd71117115e5a2a0799da4cf05c3b70e877d978
+--- /dev/null
++++ b/crates/ardia-app/swift/popovers/SavannahTerminal.swift
+@@ -0,0 +1 @@
++../../../../savannah/src/ui/terminal.swift
+\ No newline at end of file
+diff --git a/crates/ardia-ui/src/window/browser_window.rs b/crates/ardia-ui/src/window/browser_window.rs
+index 506b7dac65b30a4e5b627d97ba86d90d9fb5d1be..87f51eeae7f2a8a6cbbcca7772fce1d4c2762152 100644
+--- a/crates/ardia-ui/src/window/browser_window.rs
++++ b/crates/ardia-ui/src/window/browser_window.rs
+@@ -5480,6 +5480,11 @@ impl BrowserWindowView {
+                 layout.frame.split_gap,
+             ) * panel_motion.appear
+         });
++        let terminal =
++            crate::savannah::terminal::reserve(&mut layout, page_full || !stock_shown, window, cx);
++        if crate::savannah::terminal::left(terminal, window, cx) {
++            self.refocus_page(window, cx);
++        }
+         let mut dock_plans = if page_full {
+             Vec::new()
+         } else {
+@@ -6445,6 +6450,9 @@ impl BrowserWindowView {
+                     .with_priority(3),
+                 )
+             })
++            .children(terminal.and_then(|room| {
++                crate::savannah::terminal::card(&chrome, room, window, cx)
++            }))
+             .when_some(side_panel, |this, panel| {
+                 this.child(gpui::hot_call!(
+                     crate::popovers::side_panel::side_panel,

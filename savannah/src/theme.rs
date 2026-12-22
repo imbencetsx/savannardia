@@ -49,6 +49,11 @@ pub struct Settings {
     /// it is, in hundredths.
     pub glass_color: f32,
     pub glass_solid: f32,
+    /// ⌃⌘T opens the terminal, this wide.
+    pub terminal: bool,
+    pub terminal_width: f32,
+    /// The agents each profile has in it, the one used last first.
+    pub terminal_agents: BTreeMap<String, Vec<String>>,
     /// The address opens longer than the sidebar is wide, with no "i".
     pub long_address: bool,
     /// Hosts Spoof Mode is on for: (host, with its subdomains).
@@ -85,6 +90,11 @@ impl Default for Settings {
     fn default() -> Self {
         Self::from_json(&json!({}))
     }
+}
+
+fn names(list: &Value) -> Vec<String> {
+    let names = list.as_array().into_iter().flatten();
+    names.filter_map(|name| Some(name.as_str()?.to_owned())).collect()
 }
 
 impl Settings {
@@ -126,6 +136,15 @@ impl Settings {
             bar_width: number("barWidth", 440.0, 960.0, 640.0),
             address_width: number("addressWidth", 380.0, 900.0, 500.0),
             glass_color: number("glassColor", 0.0, 200.0, 100.0),
+            terminal: flag("terminal"),
+            terminal_agents: doc
+                .get("terminalAgents")
+                .and_then(Value::as_object)
+                .into_iter()
+                .flatten()
+                .map(|(profile, agents)| (profile.clone(), names(agents)))
+                .collect(),
+            terminal_width: number("terminalWidth", 320.0, 900.0, 460.0),
             glass_solid: number("glassSolid", 40.0, 100.0, 74.0),
             spoof_sites: list(doc.pointer("/spoof/sites"))
                 .iter()
@@ -310,6 +329,33 @@ fn bar_after(patch: &[(String, Value)]) -> Option<bool> {
     }
 }
 
+/// As wide as it may be, for a terminal dragged to `width`.
+pub fn terminal_width(width: f32) -> f32 {
+    Settings::from_json(&json!({ "terminalWidth": width })).terminal_width
+}
+
+/// How wide the terminal was dragged.
+pub fn set_terminal_width(width: f32) -> bool {
+    update(|doc| {
+        doc.insert("terminalWidth".to_owned(), json!(width.round()));
+    })
+}
+
+/// Has `agent` in `profile`'s terminal, before the others.
+pub fn use_agent(profile: &str, agent: &str) -> bool {
+    let first = |agents: &Vec<String>| agents.first().is_some_and(|first| first == agent);
+    if get().terminal_agents.get(profile).is_some_and(first) {
+        return true;
+    }
+    update(|doc| {
+        let agents = &mut child(doc, "terminalAgents")[profile];
+        let mut order = names(agents);
+        order.retain(|other| other != agent);
+        order.insert(0, agent.to_owned());
+        *agents = json!(order);
+    })
+}
+
 /// What sites Spoof Mode is on for are told a share is, from now on.
 pub fn set_share_as_tab(tab: bool) -> bool {
     update(|doc| child(doc, "spoof")["shareAs"] = json!(if tab { "tab" } else { "screen" }))
@@ -360,6 +406,15 @@ mod tests {
         assert_eq!(size(json!(2)), Some(NAV_ICON_RANGE.0));
         assert_eq!(size(json!(99)), Some(NAV_ICON_RANGE.1));
         assert_eq!(size(Value::Null), None);
+    }
+
+    #[test]
+    fn a_profiles_agents_are_read_in_their_order() {
+        let settings = Settings::from_json(&json!({
+            "terminalAgents": { "work": ["codex", 3, "claude"], "odd": "claude" },
+        }));
+        assert_eq!(settings.terminal_agents["work"], ["codex", "claude"]);
+        assert!(settings.terminal_agents["odd"].is_empty());
     }
 
     #[test]

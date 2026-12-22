@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { charactersOf, delayAfter, firstPress, keyFor } from "../plugin/savannah/src/keystrokes.ts";
 import { createReloads, intervals, mayReload } from "../plugin/savannah/src/reloads.ts";
-import { NUMBERS, SWITCHES, readSettings, setFeature, inheritedSite, setSite, spoofChanged, spoofs } from "../plugin/savannah/src/schema.ts";
+import { NUMBERS, SWITCHES, readSettings, setAgent, setFeature, inheritedSite, setSite, spoofChanged, spoofs } from "../plugin/savannah/src/schema.ts";
 import { keyboard } from "../plugin/savannah/src/keyboard.ts";
 import { createStore } from "../plugin/savannah/src/store.ts";
 
@@ -134,6 +134,17 @@ test("each profile's choice of theme editor, which only native code reads, is ke
   await createStore(file).update(setFeature("drm", false));
   const { colorWheel, wheelProfiles } = JSON.parse(file.text);
   assert.deepEqual({ colorWheel, wheelProfiles }, editors);
+});
+
+test("a profile's agents keep the order they were used in", async () => {
+  const file = fileOf('{"terminalAgents":{"work":["codex","claude"],"home":["vi",3,"agy"],"odd":"claude"}}');
+  const store = createStore(file);
+  await store.ready;
+  assert.deepEqual(store.get().terminalAgents, { work: ["codex", "claude"], home: ["agy"], odd: [] });
+  await store.update(setAgent("work", "agy", true));
+  await store.update(setAgent("work", "codex", false));
+  await store.update(setAgent("new", "claude", true));
+  assert.deepEqual(store.get().terminalAgents, { work: ["claude", "agy"], home: ["agy"], odd: [], new: ["claude"] });
 });
 
 test("a broken file changes nothing and is never overwritten", async () => {

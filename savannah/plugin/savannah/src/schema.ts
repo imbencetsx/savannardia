@@ -10,12 +10,22 @@ export const NUMBERS = {
   addressWidth: { min: 380, max: 900, standard: 500, step: 10 },
   glassColor: { min: 0, max: 200, standard: 100, step: 5 },
   glassSolid: { min: 40, max: 100, standard: 74, step: 1 },
+  terminalWidth: { min: 320, max: 900, standard: 460, step: 10 },
 } as const;
 export type Adjustable = keyof typeof NUMBERS;
 
 /** What the new tab bar offers before anything is typed. */
 export const START_PAGES = ["pinned", "recent", "both", "none"] as const;
 export const BROWSERS = ["chrome", "edge", "firefox", "safari"] as const;
+
+/** The terminal's agents, by the names `savannah/terminal/Agents.swift` has for them. */
+export const AGENTS = [
+  ["claude", "Claude"],
+  ["codex", "Codex"],
+  ["opencode", "OpenCode"],
+  ["agy", "Antigravity"],
+] as const;
+export type Agent = (typeof AGENTS)[number][0];
 
 /** The features with nothing to set but whether they are on. All start on. */
 export const SWITCHES = [
@@ -27,6 +37,7 @@ export const SWITCHES = [
   "popIn",
   "newTabBar",
   "longAddress",
+  "terminal",
 ] as const;
 export type Switchable = (typeof SWITCHES)[number];
 
@@ -51,6 +62,8 @@ export type Site = { host: string; subdomains: boolean };
 export type SavannahSettings = Record<Switchable, boolean> & Record<Adjustable, number> & {
   navIconSize: number | null;
   startPages: (typeof START_PAGES)[number];
+  /** The agents each profile has in the terminal, the one used last first. */
+  terminalAgents: Record<string, Agent[]>;
   typing: { speed: number };
   spoof: {
     sites: Site[];
@@ -69,6 +82,9 @@ const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 const flag = (value: unknown, standard = true) => (typeof value === "boolean" ? value : standard);
 const oneOf = <T extends string>(value: unknown, choices: readonly T[]): T =>
   choices.includes(value as T) ? (value as T) : choices[0];
+
+const agents = (names: unknown) =>
+  list(names).filter((name): name is Agent => AGENTS.some(([agent]) => agent === name));
 
 /** The file's text as an object; no file is an empty one, and anything broken is null. */
 export function parseDocument(text: string | null): Document | null {
@@ -93,6 +109,9 @@ export function readSettings(doc: Document): SavannahSettings {
     ) as Record<Adjustable, number>),
     navIconSize: size === undefined ? NAV_ICON.standard : number(size) ? clamp(size, NAV_ICON) : null,
     startPages: oneOf(doc.startPages, START_PAGES),
+    terminalAgents: Object.fromEntries(
+      Object.entries(object(doc.terminalAgents)).map(([profile, names]) => [profile, agents(names)]),
+    ),
     typing: { speed: number(speed) && speed > 0 ? clamp(speed, TYPING_SPEED) : TYPING_SPEED.standard },
     spoof: {
       sites: list(spoof.sites).flatMap((raw) => {
@@ -114,6 +133,13 @@ export function child(doc: Document, key: string): Document {
   if (value === null || typeof value !== "object" || Array.isArray(value)) doc[key] = {};
   return doc[key] as Document;
 }
+
+/** Gives a profile an agent, after those it has, or takes it away. */
+export const setAgent = (profile: string, agent: Agent, on: boolean) => (doc: Document) => {
+  const all = child(doc, "terminalAgents");
+  const others = list(all[profile]).filter((name) => name !== agent);
+  all[profile] = on ? [...others, agent] : others;
+};
 
 export const setFeature = (name: Feature, on: boolean) => (doc: Document) => {
   child(child(doc, "spoof"), "features")[name] = on;

@@ -270,6 +270,7 @@ cmd_build() {
   plugin_into "$app/Contents/Resources/Savannah/plugin"
   cp savannah/cli/savannardia "$app/Contents/Resources/Savannah/savannardia"
   identity="$(signing_identity)"
+  SAVANNAH_IDENTITY="${identity:--}" savannah/terminal/build.sh "$app/Contents/Helpers/Terminal.app" 2>>"$root/build/build.log" || fail "the terminal didn't build: build/build.log"
   codesign --force --sign "${identity:--}" --entitlements "$tree/crates/ardia-app/resources/Ardia.entitlements" "$app" 2>/dev/null
   codesign --verify --strict "$app" || fail "the app's signature doesn't hold"
   say "built build/app.noindex/$app_name.app"

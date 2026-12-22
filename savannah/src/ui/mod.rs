@@ -9,6 +9,7 @@ pub mod panel;
 pub mod pop;
 pub mod popup;
 pub mod share;
+pub mod terminal;
 
 use futures::StreamExt as _;
 use gpui::{App, Global};

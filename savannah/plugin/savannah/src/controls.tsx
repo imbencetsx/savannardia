@@ -131,6 +131,36 @@ export function useControls(cx: ViewContext<{}>) {
     );
   }
 
+  /** As `Choice`, with any number of them on. */
+  function Several<T extends string>(props: {
+    options: readonly (readonly [T, string])[];
+    values: readonly T[];
+    off?: boolean;
+    onChange: (value: T, on: boolean) => void;
+  }) {
+    const { accent, control } = form();
+    return (
+      <div class="flex flex-row shrink-0 gap-[6px]">
+        {props.options.map(([value, name]) => {
+          const on = props.values.includes(value);
+          const toggle = () => props.onChange(value, !on);
+          const ring = bind(props.off, (key) => {
+            if (key === "enter" || key === "space") toggle();
+          });
+          const face = on ? `bg-[${accent}] text-white` : `bg-[${control}] text-muted hover:bg-surface-hover`;
+          return (
+            <div
+              class={`flex items-center justify-center h-[24px] px-[10px] rounded-full text-[12px] leading-[15px] ${face} ${ring}`}
+              onClick={props.off ? undefined : toggle}
+            >
+              {name}
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
+
   /** Choices as pictures side by side, as Ardia's "Command bar style" has them. */
   function Pictures<T extends string>(props: {
     options: readonly (readonly [T, string, (ink: string) => object[]])[];
@@ -178,5 +208,5 @@ export function useControls(cx: ViewContext<{}>) {
     );
   }
 
-  return { Switch, Slider, Choice, Pictures, Button, clear, onKeyDown };
+  return { Switch, Slider, Choice, Several, Pictures, Button, clear, onKeyDown };
 }
