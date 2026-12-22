@@ -32,6 +32,20 @@ index 9280a89874f5371ce94f9907621b2b8368b332ee..84a3624f4d2fa1799157bf5da4c50775
                      if closed {
                          emit.send(Msg::NativePopoverClosed(generation), window, cx);
                      }
+diff --git a/crates/ardia-ui/src/sidebar/mod.rs b/crates/ardia-ui/src/sidebar/mod.rs
+index 57d5bf9bd3bfbc314018db97ec9a2bdf637d5f79..a635dc9061db2e9115b8b75022ede8bd6d609942 100644
+--- a/crates/ardia-ui/src/sidebar/mod.rs
++++ b/crates/ardia-ui/src/sidebar/mod.rs
+@@ -121,7 +121,8 @@ pub fn field_buttons(always: bool, hovered: bool, insecure: bool) -> FieldButton
+     let shown = always || hovered;
+     FieldButtons {
+         leading: always || insecure,
+-        site_controls: shown && !always && !insecure,
++        site_controls: shown && !always && !insecure
++            || shown && insecure && crate::savannah::panel::beside_lock(),
+         page: shown,
+     }
+ }
 diff --git a/crates/ardia-ui/src/site/controls.rs b/crates/ardia-ui/src/site/controls.rs
 index 62ddfcefcbcd0d3bf73b2a52f68348a1c64ab602..31b6613970ebf7b1c75dba9b51b718ff2ed96ba4 100644
 --- a/crates/ardia-ui/src/site/controls.rs

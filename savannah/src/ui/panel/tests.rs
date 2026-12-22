@@ -206,3 +206,16 @@ fn featured_permissions_and_video_have_checked_submenus(cx: &mut TestAppContext)
     assert!(items.iter().any(|i| i.id == "site-other:location"));
     assert!(items.iter().any(|i| i.id == "site-pip"));
 }
+
+#[test]
+fn a_site_that_is_not_secure_has_its_lock_and_the_panels_button() {
+    use crate::sidebar::field_buttons;
+    ON.set(true);
+    for always in [false, true] {
+        let shown = field_buttons(always, true, true);
+        assert!(shown.leading && shown.page && shown.site_controls);
+    }
+    assert!(!field_buttons(false, false, true).site_controls);
+    let secure = field_buttons(true, true, false);
+    assert!(secure.leading && !secure.site_controls);
+}

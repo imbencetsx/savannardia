@@ -49,6 +49,12 @@ fn ours() -> bool {
     super::get().compact_panel
 }
 
+/// Whether the panel's button stands in the address beside the lock of a site
+/// that isn't secure, which Ardia puts in its place.
+pub fn beside_lock() -> bool {
+    ours()
+}
+
 /// What the native popover shows.
 pub fn spec(c: &Chrome, tab: &Tab, data: &SitePanel, full: PanelSpec) -> PanelSpec {
     if ours() {
