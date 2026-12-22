@@ -1,7 +1,7 @@
 Where savannah/src joins Ardia: one module in each of three crates, and its start.
 
 diff --git a/crates/ardia-app/src/boot.rs b/crates/ardia-app/src/boot.rs
-index 27111809a5b1f42a633545179047293dc37f7f71..bcc7529201dca05413221b8c9272a6b82ffc4ce5 100644
+index 27111809a5b1f42a633545179047293dc37f7f71..d04b7bf53862061a5278f99564e64cc4b4f00be6 100644
 --- a/crates/ardia-app/src/boot.rs
 +++ b/crates/ardia-app/src/boot.rs
 @@ -136,7 +136,11 @@ impl OwnerWrites {
@@ -9,7 +9,7 @@ index 27111809a5b1f42a633545179047293dc37f7f71..bcc7529201dca05413221b8c9272a6b8
  }
  
 +#[path = "../../../savannah/src/app.rs"]
-+mod savannah;
++pub(crate) mod savannah;
 +
  pub fn open_store(config: &LaunchConfig) -> anyhow::Result<(Arc<BrowserStore>, bool, OwnerWrites)> {
 +    savannah::prepare(&config.data_dir);

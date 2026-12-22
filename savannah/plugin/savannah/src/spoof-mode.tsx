@@ -1,0 +1,95 @@
+import type { ViewContext } from "ardia/ui";
+import { TextInput } from "ardia/widgets";
+import { Button, Choice, Group, Row, Slider, Switch } from "./controls.tsx";
+import { TYPING_SPEED, child, setFeature, setSite, siteTyped } from "./schema.ts";
+import type { Feature } from "./schema.ts";
+import { useSettings } from "./use-settings.ts";
+
+type Line = { name: Feature; title: string; detail: string; needs?: Feature };
+
+const FEATURES: Line[] = [
+  { name: "focusVisibility", title: "Always in front", detail: "The page can't tell when you switch to another tab or app." },
+  { name: "fullscreen", title: "Always full screen", detail: "The page thinks it fills your screen." },
+  { name: "resolutionLock", title: "Keep the full-screen size", detail: "The page keeps the size of your display, whatever the window's size. Needs Always full screen.", needs: "fullscreen" },
+  { name: "stayActive", title: "Stay active", detail: "Teams and similar websites keep showing you as available." },
+  { name: "keyboard", title: "Hide keyboard shortcuts", detail: "The page gets what you type, but not shortcuts with ⌘, ⌃ or ⌥." },
+  { name: "clipboardEvents", title: "Hide copy and paste", detail: "Copying and pasting work, and the page can't tell." },
+  { name: "rightClick", title: "Always allow right-click", detail: "The page can't block the right-click menu." },
+  { name: "selection", title: "Always allow selecting text", detail: "Text can be selected anywhere, and the page can't tell what you selected." },
+  { name: "screenshare", title: "Choose what a screen share looks like", detail: "Share a tab, and the page can be told it's your whole screen." },
+  { name: "screenshareCursor", title: "Keep the pointer in the share", detail: "When your pointer leaves the shared tab, viewers see it wait at the edge.", needs: "screenshare" },
+  { name: "drm", title: "Match protected video support", detail: "The page is told about the protected video the browser below can play." },
+];
+
+const PLATFORMS = [["win64", "Windows"], ["linux64", "Linux"], ["macos64", "macOS"]] as const;
+const BROWSERS = [["chrome", "Chrome"], ["edge", "Edge"], ["firefox", "Firefox"], ["safari", "Safari"]] as const;
+
+// Each half of the slider is ten times: slower to the left of the middle, faster to the right.
+const position = (speed: number) => (Math.log10(speed) + 1) / 2;
+const speedAt = (at: number) => {
+  const speed = Number((10 ** (at * 2 - 1)).toPrecision(2));
+  return Math.abs(at - 0.5) < 0.03 ? TYPING_SPEED.standard : Math.min(TYPING_SPEED.max, Math.max(TYPING_SPEED.min, speed));
+};
+
+export default function SpoofMode(_props: {}, cx: ViewContext<{}>) {
+  const settings = useSettings(cx);
+  const [typed, setTyped] = cx.useState("");
+  const { spoof, typing } = settings.get();
+  const { features } = spoof;
+  const toggle = (name: Feature, off = false) => (
+    <Switch on={features[name]} off={off} onChange={(on) => void settings.update(setFeature(name, on))} />
+  );
+  const choose = (key: "platform" | "browser") => (value: string) =>
+    void settings.update((doc) => (child(doc, "spoof")[key] = value));
+  const add = (text: string) => {
+    const host = siteTyped(text);
+    if (!host) return;
+    setTyped("");
+    if (!spoof.sites.some((site) => site.host === host)) void settings.update(setSite(host, false));
+  };
+  return (
+    <div class="flex flex-col">
+      <Group title="Spoof Mode" detail="Changes what the websites below can find out about you and your computer. Other websites are left alone.">
+        <div class="flex flex-row items-center gap-2 px-3 py-2">
+          <TextInput class="flex-1 min-w-0" placeholder="Add a website, like example.com" value={typed} onChange={setTyped} onSubmit={add} />
+          <Button name="Add" off={!siteTyped(typed)} onClick={() => add(typed)} />
+        </div>
+        {spoof.sites.map(({ host, subdomains }) => (
+          <Row title={host}>
+            <div class="text-[12px] leading-[15px] text-muted">Include subdomains</div>
+            <Switch on={subdomains} onChange={(on) => void settings.update(setSite(host, on))} />
+            <Button name="Remove" onClick={() => void settings.update(setSite(host, null))} />
+          </Row>
+        ))}
+      </Group>
+      <Group title="On these websites">
+        {FEATURES.map(({ name, title, detail, needs }) => {
+          const off = !!needs && !features[needs];
+          return <Row title={title} detail={detail} off={off}>{toggle(name, off)}</Row>;
+        })}
+      </Group>
+      <Group title="What they see">
+        <Row title="Pretend to use another system" detail="The page is told you use the system chosen here.">{toggle("osPlatform")}</Row>
+        <Row title="System" off={!features.osPlatform}>
+          <Choice options={PLATFORMS} value={spoof.platform} off={!features.osPlatform} onChange={choose("platform")} />
+        </Row>
+        <Row title="Pretend to use another browser" detail="The page is told you use the browser chosen here.">{toggle("browserIdentity")}</Row>
+        <Row title="Browser" off={!features.browserIdentity}>
+          <Choice options={BROWSERS} value={spoof.browser} off={!features.browserIdentity} onChange={choose("browser")} />
+        </Row>
+      </Group>
+      <Group title="Type Clipboard" detail="Press ⌃⌘V in a text field on one of these websites to type what you copied. Any key or click stops it.">
+        <Row title="Typing speed">
+          <Slider
+            value={position(typing.speed)}
+            label={`${typing.speed}×`}
+            onChange={(at) => {
+              const speed = speedAt(at);
+              if (speed !== settings.get().typing.speed) void settings.update((doc) => (child(doc, "typing").speed = speed));
+            }}
+          />
+        </Row>
+      </Group>
+    </div>
+  );
+}

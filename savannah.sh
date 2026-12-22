@@ -10,8 +10,9 @@
 #   ./savannah.sh check [REF]     do the patches still apply (on REF, before merging it)?
 #   ./savannah.sh build [--fast]  build the app into build/ (--fast: quick, unoptimised)
 #   ./savannah.sh install         put the built app in /Applications
-#   ./savannah.sh run             open the built app hidden, on a scratch profile
-#   ./savannah.sh test            the plugin's and the tool's own tests
+#   ./savannah.sh run             open the built app hidden, on a scratch profile (stop: quit it)
+#   ./savannah.sh compile         only see whether it all still compiles (what CI does)
+#   ./savannah.sh test [--rust]   the plugin's and the tool's own tests (--rust: our Rust's too)
 #
 #   ./savannah.sh tree            write the patched sources to build/tree, to edit there
 #   ./savannah.sh save NAME       put the edits made in build/tree into patch NAME
@@ -27,7 +28,7 @@ app_name="[savannardia]"
 app="$root/build/$app_name.app"
 bundle_id="com.imbencetsx.savannardia"
 upstream_url="https://github.com/ardia-browser/ardia.git"
-core="00-core"
+fixing="$root/build/fixing"
 
 say() { printf '%s\n' "$*"; }
 fail() { printf 'savannah: %s\n' "$*" >&2; exit 1; }
@@ -114,8 +115,11 @@ edited() { [[ -e "$tree/.git" ]] && [[ -n "$(git -C "$tree" status --porcelain 2
 no_edits() {
   ! edited || fail "build/tree has edits that aren't in a patch:
 $(git -C "$tree" status --short | head -10)
-Keep them with ./savannah.sh save NAME, or drop them with git -C build/tree checkout -f"
+Keep them with ./savannah.sh save $(being_fixed || echo NAME), or drop them with
+git -C build/tree reset --hard && git -C build/tree clean -fd"
+  rm -f "$fixing"
 }
+being_fixed() { [[ -s "$fixing" ]] && cat "$fixing"; }
 
 cmd_tree() {
   no_edits
@@ -140,6 +144,8 @@ cmd_save() {
   local name="${1:-}" index="$scratch/save.index" work at next each before="" delta="$scratch/delta.patch"
   [[ "$name" =~ ^[0-9][0-9]-[a-z0-9-]+$ ]] || fail "name the patch NN-what-it-does, e.g. 20-loading-glow"
   [[ -e "$tree/.git" ]] || fail "no build/tree yet: ./savannah.sh tree"
+  local fixed; fixed="$(being_fixed || true)"
+  [[ -z "$fixed" || "$fixed" == "$name" ]] || fail "build/tree is in the middle of fixing $fixed: ./savannah.sh save $fixed first"
   # Not the unmerged entries a fix leaves: they are what is being saved.
   if git -C "$tree" grep -nE '^(<<<<<<<|>>>>>>>) ' -- $(git -C "$tree" diff --name-only HEAD) >"$scratch/marks" 2>/dev/null && [[ -s "$scratch/marks" ]]; then
     fail "conflict marks left:
@@ -156,7 +162,8 @@ $(cat "$scratch/marks")"
   mkdir -p "$scratch/new"
   for each in $( (names; echo "$name") | LC_ALL=C sort -u); do
     before="$at"
-    if [[ -f "$patches/$each.patch" ]] && ! { [[ "$each" == "$name" && -f "$tree/../fixing" ]]; }; then
+    # A patch being fixed is written anew from what is in build/tree.
+    if [[ -f "$patches/$each.patch" && "$each" != "$fixed" ]]; then
       if next="$(apply_to "$at" "$patches/$each.patch")"; then at="$next"
       elif [[ -z "$(commit_of "$each")" ]]; then say "  left as it was, still broken: $each"; continue
       else fail "$each no longer applies after this edit: $(cat "$scratch/why")"; fi
@@ -171,7 +178,7 @@ $(cat "$scratch/marks")"
   [[ "$at" == "$work" ]] || fail "the patches would not give back build/tree as it is; nothing was saved"
   cp "$scratch/new/"*.patch "$patches/"
   git rev-parse HEAD >"$patches/BASE"
-  rm -f "$tree/../fixing"
+  rm -f "$fixing"
   quiet=1 compose HEAD
   git -C "$tree" reset -q --mixed "$tip"
   git -C "$tree" checkout -q --detach "$tip"
@@ -185,7 +192,7 @@ cmd_fix() {
   quiet=1 compose HEAD
   [[ " $broken " == *" $name "* ]] || { say "$name applies; nothing to fix"; return 0; }
   show_tree
-  touch "$tree/../fixing"
+  printf '%s' "$name" >"$fixing"
   git -C "$tree" apply --3way --whitespace=nowarn "$patches/$name.patch" >/dev/null 2>"$scratch/why" || true
   git -C "$tree" reset -q
   say "build/tree has $name half applied. Finish it there, then: ./savannah.sh save $name"
@@ -237,8 +244,7 @@ signing_identity() {
 cmd_build() {
   local flags=(--release) kind=release out="$root/build/out" plist identity
   if [[ "${1:-}" == --fast ]]; then flags=(--dev-fast); kind=fast; fi
-  cmd_tree
-  mkdir -p "$root/build"
+  if edited; then say "building build/tree as it stands, with edits that aren't in a patch yet"; else cmd_tree; fi
   say "building ($kind); the whole log is build/build.log"
   if ! (cd "$tree" && ARDIACORE_ENGINE_COMMIT="$(upstream_base)" scripts/build-gpui-macos.sh "${flags[@]}" --out "$out") >"$root/build/build.log" 2>&1; then
     grep -E -A6 '^(error|build-gpui-macos: )' "$root/build/build.log" | head -60 >&2 || tail -20 "$root/build/build.log" >&2
@@ -264,10 +270,13 @@ cmd_build() {
   say "built build/$app_name.app"
 }
 
+# The app's name has brackets, which a pattern would read as a set of letters.
+running() { pgrep -f "$(printf '%s' "$1/Contents/MacOS/" | sed 's/[][.*^$]/\\&/g')"; }
+
 cmd_install() {
   local to="/Applications/$app_name.app"
   [[ -d "$app" ]] || fail "nothing built yet: ./savannah.sh build"
-  if pgrep -f "$to/Contents/MacOS/" >/dev/null; then fail "quit $app_name first, then ./savannah.sh install"; fi
+  if running "$to" >/dev/null; then fail "quit $app_name first, then ./savannah.sh install"; fi
   rm -rf "$to.new"
   cp -cR "$app" "$to.new" 2>/dev/null || cp -R "$app" "$to.new"
   rm -rf "$to"
@@ -279,18 +288,38 @@ cmd_run() {
   [[ -d "$app" ]] || fail "nothing built yet: ./savannah.sh build --fast"
   local data="${SAVANNAH_DATA:-$HOME/.savannardia-scratch}"
   mkdir -p "$data"
+  [[ -e "$data/onboarding.json" ]] || printf '{"version":1,"startedAt":1,"completedAt":1}' >"$data/onboarding.json"
+  [[ -e "$data/telemetry.json" ]] || printf '{"sharing":false,"installId":null,"decidedAt":1,"askDoneAt":1}' >"$data/telemetry.json"
   open -g -n --env ARDIA_BACKGROUND=1 --env ARDIA_DATA_DIR="$data" "$app"
   say "running hidden on $data"
 }
 
+cmd_stop() { running "$app" | xargs kill 2>/dev/null || say "it isn't running"; }
+
+installed_commit() { plutil -extract SavannahCommit raw "/Applications/$app_name.app/Contents/Info.plist" 2>/dev/null || true; }
+
 cmd_update() {
   cmd_sync "${1:-}"
+  if [[ "$(installed_commit)" == "$(git rev-parse --short HEAD)" ]]; then say "the installed app is up to date"; return; fi
   cmd_build
   cmd_install
 }
 
+# Without Apple's Metal compiler, the app would compile its shaders as it starts. For a check that's the same.
+cmd_compile() {
+  local shaders=()
+  edited || cmd_tree
+  xcrun -f metal >/dev/null 2>&1 || shaders=(--features gpui_macos/runtime_shaders)
+  (cd "$tree" && cargo check -p ardia-app --profile dev-fast ${shaders[@]+"${shaders[@]}"}) || fail "it doesn't compile (above). In savannah/src, follow what Ardia renamed"
+  say "it compiles"
+}
+
 cmd_test() {
   local status=0
+  if [[ "${1:-}" == --rust ]]; then
+    edited || cmd_tree
+    (cd "$tree" && cargo test --profile dev-fast -p ardia-theme -p ardia-ui --lib savannah) || status=1
+  fi
   if ls savannah/test/*.test.mjs >/dev/null 2>&1; then node --test savannah/test/*.test.mjs || status=1; fi
   savannah/test/tool.sh || status=1
   return $status
@@ -302,7 +331,7 @@ cmd_status() {
   say "Ardia     $(git show "$base:version.env" | sed -n 's/ARDIA_VERSION=//p') ($(git log -1 --format='%h, %cd' --date=short "$base"))"
   say "newest    $(newest_release || true)"
   if [[ -d "/Applications/$app_name.app" ]]; then
-    say "installed $(plutil -extract SavannahCommit raw "/Applications/$app_name.app/Contents/Info.plist" 2>/dev/null) (here: $(git rev-parse --short HEAD))"
+    say "installed $(installed_commit) (here: $(git rev-parse --short HEAD))"
   else
     say "installed no"
   fi
@@ -330,10 +359,15 @@ cmd_replay() {
   done
 }
 
-command="${1:-status}"
-[[ $# -eq 0 ]] || shift
-case "$command" in
-  tree | check | save | fix | sync | build | install | run | update | test | status | replay) "cmd_$command" "$@" ;;
-  -h | --help | help) sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//' ;;
-  *) fail "no command '$command'. ./savannah.sh help lists them" ;;
-esac
+main() {
+  local command="${1:-status}"
+  [[ $# -eq 0 ]] || shift
+  case "$command" in
+    tree | check | save | fix | sync | compile | build | install | run | stop | update | test | status | replay) "cmd_$command" "$@" ;;
+    -h | --help | help) sed -n '2,/^set -euo/p' "$root/savannah.sh" | sed '$d; s/^# \{0,1\}//' ;;
+    *) fail "no command '$command'. ./savannah.sh help lists them" ;;
+  esac
+}
+
+# On one line, so that all of this file is read before any of it runs and it can be edited meanwhile.
+main "$@"; exit

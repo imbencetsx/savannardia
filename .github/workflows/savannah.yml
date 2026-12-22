@@ -1,0 +1,83 @@
+# Ours, and the only workflow of this fork that is on: Ardia's own need its paid runners.
+# Everything here runs on GitHub's standard runners, which are free for a public repo.
+# Each run first merges the newest Ardia release, on its own copy: what it checks is the next
+# ./savannah.sh update. If that will need a hand, GitHub mails you which patch, before you start it.
+name: Savannah
+
+on:
+  push:
+    branches: [main]
+    paths: ["savannah/**", savannah.sh, .github/workflows/savannah.yml, version.env]
+  schedule:
+    - cron: "23 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: savannah
+  cancel-in-progress: true
+
+env:
+  GIT_AUTHOR_NAME: savannah
+  GIT_AUTHOR_EMAIL: savannah@localhost
+  GIT_COMMITTER_NAME: savannah
+  GIT_COMMITTER_EMAIL: savannah@localhost
+
+jobs:
+  patches:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      merged: ${{ steps.sync.outputs.merged }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+      - name: The newest Ardia merges and takes every patch
+        id: sync
+        run: |
+          before="$(git rev-parse HEAD)"
+          ./savannah.sh sync
+          ./savannah.sh check
+          [[ "$(git rev-parse HEAD)" == "$before" ]] || echo merged=yes >>"$GITHUB_OUTPUT"
+      - run: ./savannah.sh test
+      - name: And so does the Ardia after that (only to know)
+        if: always()
+        continue-on-error: true
+        run: ./savannah.sh check upstream/main
+
+  compile:
+    needs: patches
+    # A daily run with no new release has nothing that wasn't compiled when it was pushed.
+    if: github.event_name != 'schedule' || needs.patches.outputs.merged == 'yes'
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - run: ./savannah.sh sync
+      - run: ./savannah.sh compile
+
+  quiet:
+    # Workflows that come in with a new Ardia start out on. This turns them off again.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: |
+          gh workflow list --limit 200 --json id,path,name --jq '.[] | select(.path != ".github/workflows/savannah.yml" and (.path | startswith(".github/"))) | "\(.id) \(.name)"' |
+            while read -r id name; do gh workflow disable "$id" && echo "off: $name"; done

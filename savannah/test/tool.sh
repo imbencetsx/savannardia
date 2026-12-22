@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+# savannah.sh against a small stand-in for Ardia, moved on in every way that matters.
+set -euo pipefail
+
+here="$(cd -P "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+work="$(mktemp -d "${TMPDIR:-/tmp}/savannah-test.XXXXXX")"
+trap 'rm -rf "$work"' EXIT
+export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@localhost GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@localhost
+export GIT_CONFIG_GLOBAL=/dev/null
+ardia="$work/ardia" ours="$work/ours"
+passed=0
+
+ok() { passed=$((passed + 1)); printf '  ok  %s\n' "$1"; }
+no() { printf '  NO  %s\n' "$1" >&2; [[ ! -f "$work/said" ]] || sed 's/^/      /' "$work/said" >&2; exit 1; }
+tool() { (cd "$ours" && ./savannah.sh "$@") >"$work/said" 2>&1; }
+works() { local what="$1"; shift; if tool "$@"; then ok "$what"; else no "$what"; fi; }
+refuses() { local what="$1" why="$2"; shift 2; if tool "$@"; then no "$what"; fi; said "$why" || no "$what"; ok "$what"; }
+said() { grep -q -- "$1" "$work/said"; }
+is() { if [[ "$2" == "$3" ]]; then ok "$1"; else printf 'got: %s\nnot: %s\n' "$2" "$3" >"$work/said"; no "$1"; fi; }
+swap() { sed "s/$2/$3/" "$1" >"$work/swap" && cat "$work/swap" >"$1"; }
+release() { git -C "$ardia" add -A && git -C "$ardia" commit -qm "$1" && git -C "$ardia" tag "$1"; }
+
+git init -q -b main "$ardia"
+mkdir -p "$ardia/src"
+seq -f 'line %g' 1 40 >"$ardia/src/bar.rs"
+seq -f 'item %g' 1 40 >"$ardia/src/side.rs"
+echo 'ARDIA_VERSION=1.0.0' >"$ardia/version.env"
+release v1.0.0
+
+git clone -q "$ardia" "$ours"
+git -C "$ours" remote rename origin upstream
+mkdir -p "$ours/savannah/patches" "$ours/savannah/src"
+cp "$here/savannah.sh" "$ours/"
+echo build/ >"$ours/.gitignore"
+echo 'ours' >"$ours/savannah/src/ours.rs"
+git -C "$ours" add -A && git -C "$ours" commit -qm 'ours'
+
+works "the first tree needs no patches" tree
+is "savannah/ in the tree is the real one" "$(cat "$ours/build/tree/savannah/src/ours.rs")" ours
+swap "$ours/build/tree/src/bar.rs" '^line 10$' 'line 10 glow'
+refuses "a new tree won't drop edits" "aren't in a patch" tree
+refuses "a patch needs a proper name" "name the patch" save glow
+works "an edit is saved" save 10-glow 'Why glow is there.'
+is "with its reason on top" "$(head -1 "$ours/savannah/patches/10-glow.patch")" 'Why glow is there.'
+refuses "saving nothing says so" "nothing was edited" save 10-glow
+swap "$ours/build/tree/src/bar.rs" 'line 10 glow' 'line 10 glow more'
+works "a later patch can stand on an earlier one" save 20-more
+swap "$ours/build/tree/src/side.rs" '^item 20$' 'item 20 panel'
+echo new >"$ours/build/tree/src/panel.rs"
+works "a patch can add a file" save 30-panel
+swap "$ours/build/tree/src/bar.rs" '^line 30$' 'line 30 glow'
+works "an old patch can be added to" save 10-glow
+is "and keeps its reason" "$(head -1 "$ours/savannah/patches/10-glow.patch")" 'Why glow is there.'
+is "in the patch that was named" "$(grep -c '^+line 30 glow' "$ours/savannah/patches/10-glow.patch")" 1
+works "all of them apply" check
+is "no file of Ardia's changed on the branch" "$(git -C "$ours" status --porcelain -- src)" ""
+git -C "$ours" add -A && git -C "$ours" commit -qm 'patches'
+
+swap "$ardia/src/bar.rs" '^line 1$' 'line 1 new'
+sed -i.bak '3,5d' "$ardia/src/bar.rs" && rm "$ardia/src/bar.rs.bak"
+release v1.1.0
+works "a new Ardia that leaves our lines alone merges" sync
+said "ok      20-more" || no "every patch is checked after a merge"
+works "and gives a tree" tree
+is "with its change and ours" "$(grep -cE '^line (1 new|10 glow more|30 glow)$' "$ours/build/tree/src/bar.rs")" 3
+works "a second sync has nothing to do" sync
+said "already has v1.1.0" || no "a second sync says so"
+
+swap "$ardia/src/side.rs" '^item 20$' 'item 20 theirs'
+release v1.2.0-nightly.1
+works "a nightly is not a release" sync
+said "already has v1.1.0" || no "a nightly is passed over"
+release_check() { tool check v1.2.0-nightly.1; }
+if release_check; then no "check on a later Ardia finds what will break"; fi
+said "BROKEN  30-panel" && ok "check on a later Ardia finds what will break" || no "check names the patch"
+git -C "$ardia" tag v1.2.0
+refuses "a changed line of ours stops the update" "fix 30-panel" sync
+refuses "and the tree" "no longer applies: 30-panel" tree
+works "fix opens the patch" fix 30-panel
+said "conflict: build/tree/src/side.rs" || no "fix says where"
+refuses "it can't be saved half done" "conflict marks left" save 30-panel
+awk '/^<<<<<<< /{print "item 20 theirs panel"; skip=1} !skip{print} /^>>>>>>> /{skip=0}' "$ours/build/tree/src/side.rs" >"$work/side" && cat "$work/side" >"$ours/build/tree/src/side.rs"
+refuses "nor into another patch" "in the middle of fixing 30-panel" save 10-glow
+works "done, it is saved" save 30-panel
+is "with the file it adds" "$(grep -c '^+new' "$ours/savannah/patches/30-panel.patch")" 1
+is "without the old line" "$(grep -c '^-item 20 theirs$' "$ours/savannah/patches/30-panel.patch")" 1
+works "and everything applies again" check
+works "fixing what isn't broken does nothing" fix 30-panel
+said "nothing to fix" || no "it says so"
+git -C "$ours" commit -qam 'fixed'
+
+echo mine >>"$ours/src/bar.rs"
+git -C "$ours" commit -qam 'edited in place'
+works "an edit to Ardia's own file is called out" check
+said "WARNING" && said "src/bar.rs" || no "it names the file"
+works "status answers" status
+said "newest    v1.2.0" || no "status knows the newest release"
+works "replay answers" replay 30
+printf '%s passed\n' "$passed"

@@ -1,0 +1,1 @@
+globalThis.savannahPage.embedded = true;

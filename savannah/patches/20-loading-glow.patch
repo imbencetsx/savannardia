@@ -1,0 +1,16 @@
+Savannah's loading glow along the address bar's foot (loadingGlow).
+
+diff --git a/crates/ardia-ui/src/content/load_fill.rs b/crates/ardia-ui/src/content/load_fill.rs
+index 21455aa3785a87d01d1b2597d670970ff2bfc81b..f412e7196cd29ebaab6483a2e4b4dedf4d223941 100644
+--- a/crates/ardia-ui/src/content/load_fill.rs
++++ b/crates/ardia-ui/src/content/load_fill.rs
+@@ -695,6 +695,9 @@ fn draw_field_fill(field: &FieldLoadFill, window: &mut Window, cx: &mut App) ->
+     div()
+         .size_full()
+         .when(shown && frame.opacity > 0.0, |this| {
++            if let Some(glow) = crate::savannah::glow::draw(field, frame, still) {
++                return this.child(glow);
++            }
+             this.child(layers(
+                 frame,
+                 field.color,

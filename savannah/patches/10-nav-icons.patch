@@ -1,0 +1,32 @@
+Back, forward, reload and stop marks at a size of their own (navIconSize).
+
+diff --git a/crates/ardia-ui/src/content/nav_buttons.rs b/crates/ardia-ui/src/content/nav_buttons.rs
+index 885338e680c334a09e0e648c58669c0834e0ab53..d66a2d61cfbbac36dad3d614013df2671c783601 100644
+--- a/crates/ardia-ui/src/content/nav_buttons.rs
++++ b/crates/ardia-ui/src/content/nav_buttons.rs
+@@ -117,7 +117,7 @@ fn glyph(icon: Icon, side: f32, color: Hsla, pose: Pose) -> gpui::Div {
+         .rotate(degrees(pose.rotation))
+         .opacity(pose.opacity)
+         .child(
+-            crate::primitives::icons::icon(icon, side, color)
++            crate::primitives::icons::icon(icon, crate::savannah::nav::size(side), color)
+                 .weight(crate::icon_picker::symbols::SymbolWeight::Semibold),
+         )
+ }
+@@ -126,7 +126,7 @@ fn stop_glyph(color: Hsla, morph: Pose, reduce_motion: bool) -> impl IntoElement
+     let mark = svg()
+         .debug_selector(|| "nav-stop-glyph".into())
+         .data(Icon::XMark.svg().as_bytes())
+-        .size(px(toolbar::STOP_GLYPH))
++        .size(px(crate::savannah::nav::stop()))
+         .flex_none()
+         .text_color(color.opacity(morph.opacity))
+         .when(!reduce_motion, |mark| {
+@@ -181,6 +181,7 @@ fn frame(
+     window: &mut Window,
+     cx: &mut App,
+ ) -> gpui::Stateful<gpui::Div> {
++    crate::savannah::keep_live(cx);
+     IconButton::navigation_surface(
+         id,
+         label,

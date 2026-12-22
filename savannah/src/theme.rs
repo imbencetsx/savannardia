@@ -40,7 +40,8 @@ impl Settings {
             Some(size) => size.as_f64().map(|size| size as f32),
             None => Some(NAV_ICON_DEFAULT),
         };
-        let list = |value: Option<&Value>| value.and_then(Value::as_array).cloned().unwrap_or_default();
+        let list =
+            |value: Option<&Value>| value.and_then(Value::as_array).cloned().unwrap_or_default();
         Settings {
             nav_icon: nav_icon
                 .filter(|size| size.is_finite())
@@ -84,7 +85,10 @@ static WRITING: Mutex<()> = Mutex::new(());
 
 /// The settings now. Cheap enough to ask for while drawing.
 pub fn get() -> Arc<Settings> {
-    CURRENT.read().map(|now| Arc::clone(&now)).unwrap_or_default()
+    CURRENT
+        .read()
+        .map(|now| Arc::clone(&now))
+        .unwrap_or_default()
 }
 
 /// Calls `listener` after every change, from whichever thread saw it.
@@ -187,7 +191,9 @@ pub fn set_spoof(host: &str, on: bool) -> bool {
             .cloned()
             .unwrap_or_default();
         match (on, rule) {
-            (true, None) => sites.push(json!({ "host": host.to_ascii_lowercase(), "subdomains": false })),
+            (true, None) => {
+                sites.push(json!({ "host": host.to_ascii_lowercase(), "subdomains": false }))
+            }
             (false, Some(rule)) => sites.retain(|site| {
                 site.get("host")
                     .and_then(Value::as_str)
@@ -235,7 +241,11 @@ mod tests {
     #[test]
     fn changes_keep_unknown_keys_and_broken_files_change_nothing() {
         let path = std::env::temp_dir().join(format!("savannah-{}.json", std::process::id()));
-        std::fs::write(&path, r#"{"future":{"kept":1},"spoof":{"identity":"edge"}}"#).unwrap();
+        std::fs::write(
+            &path,
+            r#"{"future":{"kept":1},"spoof":{"identity":"edge"}}"#,
+        )
+        .unwrap();
         open(path.clone());
         assert!(set_liquid_sidebar("work", true));
         assert!(set_spoof("a.test", true));

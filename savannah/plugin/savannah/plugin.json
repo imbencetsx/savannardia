@@ -1,0 +1,38 @@
+{
+  "manifest": 3,
+  "id": "savannah",
+  "name": "Savannah",
+  "version": "1.0.0",
+  "description": "Savannah's settings, Spoof Mode, Type Clipboard and Reload Every.",
+  "main": "src/main.ts",
+  "capabilities": {
+    "extensions": true,
+    "scripts": ["http://*/*", "https://*/*"],
+    "chrome": true,
+    "tabs": true,
+    "state": true,
+    "browser": true,
+    "cdp": true,
+    "storage": true,
+    "fs": true,
+    "clipboard": true,
+    "shortcuts": true
+  },
+  "contributes": {
+    "extensions": [{ "name": "spoof", "path": "ext" }],
+    "slots": [
+      { "slot": "settings.section", "key": "appearance", "mode": "append", "view": "src/appearance.tsx" },
+      { "slot": "settings.section", "key": "advanced", "mode": "append", "view": "src/spoof-mode.tsx" }
+    ],
+    "commands": [
+      { "id": "savannah.typeClipboard", "title": "Type Clipboard" },
+      { "id": "savannah.reload.1", "title": "Reload Every Minute" },
+      { "id": "savannah.reload.5", "title": "Reload Every 5 Minutes" },
+      { "id": "savannah.reload.15", "title": "Reload Every 15 Minutes" },
+      { "id": "savannah.reload.30", "title": "Reload Every 30 Minutes" },
+      { "id": "savannah.reload.60", "title": "Reload Every Hour" },
+      { "id": "savannah.reload.off", "title": "Reload Every: Off" }
+    ],
+    "shortcuts": [{ "command": "savannah.typeClipboard", "keys": "ctrl-cmd-v" }]
+  }
+}

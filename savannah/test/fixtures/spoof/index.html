@@ -1,0 +1,47 @@
+<!doctype html>
+<title>Spoof probe</title>
+<script>
+  const initial = navigator.platform;
+  let observations = 0;
+  let blurs = 0;
+  window.addEventListener("blur", () => ++blurs);
+  function probe() {
+    const count = blurs;
+    window.dispatchEvent(new Event("blur"));
+    const selection = window.getSelection();
+    selection.selectAllChildren(document.querySelector("p"));
+    const hidden = selection.rangeCount === 0 && String(selection) === "";
+    selection.removeAllRanges();
+    const values = [
+      initial === "Win32",
+      navigator.platform === "Win32",
+      !!document.fullscreenElement,
+      document.hasFocus(),
+      document.hasFocus.toString().includes("[native code]"),
+      navigator.userAgentData?.platform === "Windows",
+      navigator.userAgent.includes("Windows NT"),
+      navigator.userAgent.includes("Firefox"),
+      !window.chrome,
+      !!window.__savannahSpoof,
+      matchMedia("(width: " + screen.width + "px)").matches,
+      !!window.__savannahSpoof?.metrics,
+      blurs === count,
+      hidden,
+      observations++ > 0,
+    ];
+    fetch("/result/" + (top === window ? "top" : "child") + "/" + values.map(Number).join(""));
+  }
+  setTimeout(probe, 500);
+  setTimeout(probe, 3500);
+</script>
+<body>
+  <p>Selection</p>
+  <input />
+  <script>
+    if (top === window && location.hostname === "127.0.0.1") {
+      const frame = document.createElement("iframe");
+      frame.src = "http://localhost:" + location.port;
+      document.body.append(frame);
+    }
+  </script>
+</body>

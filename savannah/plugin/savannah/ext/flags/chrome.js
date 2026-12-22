@@ -1,0 +1,1 @@
+globalThis.savannahPage.browser = "chrome";
