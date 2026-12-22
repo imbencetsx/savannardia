@@ -1,0 +1,50 @@
+The site panel, the downloads and the new tab bar pop in, as Savannah's do. A change inside an open panel stays still: animated, it blanks the panel for a frame.
+
+diff --git a/crates/ardia-app/swift/popovers/Popovers.swift b/crates/ardia-app/swift/popovers/Popovers.swift
+index dc5bf4357fec871d49d1354bd731704ec7a27f1b..a3f871d111aae191790309760d3e21f5fca2cc26 100644
+--- a/crates/ardia-app/swift/popovers/Popovers.swift
++++ b/crates/ardia-app/swift/popovers/Popovers.swift
+@@ -108,6 +108,8 @@ final class PopoverHost: NSObject {
+       return
+     }
+     if let controller = makeController(header, data: data) {
++      popover.animates = false
++      defer { Self.prepare(popover) }
+       glass = PopoverContent.usesGlass(header.glass)
+       Self.extend(controller, by: popover.contentViewController?.view.safeAreaInsets ?? NSEdgeInsets())
+       popover.contentViewController = controller
+@@ -224,7 +226,7 @@ final class PopoverHost: NSObject {
+ 
+   static func prepare(_ popover: NSPopover) {
+     popover.behavior = .applicationDefined
+-    popover.animates = false
++    popover.animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+     if #available(macOS 14.0, *) { popover.hasFullSizeContent = PopoverContent.fillsUnderArrow }
+   }
+ 
+diff --git a/crates/ardia-ui/src/omnibox/view.rs b/crates/ardia-ui/src/omnibox/view.rs
+index 2260a22623d9143e41dcb49c83c1d3bfe2ffbd21..8e1a3069d7fa9f4fe3f49cb09339b2d235d9424a 100644
+--- a/crates/ardia-ui/src/omnibox/view.rs
++++ b/crates/ardia-ui/src/omnibox/view.rs
+@@ -724,7 +724,7 @@ pub fn hero_bar(c: &Chrome, bar: Rect, covered: bool) -> AnyElement {
+         .when(!covered, |this| {
+             this.child(body(c, Variant::Hero, None, bar.w))
+         })
+-        .into_any_element()
++        .map(|this| crate::savannah::pop::on_page(c, this, bar.y))
+ }
+ 
+ fn dropped_files_land(
+@@ -858,7 +858,11 @@ pub fn command_panel(c: &Chrome, panel: &CommandPanel) -> AnyElement {
+                 .child(slots::popup(c, variant, panel, frame.width, live)),
+         )
+         .children(menu)
+-        .into_any_element()
++        .map(|bar| match variant {
++            Variant::Floating => crate::savannah::pop::floating(bar, top),
++            Variant::Hero => crate::savannah::pop::on_page(c, bar, top),
++            _ => bar.into_any_element(),
++        })
+ }
+ 
+ pub fn panel_key(event: &KeyDownEvent, platform: crate::platform::Platform) -> Option<PanelKey> {

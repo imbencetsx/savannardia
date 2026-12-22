@@ -10,10 +10,11 @@ use serde_json::{Map, Value, json};
 
 pub const FILE: &str = "savannah.json";
 pub const NAV_ICON_RANGE: (f32, f32) = (8.0, 24.0);
+pub const NAV_ICON_DEFAULT: f32 = 13.5;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
-    /// Points across the back, forward and reload marks. `None` is Ardia's own size.
+    /// Points across the marks at the top of the sidebar. `None` is Ardia's own look.
     pub nav_icon: Option<f32>,
     /// The profile's colours along the address bar's foot while a page loads.
     pub loading_glow: bool,
@@ -36,12 +37,14 @@ impl Default for Settings {
 impl Settings {
     pub fn from_json(doc: &Value) -> Self {
         let flag = |key: &str| doc.get(key).and_then(Value::as_bool).unwrap_or(true);
-        let nav_icon = doc.get("navIconSize").and_then(Value::as_f64);
+        let nav_icon = match doc.get("navIconSize") {
+            Some(size) => size.as_f64().map(|size| size as f32),
+            None => Some(NAV_ICON_DEFAULT),
+        };
         let list =
             |value: Option<&Value>| value.and_then(Value::as_array).cloned().unwrap_or_default();
         Settings {
             nav_icon: nav_icon
-                .map(|size| size as f32)
                 .filter(|size| size.is_finite())
                 .map(|size| size.clamp(NAV_ICON_RANGE.0, NAV_ICON_RANGE.1)),
             loading_glow: flag("loadingGlow"),
@@ -211,7 +214,7 @@ mod tests {
     #[test]
     fn an_empty_file_gives_savannahs_defaults() {
         let settings = Settings::default();
-        assert_eq!(settings.nav_icon, None);
+        assert_eq!(settings.nav_icon, Some(NAV_ICON_DEFAULT));
         assert!(settings.loading_glow && settings.compact_panel && settings.color_wheel);
         assert!(settings.liquid_sidebar.is_empty() && settings.spoof_sites.is_empty());
     }

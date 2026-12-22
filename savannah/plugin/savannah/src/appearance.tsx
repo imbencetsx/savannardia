@@ -14,16 +14,15 @@ export default function Appearance(_props: {}, cx: ViewContext<{}>) {
   return (
     <div onKeyDown={onKeyDown} class="flex flex-col">
       <Group title="Savannah">
-        <Row title="Navigation icon size" detail="Back, forward and reload." off={navIconSize === null}>
+        <Row title="Navigation icon size" detail="Sidebar, back, forward and reload.">
           <Slider
             value={(size - NAV_ICON.min) / (NAV_ICON.max - NAV_ICON.min)}
-            label={`${Math.round(size * 10) / 10} pt`}
-            off={navIconSize === null}
-            onChange={(at) => setSize(Math.round(NAV_ICON.min + at * (NAV_ICON.max - NAV_ICON.min)))}
+            label={`${size} pt`}
+            onChange={(at) => setSize(Math.round((NAV_ICON.min + at * (NAV_ICON.max - NAV_ICON.min)) * 2) / 2)}
           />
         </Row>
-        <Row title="Use the default icon size">
-          <Switch on={navIconSize === null} onChange={(on) => setSize(on ? null : NAV_ICON.ardia)} />
+        <Row title="Ardia's navigation icons" detail="Larger and bolder, closer together.">
+          <Switch on={navIconSize === null} onChange={(on) => setSize(on ? null : NAV_ICON.standard)} />
         </Row>
         <Row title="Glow while loading" detail="Show your profile colors under the address bar.">
           <Switch on={loadingGlow} onChange={(on) => void settings.update((doc) => (doc.loadingGlow = on))} />

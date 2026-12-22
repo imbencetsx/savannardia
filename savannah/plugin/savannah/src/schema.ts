@@ -1,6 +1,6 @@
 /** What `savannah.json` means. The native reader is `savannah/src/theme.rs`; the two agree. */
 
-export const NAV_ICON = { min: 8, max: 24, ardia: 15 };
+export const NAV_ICON = { min: 8, max: 24, standard: 13.5, ardia: 15 };
 export const TYPING_SPEED = { min: 0.1, max: 10, standard: 1 };
 export const PLATFORMS = ["win64", "linux64", "macos64"] as const;
 export const BROWSERS = ["chrome", "edge", "firefox", "safari"] as const;
@@ -65,7 +65,7 @@ export function readSettings(doc: Document): SavannahSettings {
   const speed = object(doc.typing).speed;
   const features = object(spoof.features);
   return {
-    navIconSize: number(size) ? clamp(size, NAV_ICON) : null,
+    navIconSize: size === undefined ? NAV_ICON.standard : number(size) ? clamp(size, NAV_ICON) : null,
     loadingGlow: flag(doc.loadingGlow),
     compactSitePanel: flag(doc.compactSitePanel),
     colorWheel: flag(doc.colorWheel),

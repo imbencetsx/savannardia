@@ -54,9 +54,10 @@ struct SavannahPanel {
   }
 }
 
-/// Makes the popover's own pane, frosted as macOS gives it, clear Liquid
-/// Glass in the profile's colour, as Savannah's panel is. Were macOS to build
-/// popovers another way, the panel would simply stay on its frosted one.
+/// Puts the profile's colour in the popover's own pane of Liquid Glass, as
+/// Savannah's panel has it. The pane's style stays the Mac's: it sets that
+/// again as the popover opens, so another would come and go. Were macOS to
+/// build popovers another way, the panel would simply stay without the colour.
 @available(macOS 26, *)
 private final class SavannahGlass: NSView {
   /// How much smoke, or frost in light mode, the words need to be read over
@@ -89,7 +90,6 @@ private final class SavannahGlass: NSView {
     guard let pane = panes.first else { return }
     let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
     let base: NSColor = dark ? .black : .white
-    pane.style = .clear
     pane.tintColor = (tint.flatMap { base.blended(withFraction: Self.colour, of: $0) } ?? base)
       .withAlphaComponent(dark ? Self.smoke : Self.frost)
   }
