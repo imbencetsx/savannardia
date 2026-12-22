@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { charactersOf, delayAfter, firstPress, keyFor } from "../plugin/savannah/src/keystrokes.ts";
 import { createReloads, intervals, mayReload } from "../plugin/savannah/src/reloads.ts";
-import { readSettings, setFeature, inheritedSite, setSite, spoofChanged, spoofs } from "../plugin/savannah/src/schema.ts";
+import { SWITCHES, readSettings, setFeature, inheritedSite, setSite, spoofChanged, spoofs } from "../plugin/savannah/src/schema.ts";
 import { keyboard } from "../plugin/savannah/src/keyboard.ts";
 import { createStore } from "../plugin/savannah/src/store.ts";
 
@@ -15,12 +15,20 @@ function fileOf(text) {
 test("an empty file gives Savannah's defaults", () => {
   const settings = readSettings({});
   assert.equal(settings.navIconSize, 13.5);
-  assert.deepEqual([settings.loadingGlow, settings.compactSitePanel, settings.colorWheel], [true, true, true]);
+  assert.deepEqual([settings.loadingGlow, settings.compactSitePanel], [true, true]);
   assert.equal(settings.typing.speed, 1);
   assert.deepEqual([settings.spoof.platform, settings.spoof.browser, settings.spoof.sites], ["win64", "chrome", []]);
   const off = Object.entries(settings.spoof.features).filter(([, on]) => !on).map(([name]) => name);
   assert.deepEqual(off.sort(), ["resolutionLock", "stayActive"]);
   assert.equal(Object.keys(settings.spoof.features).length, 13);
+});
+
+test("every switch is on until turned off, under the name native code reads", () => {
+  const native = readFileSync(new URL("../src/theme.rs", import.meta.url), "utf8");
+  for (const name of SWITCHES) {
+    assert.deepEqual([readSettings({})[name], readSettings({ [name]: false })[name]], [true, false]);
+    assert.ok(native.includes(`flag("${name}")`), name);
+  }
 });
 
 test("values are read as the native side reads them", () => {
@@ -108,6 +116,14 @@ test("a change starts from what native code wrote meanwhile", async () => {
   file.text = '{"navIconSize":20}';
   await store.update(setFeature("keyboard", false));
   assert.equal(JSON.parse(file.text).navIconSize, 20);
+});
+
+test("each profile's choice of theme editor, which only native code reads, is kept", async () => {
+  const editors = { colorWheel: false, wheelProfiles: { work: true, home: false } };
+  const file = fileOf(JSON.stringify(editors));
+  await createStore(file).update(setFeature("drm", false));
+  const { colorWheel, wheelProfiles } = JSON.parse(file.text);
+  assert.deepEqual({ colorWheel, wheelProfiles }, editors);
 });
 
 test("a broken file changes nothing and is never overwritten", async () => {

@@ -8,7 +8,7 @@ use super::draw::{TILE_HEIGHT, WIDTH};
 use super::*;
 use crate::mock::HostCall;
 use crate::site::model::SiteBlocker;
-use crate::site::parts::SITE_PANEL_WIDTH;
+use crate::site::model::SiteSettings;
 use crate::tests::support::{Browser, popover, send_and_park};
 
 thread_local! {
@@ -65,7 +65,7 @@ fn press(browser: &Browser, cx: &mut TestAppContext, id: &str) {
 }
 
 #[gpui::test]
-fn the_native_popover_gets_the_small_panel_and_all_of_ardias_on_request(cx: &mut TestAppContext) {
+fn the_native_popover_stays_small_when_more_opens(cx: &mut TestAppContext) {
     let browser = open(cx, "https://example.com/", true);
     let body = native(&browser)["body"].clone();
     assert_eq!(
@@ -77,22 +77,42 @@ fn the_native_popover_gets_the_small_panel_and_all_of_ardias_on_request(cx: &mut
     assert_eq!(body["rows"][0]["value"], "Enabled");
     assert_eq!(body["extensions"][0]["name"], "Manage Extensions…");
 
-    press(&browser, cx, ALL);
+    assert!(!ids(&body["rows"]).iter().any(|id| id == "site-engine"));
+    browser.host.set_menu_pick(Some(None));
+    press(&browser, cx, body["more"].as_str().unwrap());
+    assert!(browser.host.calls().iter().any(
+        |call| matches!(call,HostCall::ShowMenu(items) if items.iter().any(|i| i.id=="site-copy"))
+    ));
     assert_eq!(popover(&browser), Some(Popover::SiteControls));
-    assert!(ids(&native(&browser)["body"]["actions"]).contains(&"site-copy".to_owned()));
+    assert_eq!(ids(&native(&browser)["body"]["actions"])[0], BOOKMARK);
+}
 
-    press(&browser, cx, "site-copy");
-    assert_eq!(popover(&browser), None);
-    crate::sidebar::motion_clock::advance(crate::tests::support::CLICK_REACH);
+#[gpui::test]
+fn opens_in_shows_the_current_choice_and_opens_the_engine_menu(cx: &mut TestAppContext) {
+    ON.set(true);
+    let browser = Browser::open_with(cx, |host| host.set_webkit(true, false, false));
+    browser.new_tab(cx, "https://example.com/");
+    browser.host.set_native_popovers(true);
     send_and_park(&browser, cx, Msg::TogglePopover(Popover::SiteControls));
     browser.redraw(cx);
-    assert_eq!(ids(&native(&browser)["body"]["actions"])[0], BOOKMARK);
+    let body = native(&browser)["body"].clone();
+    let row = body["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == "site-engine")
+        .unwrap();
+    assert_eq!(row["title"], "Opens in");
+    assert_eq!(row["value"], "Default (Chromium)");
+    browser.host.set_menu_pick(Some(None));
+    press(&browser, cx, "site-engine");
+    assert!(browser.host.calls().iter().any(|call| matches!(call,HostCall::ShowMenu(items) if items.iter().any(|i| i.id=="site-engine:default" && i.checked))));
 }
 
 #[gpui::test]
 fn pressing_the_masks_saves_spoof_mode_and_shows_it(cx: &mut TestAppContext) {
     let file = std::env::temp_dir().join(format!("savannah-panel-{}.json", std::process::id()));
-    ardia_theme::savannah::open(file.clone());
+    ardia_theme::savannah::read_from(file.clone());
     let browser = open(cx, "https://spoofed.example/", true);
     assert_eq!(native(&browser)["body"]["actions"][1]["on"], false);
     press(&browser, cx, SPOOF);
@@ -130,7 +150,7 @@ fn a_page_that_is_no_site_has_no_settings_and_no_spoof_mode(cx: &mut TestAppCont
 }
 
 #[gpui::test]
-fn the_drawn_panel_is_as_small_and_its_dots_open_ardias(cx: &mut TestAppContext) {
+fn the_drawn_panel_menu_combines_missing_rows_and_more_once(cx: &mut TestAppContext) {
     let browser = open(cx, "https://example.com/", false);
     crate::sidebar::motion_clock::advance(crate::tests::support::CLICK_REACH);
     browser.redraw(cx);
@@ -138,8 +158,51 @@ fn the_drawn_panel_is_as_small_and_its_dots_open_ardias(cx: &mut TestAppContext)
     assert_eq!(f32::from(bounds.size.width), WIDTH);
     let tile = browser.bounds(cx, SPOOF).expect("the spoof tile");
     assert_eq!(f32::from(tile.size.height), TILE_HEIGHT);
-    browser.click(cx, ALL);
-    browser.redraw(cx);
-    let bounds = browser.bounds(cx, "site-controls").expect("Ardia's panel");
-    assert_eq!(f32::from(bounds.size.width), SITE_PANEL_WIDTH);
+    let items = browser.pick_from_menu(cx, ALL, None);
+    for id in [
+        "site-copy",
+        "site-find",
+        "site-zoom",
+        "site-connection",
+        "site-extensions-manage",
+        "site-settings",
+        "site-clear",
+    ] {
+        assert_eq!(items.iter().filter(|i| i.id == id).count(), 1, "{id}");
+    }
+    assert!(!items.iter().any(|i| matches!(
+        i.id.as_str(),
+        "site-share" | "site-engine" | "site-blocker" | "site-adaptive-dark"
+    )));
+    assert_eq!(
+        f32::from(browser.bounds(cx, "site-controls").unwrap().size.width),
+        WIDTH
+    );
+}
+
+#[gpui::test]
+fn featured_permissions_and_video_have_checked_submenus(cx: &mut TestAppContext) {
+    ON.set(true);
+    let browser = Browser::open(cx);
+    let tab = browser.new_tab(cx, "https://example.com/");
+    browser.host.set_site_panel(
+        tab,
+        SitePanel {
+            video: true,
+            settings: Some(SiteSettings::from_json(&serde_json::json!({
+                "camera":{"value":"allow","isDefault":false},
+                "autoPictureInPicture":{"value":"block","isDefault":false}
+            }))),
+            ..SitePanel::default()
+        },
+    );
+    send_and_park(&browser, cx, Msg::TogglePopover(Popover::SiteControls));
+    let items = browser.pick_from_menu(cx, ALL, None);
+    for id in ["site-permission:camera", "site-auto-pip"] {
+        let row = items.iter().find(|i| i.id == id).expect(id);
+        assert_eq!(row.children.iter().filter(|i| i.checked).count(), 1);
+    }
+    assert!(!items.iter().any(|i| i.id == "site-other:camera"));
+    assert!(items.iter().any(|i| i.id == "site-other:location"));
+    assert!(items.iter().any(|i| i.id == "site-pip"));
 }

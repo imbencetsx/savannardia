@@ -1,0 +1,270 @@
+Every pop-up in Savannah's style: an icon in a tile, on glass with the profile's accent in it.
+
+diff --git a/crates/ardia-app/swift/popovers/Controls.swift b/crates/ardia-app/swift/popovers/Controls.swift
+index 51365be07a4a6979458a3967179f263802843486..628a4f116261e58161070a584256bffe577f2b16 100644
+--- a/crates/ardia-app/swift/popovers/Controls.swift
++++ b/crates/ardia-app/swift/popovers/Controls.swift
+@@ -345,7 +345,7 @@ enum PopoverContent {
+     let width = style.width
+     let inset = style.inset
+     let controller = NSViewController()
+-    let host = FilledView(fill: fill(glass: glass), radius: 0)
++    let host = FilledView(fill: style.wash?.color ?? fill(glass: glass), radius: 0)
+     host.translatesAutoresizingMaskIntoConstraints = true
+     body.translatesAutoresizingMaskIntoConstraints = false
+     host.addSubview(body)
+diff --git a/crates/ardia-app/swift/popovers/PopoverStyle.swift b/crates/ardia-app/swift/popovers/PopoverStyle.swift
+index 04c4e94728454241eae5736c29ad55f39e068045..da2ceb32fcd32b15b6a76f4a03bb133dfdb7af6d 100644
+--- a/crates/ardia-app/swift/popovers/PopoverStyle.swift
++++ b/crates/ardia-app/swift/popovers/PopoverStyle.swift
+@@ -23,6 +23,8 @@ struct PopoverStyle: Decodable, Equatable {
+   let settingHeight, settingBadge, downloadHeight, footerHeight, footerRadius, fileIcon, buttonSide, buttonRadius: CGFloat
+   let tileFill, tileHover, tilePressed, rowHover, buttonHover, buttonPressed: PopoverInk
+ 
++  var wash: PopoverInk?
++
+   static func fallback(site: Bool) -> Self {
+     let pressed = PopoverInk(NSColor.labelColor.withAlphaComponent(0.18))
+     return Self(
+diff --git a/crates/ardia-ui/src/alert.rs b/crates/ardia-ui/src/alert.rs
+index 2a07fe62d9e4890358eab241da64a485f1c8c3ed..16e22bc7642bcd429edac2a70f9356baf2e16a28 100644
+--- a/crates/ardia-ui/src/alert.rs
++++ b/crates/ardia-ui/src/alert.rs
+@@ -307,7 +307,7 @@ impl Render for AlertView {
+             .track_focus(&self.focus)
+             .on_key_down(cx.listener(Self::key_down))
+             .size_full()
+-            .bg(p.panel)
++            .bg(crate::savannah::popup::solid(&p))
+             .on_children_prepainted(move |bounds, window, _| {
+                 let Some(column) = bounds.first() else { return };
+                 let height =
+diff --git a/crates/ardia-ui/src/content/find_bar.rs b/crates/ardia-ui/src/content/find_bar.rs
+index f73f7b557b7a41b182e0750336fc52a45a05a686..95c57499b54a7c636083f1370f70e4de0a257a64 100644
+--- a/crates/ardia-ui/src/content/find_bar.rs
++++ b/crates/ardia-ui/src/content/find_bar.rs
+@@ -94,7 +94,7 @@ fn counter(find: &FindState, c: &Chrome, live: bool) -> Option<AnyElement> {
+                 .gap(px(space::S))
+                 .font_features(crate::primitives::fade_label::tabular_digits())
+                 .child(div().text_color(p.text).child(active.to_string()))
+-                .child(Divider::vertical(p).thick().length(12.))
++                .child(crate::savannah::popup::of(p, Divider::vertical(p).thick().length(12.)))
+                 .child(div().text_color(p.text_secondary).child(count.to_string()))
+                 .into_any_element(),
+         ),
+@@ -374,7 +374,8 @@ fn find_row(
+                     .flex()
+                     .items_center()
+                     .justify_center()
+-                    .child(icon(glyph, size, p.text_secondary)),
++                    .child(icon(glyph, size, p.text_secondary))
++                    .map(|slot| crate::savannah::popup::find_icon(slot, p)),
+             )
+         })
+         .child(
+@@ -488,7 +489,7 @@ pub fn find_bar(
+                 )
+                 .on_click(c.emit.click(Msg::FindIn(pane.tab.clone(), FindMsg::Next))),
+         )
+-        .when(width >= DECORATED_WIDTH, |this| {
++        .when(width >= DECORATED_WIDTH && crate::savannah::popup::lines(), |this| {
+             this.child(
+                 div()
+                     .mx(px(space::XS))
+diff --git a/crates/ardia-ui/src/content/slots.rs b/crates/ardia-ui/src/content/slots.rs
+index d9854ec9f84a99517c48f669525a549166fe14d5..4c5e703ddf2da161851314c98696d9807c2dd680 100644
+--- a/crates/ardia-ui/src/content/slots.rs
++++ b/crates/ardia-ui/src/content/slots.rs
+@@ -70,6 +70,7 @@ pub(crate) fn status(c: &Chrome, tab: &TabId, text: &str) -> AnyElement {
+         Some(tab.as_str()),
+         || {
+             hud_plate(HudShape::Tile, STATUS_HEIGHT, c.look.dark)
++                .map(|plate| crate::savannah::popup::plate(plate, c.p))
+                 .child(
+                     div()
+                         .h(px(STATUS_HEIGHT))
+diff --git a/crates/ardia-ui/src/look.rs b/crates/ardia-ui/src/look.rs
+index 73a6634220c05529e629b6367ba9dc70179a262f..dc378c90d8f837959f692de13d8c8359bc583dad 100644
+--- a/crates/ardia-ui/src/look.rs
++++ b/crates/ardia-ui/src/look.rs
+@@ -561,7 +561,8 @@ impl Look {
+         }
+         let glass_tint = GlassLook::of(&state.settings).tint;
+         let glass = glass_shown(&state.settings, liquid_glass_available());
+-        p.glass_panel_tint = hsla(panel_glass_tint(&theme, theme.roles.panel, glass_tint));
++        let ardia = hsla(panel_glass_tint(&theme, theme.roles.panel, glass_tint));
++        p.glass_panel_tint = crate::savannah::popup::tint(&theme, ardia);
+         p.glass = glass;
+         Look {
+             glass_tint,
+diff --git a/crates/ardia-ui/src/media/share.rs b/crates/ardia-ui/src/media/share.rs
+index da3b8bb44cdaa34d55906ad0fe1d4a32c0585d8e..319224465ed206b4f2795316ee27cf78f4ed41e4 100644
+--- a/crates/ardia-ui/src/media/share.rs
++++ b/crates/ardia-ui/src/media/share.rs
+@@ -316,7 +316,7 @@ fn source_card(
+     let kind = card.kind;
+     crate::primitives::list::ListRow::new(
+         SharedString::from(format!("share-card:{}", card.id)),
+-        c.p,
++        &crate::savannah::popup::palette(c.p),
+     )
+     .label(card.title.clone())
+     .selected(selected)
+@@ -442,7 +442,7 @@ thread_local! {
+ 
+ pub fn share_picker(c: &Chrome, tab: &TabId) -> Option<AnyElement> {
+     let request = c.host.display_request(tab)?;
+-    let p = c.p;
++    let p = &crate::savannah::popup::palette(c.p);
+     let page = c.layout.page();
+     let width = WIDTH.min(page.w - 24.0).max(0.0);
+     let columns = columns_for(width);
+diff --git a/crates/ardia-ui/src/native_popover/style.rs b/crates/ardia-ui/src/native_popover/style.rs
+index c63f183a34eb4be16937bfd3a33ea4577156621e..cb056514e65a2ec8afb213c36f44c25987169882 100644
+--- a/crates/ardia-ui/src/native_popover/style.rs
++++ b/crates/ardia-ui/src/native_popover/style.rs
+@@ -33,6 +33,7 @@ pub(super) struct PopoverStyle {
+     row_hover: [f32; 4],
+     button_hover: [f32; 4],
+     button_pressed: [f32; 4],
++    wash: Option<[f32; 4]>,
+ }
+ 
+ impl PopoverStyle {
+@@ -71,6 +72,7 @@ impl PopoverStyle {
+             row_hover: rgba(p.row_hover),
+             button_hover: rgba(p.toolbar_hover),
+             button_pressed: rgba(p.toolbar_pressed),
++            wash: crate::savannah::popup::wash(p, kind).map(rgba),
+         }
+     }
+ }
+diff --git a/crates/ardia-ui/src/omnibox/view.rs b/crates/ardia-ui/src/omnibox/view.rs
+index 17217097a41d80ebc13dfbf8af6c88e972ac4021..68b723ce84f70c5f32c49b8fefc038f70d710f2f 100644
+--- a/crates/ardia-ui/src/omnibox/view.rs
++++ b/crates/ardia-ui/src/omnibox/view.rs
+@@ -693,7 +693,7 @@ fn surface(c: &Chrome, variant: Variant, radius: f32) -> gpui::Div {
+     let p = c.p;
+     let base = div()
+         .rounded(px(radius))
+-        .bg(p.ntp_bar)
++        .bg(crate::savannah::popup::field(p))
+         .border(px(HAIRLINE))
+         .border_color(p.ntp_bar_border);
+     if variant.hero() {
+diff --git a/crates/ardia-ui/src/popovers/panel.rs b/crates/ardia-ui/src/popovers/panel.rs
+index da9cd1164f0cb3d4a0352e40bb962d75e1c0278d..d45f764b01e564414471ebf2377e1205d0b6cfe2 100644
+--- a/crates/ardia-ui/src/popovers/panel.rs
++++ b/crates/ardia-ui/src/popovers/panel.rs
+@@ -39,6 +39,7 @@ pub fn header(
+         .px(px(panel::INSET))
+         .pt(px(panel::INSET))
+         .pb(px(panel::HEADER_GAP))
++        .mb(px(crate::savannah::popup::over()))
+         .child(
+             div()
+                 .flex_none()
+@@ -46,7 +47,7 @@ pub fn header(
+                 .flex()
+                 .items_center()
+                 .justify_center()
+-                .child(glyph),
++                .child(crate::savannah::popup::icon(glyph, p)),
+         )
+         .child(
+             TextRole::Label
+diff --git a/crates/ardia-ui/src/popovers/toast.rs b/crates/ardia-ui/src/popovers/toast.rs
+index f7fd85f61ba2ca71a7986097e0934f1736f5e6dc..d26e83afc43284dafb24b80f0953327246a2fed0 100644
+--- a/crates/ardia-ui/src/popovers/toast.rs
++++ b/crates/ardia-ui/src/popovers/toast.rs
+@@ -987,6 +987,7 @@ fn toast_card(
+             opened.as_ref().map(|_| pressed_hover),
+         )
+         .children(keycap)
++        .children(crate::savannah::popup::share(c, toast))
+     } else {
+         let (title, stack_keys) = toast_keys::title_beside_keys(title, keys, &mut keycap, room);
+         sheet_toast(
+@@ -1078,7 +1079,7 @@ pub fn toasts(c: &Chrome, page: Rect, stack: &ToastStack) -> Option<gpui::Statef
+         top,
+         lean_left,
+         lean_right,
+-    } = placement::stack(c.layout, page, &placed);
++    } = crate::savannah::popup::place(c, page, placement::stack(c.layout, page, &placed));
+     let motion = |late, arrived, leave_start, recovery, departing| CardMotion {
+         late,
+         arrived,
+@@ -1101,6 +1102,7 @@ pub fn toasts(c: &Chrome, page: Rect, stack: &ToastStack) -> Option<gpui::Statef
+             .flex()
+             .flex_col()
+             .items_center()
++            .map(crate::savannah::popup::aside)
+             .gap(px(toast_layout::STACK_GAP))
+             .children(shown.into_iter().enumerate().map(|(index, toast)| {
+                 let late = stack.lateness(toast);
+@@ -1135,6 +1137,7 @@ pub fn toasts(c: &Chrome, page: Rect, stack: &ToastStack) -> Option<gpui::Statef
+                     .top(px(departure.top + pose.dy))
+                     .flex()
+                     .justify_center()
++                    .map(crate::savannah::popup::aside_row)
+                     .child(inert(toast_card(
+                         c,
+                         &departure.toast,
+diff --git a/crates/ardia-ui/src/primitives/glass/roles.rs b/crates/ardia-ui/src/primitives/glass/roles.rs
+index 3c7573f35229035d917626d6eb1a7ccae0575c09..9c1492daa2fdd67899990cd98b6b3ce5147c7996 100644
+--- a/crates/ardia-ui/src/primitives/glass/roles.rs
++++ b/crates/ardia-ui/src/primitives/glass/roles.rs
+@@ -26,7 +26,7 @@ impl GlassRole {
+ 
+     pub fn tint(self, base: Hsla) -> Hsla {
+         Hsla {
+-            a: self.opacity(),
++            a: crate::savannah::popup::thickness(self),
+             ..base
+         }
+     }
+diff --git a/crates/ardia-ui/src/primitives/suggestion.rs b/crates/ardia-ui/src/primitives/suggestion.rs
+index 3a03ef7d0ad57127cfd73338bf369b7b5952ebee..27ddf2f465b87c118154ef08d6a3c36c2936d8e2 100644
+--- a/crates/ardia-ui/src/primitives/suggestion.rs
++++ b/crates/ardia-ui/src/primitives/suggestion.rs
+@@ -24,7 +24,7 @@ pub const ROW_ICON_BOX: f32 = 16.0;
+ 
+ fn style(look: &Look) -> CommandOptionLook {
+     CommandOptionLook {
+-        fill: hsla(look.theme.command_bar_selected()),
++        fill: crate::savannah::popup::pick(&look.theme, hsla(look.theme.command_bar_selected())),
+         hover: look.p.command_hover,
+         inset: ROW_PAD_X,
+         gap: ROW_GAP,
+diff --git a/crates/ardia-ui/src/primitives/toasts.rs b/crates/ardia-ui/src/primitives/toasts.rs
+index 58f4486bdfaf2ff690758cbabec41b9f5d998c1a..ee0777eacf2f508bdfaa150b8bcb35eef6b111e8 100644
+--- a/crates/ardia-ui/src/primitives/toasts.rs
++++ b/crates/ardia-ui/src/primitives/toasts.rs
+@@ -103,6 +103,9 @@ pub fn toast_capsule(
+     room: Option<f32>,
+     pressed_hover: Option<gpui::Hsla>,
+ ) -> PageHoleShell<gpui::Div> {
++    if crate::savannah::popup::on() {
++        return crate::savannah::popup::toast(p, title.into(), None, glyph, room, vec![], None, pressed_hover);
++    }
+     let corner = capsule(toast_layout::CAPSULE_HEIGHT);
+     p.toast_panel(corner)
+         .when_some(pressed_hover, |this, fill| {
+@@ -151,6 +154,9 @@ pub fn toast_card_lines(
+     title_lines: Option<usize>,
+ ) -> PageHoleShell<gpui::Div> {
+     let two_actions = actions.len() > 1;
++    if crate::savannah::popup::on() {
++        return crate::savannah::popup::toast(p, title, message, glyph, room, actions, title_lines, None);
++    }
+     p.toast_panel(radius::card())
+         .max_w(px(toast_width(room, two_actions)))
+         .px(px(spacing(space::XL)))
+@@ -219,6 +225,7 @@ fn chip_base(
+         .text_size(px(type_size::small()))
+         .font_weight(FontWeight::MEDIUM)
+         .text_color(p.text)
++        .map(|chip| crate::savannah::popup::chip(chip, p))
+         .hover(move |style| style.bg(hover))
+         .active(move |style| style.bg(pressed))
+         .child(title.into())

@@ -1,0 +1,234 @@
+⌘T opens Savannah's bar: an empty field in the middle of the page, the last pages under it.
+
+diff --git a/crates/ardia-state/src/settings.rs b/crates/ardia-state/src/settings.rs
+index a3fbacca69d801f1bf491d5c27077caf74660c6b..e14056bde60b3d56ff1f958f54cad3a27c45d10f 100644
+--- a/crates/ardia-state/src/settings.rs
++++ b/crates/ardia-state/src/settings.rs
+@@ -728,7 +728,7 @@ impl Settings {
+     }
+ 
+     pub fn new_tab_opens(&self) -> NewTabOpens {
+-        if self.minimalism_mode {
++        if self.minimalism_mode || ardia_theme::savannah::on(|savannah| savannah.new_tab_bar) {
+             NewTabOpens::CommandBar
+         } else {
+             self.new_tab_opens
+diff --git a/crates/ardia-ui/src/little_search.rs b/crates/ardia-ui/src/little_search.rs
+index 77029337c64a4b90c457dce42442ea0436536e79..bc9b9b892aa5a6af2af922c3183f752f2a976636 100644
+--- a/crates/ardia-ui/src/little_search.rs
++++ b/crates/ardia-ui/src/little_search.rs
+@@ -39,7 +39,7 @@ pub fn window_size(scale: f32) -> [f32; 2] {
+     let height = |device| {
+         let snap = |points: f32| crate::scale::snap_to_device(points * scale, device);
+         let border = snap(crate::primitives::tokens::HAIRLINE).max(1.0 / device);
+-        let rows = snap(suggestion::ROW_PITCH) * SUGGESTION_LIMIT as f32;
++        let rows = snap(crate::savannah::bar::row(suggestion::ROW_PITCH)) * SUGGESTION_LIMIT as f32;
+         snap(FIELD_HEIGHT) + rows + 1.0 + 2.0 * (snap(LIST_PADDING) + snap(SHADOW_ROOM) + border)
+     };
+     [
+diff --git a/crates/ardia-ui/src/omnibox/mod.rs b/crates/ardia-ui/src/omnibox/mod.rs
+index 6056b76f1a428adeb51380475cf62634ba0f524b..c5d89158db120d099277603f47c10e007df89994 100644
+--- a/crates/ardia-ui/src/omnibox/mod.rs
++++ b/crates/ardia-ui/src/omnibox/mod.rs
+@@ -604,7 +604,8 @@ impl CommandPanel {
+     }
+ 
+     fn compact_mode(&self, settings: &Settings) -> bool {
+-        self.new_tab.is_some() && settings.new_tab_command_bar == NewTabCommandBar::Compact
++        self.new_tab.is_some()
++            && (settings.new_tab_command_bar == NewTabCommandBar::Compact || crate::savannah::bar::on())
+     }
+ 
+     pub(crate) fn start_rows_changed(&self, before: &Settings, after: &Settings) -> bool {
+@@ -972,7 +973,8 @@ impl CommandPanel {
+         if self.shown_rows_key.as_ref() != Some(&rows.key)
+             || !same_rows(&self.result.items, &rows.result.items)
+         {
+-            self.set_selection((!rows.result.items.is_empty()).then_some(0));
++            let picks = !rows.result.items.is_empty() && !(crate::savannah::bar::on() && self.idle());
++            self.set_selection(picks.then_some(0));
+         }
+         self.shown_rows_key = Some(rows.key);
+         self.completion = rows.completion;
+@@ -1412,7 +1414,8 @@ impl CommandPanel {
+         }) {
+             return Outcome::Stay;
+         }
+-        let index = (!self.result.items.is_empty()).then(|| self.selected_index());
++        let index = (!self.result.items.is_empty() && self.selected.is_some())
++            .then(|| self.selected_index());
+         self.choose(index, disposition, engine, cx)
+     }
+ 
+diff --git a/crates/ardia-ui/src/omnibox/start_rows.rs b/crates/ardia-ui/src/omnibox/start_rows.rs
+index a73e0b7d246f13275a5298b5f6dd24db7e1942a5..0dafc9bc0936a4542632fa284278a99197aa8707 100644
+--- a/crates/ardia-ui/src/omnibox/start_rows.rs
++++ b/crates/ardia-ui/src/omnibox/start_rows.rs
+@@ -6,6 +6,9 @@ use ardia_state::{BrowserState, WindowId};
+ const OPEN_TAB_START_LIMIT: usize = 8;
+ 
+ pub(super) fn open_tab_start(state: &BrowserState, window: &WindowId) -> SuggestionResult {
++    if crate::savannah::bar::on() {
++        return crate::savannah::bar::recent(state, window);
++    }
+     let Some(shown) = state.window(window.as_str()) else {
+         return SuggestionResult::default();
+     };
+diff --git a/crates/ardia-ui/src/omnibox/view.rs b/crates/ardia-ui/src/omnibox/view.rs
+index 68b723ce84f70c5f32c49b8fefc038f70d710f2f..9021259de1c9695e2f37729599ac3375895aff22 100644
+--- a/crates/ardia-ui/src/omnibox/view.rs
++++ b/crates/ardia-ui/src/omnibox/view.rs
+@@ -26,8 +26,9 @@ use gpui::{
+ use crate::look::Look;
+ use crate::msg::Msg;
+ use crate::omnibox::frame::{
+-    Frame, UrlAnchor, Variant, centred_frame, dropdown_frame, field_frame_for,
++    Frame, UrlAnchor, Variant, dropdown_frame, field_frame_for,
+ };
++use crate::savannah::bar::centred_frame;
+ use crate::omnibox::labels::{destination_label, removable_url, row_hint, suggestion_labels};
+ use crate::omnibox::pulse::{
+     FILL_DARK, FILL_LIGHT, REST, RING_DARK, RING_LIGHT, RING_WIDTH, RISE_MS, SETTLE_MS, pulse_ink,
+@@ -108,7 +109,8 @@ pub fn footer_height(hero: bool) -> f32 {
+ pub fn field_font(variant: Variant) -> f32 {
+     match variant {
+         Variant::Hero => font_hero(),
+-        Variant::Floating | Variant::Dropdown => font_title(),
++        Variant::Floating => crate::savannah::bar::font(font_title()),
++        Variant::Dropdown => font_title(),
+         Variant::Panel => font_panel(),
+     }
+ }
+@@ -194,7 +196,7 @@ pub fn panel_radius(variant: Variant) -> f32 {
+     if variant == Variant::Dropdown {
+         ardia_theme::tokens::radius::card()
+     } else {
+-        HERO_RADIUS
++        crate::savannah::bar::corner(HERO_RADIUS)
+     }
+ }
+ 
+@@ -313,13 +315,13 @@ fn leading_icon(c: &Chrome, variant: Variant, panel: Option<&CommandPanel>) -> A
+             } else {
+                 Icon::Search
+             };
+-            let tint = if variant.hero() {
++            let tint = if variant.hero() || crate::savannah::bar::on() {
+                 c.p.text_secondary
+             } else {
+                 c.p.text
+             };
+             slot.h(px(ROW_ICON_BOX))
+-                .child(icon(glyph, LEADING_ICON, tint))
++                .child(icon(glyph, crate::savannah::bar::glass(LEADING_ICON), tint))
+                 .into_any_element()
+         }
+     }
+@@ -511,7 +513,7 @@ pub fn list_below(variant: Variant) -> f32 {
+     if variant == Variant::Dropdown {
+         DROPDOWN_LIST_BELOW
+     } else {
+-        LIST_BELOW
++        crate::savannah::bar::below(LIST_BELOW)
+     }
+ }
+ 
+@@ -519,7 +521,7 @@ pub fn list_height(c: &Chrome, variant: Variant, rows: usize) -> f32 {
+     if rows == 0 {
+         0.0
+     } else {
+-        rows as f32 * snap(c, ROW_PITCH) + snap(c, list_below(variant))
++        rows as f32 * snap(c, crate::savannah::bar::row(ROW_PITCH)) + snap(c, list_below(variant))
+     }
+ }
+ 
+@@ -619,8 +621,9 @@ fn body(
+     let panel = command.as_ref().map(|(panel, _)| *panel);
+     let hero = variant.hero();
+     let dropdown = variant == Variant::Dropdown;
+-    let show_footer =
+-        !dropdown && !panel.is_some_and(|panel| panel.compact_at_start(&c.state.settings));
++    let show_footer = crate::savannah::bar::footer(variant)
++        && !dropdown
++        && !panel.is_some_and(|panel| panel.compact_at_start(&c.state.settings));
+     let field = match command {
+         Some((_, input)) => div()
+             .debug_selector(|| "command-field".into())
+@@ -654,7 +657,8 @@ fn body(
+                 && c.window.kind != WindowKind::LittleArdia
+                 && c.active.is_some_and(|t| !t.url.is_empty()),
+             |this| this.child(site_controls_button(c)),
+-        );
++        )
++        .children(crate::savannah::bar::answer(c, variant, panel));
+     let hovered = c.emit.clone();
+     let rows = div()
+         .id("command-rows")
+@@ -672,7 +676,12 @@ fn body(
+         .when(show_footer, |this| {
+             this.child(layout::footer(c, hero, width, panel))
+         });
+-    div().flex().flex_col().child(field_row).child(rows)
++    div()
++        .flex()
++        .flex_col()
++        .child(field_row)
++        .children(crate::savannah::bar::line(c, panel))
++        .child(rows)
+ }
+ 
+ pub fn surface_shadows(p: &crate::look::Palette, variant: Variant) -> Vec<gpui::BoxShadow> {
+diff --git a/crates/ardia-ui/src/omnibox/view/suggestions.rs b/crates/ardia-ui/src/omnibox/view/suggestions.rs
+index 0b93abae4bdde0f2e9d1240e288cc3ca32f7b7e6..87cf6f4dee0b4fbea28918708c0273fe8605c4db 100644
+--- a/crates/ardia-ui/src/omnibox/view/suggestions.rs
++++ b/crates/ardia-ui/src/omnibox/view/suggestions.rs
+@@ -61,7 +61,7 @@ pub(super) fn suggestion_list(
+                 c,
+                 index,
+                 s,
+-                index == selected,
++                index == selected && panel.selected.is_some(),
+                 (index == 0).then(|| trailing.clone()).flatten(),
+                 live,
+             );
+diff --git a/crates/ardia-ui/src/primitives/suggestion.rs b/crates/ardia-ui/src/primitives/suggestion.rs
+index 27ddf2f465b87c118154ef08d6a3c36c2936d8e2..fedbd0e126481d31d1c66a3798c0cd2e3aec83b5 100644
+--- a/crates/ardia-ui/src/primitives/suggestion.rs
++++ b/crates/ardia-ui/src/primitives/suggestion.rs
+@@ -32,7 +32,7 @@ fn style(look: &Look) -> CommandOptionLook {
+ }
+ 
+ pub fn row_slot(row: AnyElement) -> Div {
+-    div().flex_none().h(px(ROW_PITCH)).child(row)
++    div().flex_none().h(px(crate::savannah::bar::row(ROW_PITCH))).child(row)
+ }
+ 
+ pub fn option(
+@@ -42,7 +42,7 @@ pub fn option(
+     look: &Look,
+ ) -> Stateful<Div> {
+     ListRow::command_option_with(id, label, selected, style(look))
+-        .h(px(ROW_HEIGHT))
++        .h(px(crate::savannah::bar::row(ROW_HEIGHT)))
+         .my(px(ROW_GAP_Y))
+ }
+ 
+@@ -83,7 +83,7 @@ pub fn title(
+         .flex()
+         .items_center()
+         .whitespace_nowrap()
+-        .text_size(px(type_size::title()))
++        .text_size(px(crate::savannah::bar::words(type_size::title(), 13.0)))
+         .line_height(px(line_height::title()))
+         .child(
+             div()
+@@ -101,7 +101,8 @@ pub fn title(
+                     .min_w_0()
+                     .truncate()
+                     .text_color(p.text_secondary)
+-                    .child(SharedString::from(format!(" — {accessory}"))),
++                    .text_size(px(crate::savannah::bar::words(type_size::title(), 12.0)))
++                    .child(SharedString::from(crate::savannah::bar::detail(&accessory))),
+             )
+         })
+ }

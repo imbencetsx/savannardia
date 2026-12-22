@@ -46,6 +46,19 @@ index 62ddfcefcbcd0d3bf73b2a52f68348a1c64ab602..31b6613970ebf7b1c75dba9b51b718ff
      let p = c.p;
      let spec = panel_spec(c, ui, tab, data);
      let tiles: Vec<AnyElement> = spec
+diff --git a/crates/ardia-ui/src/site/menus.rs b/crates/ardia-ui/src/site/menus.rs
+index 414741baac4f62f0f6b1b3ae201e3b2dba827c93..18834bc47d37d82e358cc1d2d0707b700d039310 100644
+--- a/crates/ardia-ui/src/site/menus.rs
++++ b/crates/ardia-ui/src/site/menus.rs
+@@ -183,7 +183,7 @@ pub fn site_menu(c: &Chrome, menu: &SiteMenu) -> Option<Vec<MenuEntry>> {
+         }
+         SiteMenu::More(tab) => {
+             let tab = c.state.tab(tab.as_str())?;
+-            Some(more_menu(c, tab))
++            Some(crate::savannah::panel::menu(c, tab, more_menu(c, tab)))
+         }
+     }
+ }
 diff --git a/crates/ardia-ui/src/site/render.rs b/crates/ardia-ui/src/site/render.rs
 index be71db63fbcb19893f934fd07ada298571e0c4f1..43d52e1fd9d26529715c85c4efe9e138edce7688 100644
 --- a/crates/ardia-ui/src/site/render.rs

@@ -33,7 +33,7 @@ thread_local! {
 
 /// The bar floating over a page, each time it opens.
 pub fn floating(bar: impl Bar, top: f32) -> AnyElement {
-    if cfg!(test) || motion_clock::still() {
+    if !super::on(|savannah| savannah.pop_in) || motion_clock::still() {
         return bar.into_any_element();
     }
     bar.with_animation("savannah-pop", Animation::new(LASTS), move |bar, t| {
@@ -62,7 +62,7 @@ pub fn on_page(c: &Chrome, bar: impl Bar, top: f32) -> AnyElement {
 
 /// When the bar of a page still coming in was first drawn.
 fn opened(window: &WindowId, tab: &Tab) -> Option<Instant> {
-    if cfg!(test) || motion_clock::still() {
+    if !super::on(|savannah| savannah.pop_in) || motion_clock::still() {
         return None;
     }
     PAGES.with_borrow_mut(|pages| match pages.get(window) {

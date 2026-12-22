@@ -1,14 +1,22 @@
 The colour wheel in the theme editor, in place of Ardia's colour pad (colorWheel).
 
 diff --git a/crates/ardia-ui/src/theme_editor.rs b/crates/ardia-ui/src/theme_editor.rs
-index a5c1fa0262b6d1a6789cddcf702f216ac428bc9b..570156c6cb0618749f5b4e686407275eaef555b1 100644
+index a5c1fa0262b6d1a6789cddcf702f216ac428bc9b..43953bb6edaa1e4bcf4444ca8ffdb6a19614b0c9 100644
 --- a/crates/ardia-ui/src/theme_editor.rs
 +++ b/crates/ardia-ui/src/theme_editor.rs
-@@ -855,12 +855,18 @@ impl RenderOnce for EditorView {
+@@ -746,6 +746,7 @@ impl ThemeEditor {
+             .flex()
+             .flex_col()
+             .gap(px(space::L))
++            .children(wheel::choice(self))
+             .child(pad)
+             .child(
+                 div()
+@@ -855,12 +856,18 @@ impl RenderOnce for EditorView {
          if let Some(draft) = gesture.draft(cx) {
              self.editor.theme = draft.clone();
          }
-+        if wheel::on() {
++        if wheel::on(&self.editor) {
 +            return wheel::editor(&self.editor, &gesture, self.modes, self.details, window, cx);
 +        }
          let dots = motion::frame(id, &self.editor, &gesture, window, cx);

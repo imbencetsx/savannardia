@@ -179,10 +179,11 @@ private struct SavannahPanelView: View {
         .accessibilityLabel("\(connection.title): Connection Details")
       }
       Spacer(minLength: 0)
-      SavannahPill(help: "All Site Controls", style: site.style) { site.press("savannah-all") } label: {
+      SavannahPill(help: "All Site Controls", style: site.style) { site.press(site.body.more) } label: {
         Image(systemName: "ellipsis").font(.system(size: 11, weight: .semibold))
           .frame(width: 24)
       }
+      .accessibilityIdentifier("savannah-all")
       .accessibilityLabel("All Site Controls")
     }
   }

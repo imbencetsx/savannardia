@@ -5,6 +5,20 @@ export const TYPING_SPEED = { min: 0.1, max: 10, standard: 1 };
 export const PLATFORMS = ["win64", "linux64", "macos64"] as const;
 export const BROWSERS = ["chrome", "edge", "firefox", "safari"] as const;
 
+/** The features with nothing to set but whether they are on. All start on. */
+export const SWITCHES = [
+  "loadingGlow",
+  "compactSitePanel",
+  "accentColors",
+  "tintedGlass",
+  "popUps",
+  "popIn",
+  "newTabBar",
+  "recentPages",
+  "longAddress",
+] as const;
+export type Switchable = (typeof SWITCHES)[number];
+
 const FEATURES = {
   focusVisibility: true,
   fullscreen: true,
@@ -23,11 +37,8 @@ const FEATURES = {
 
 export type Feature = keyof typeof FEATURES;
 export type Site = { host: string; subdomains: boolean };
-export type SavannahSettings = {
+export type SavannahSettings = Record<Switchable, boolean> & {
   navIconSize: number | null;
-  loadingGlow: boolean;
-  compactSitePanel: boolean;
-  colorWheel: boolean;
   typing: { speed: number };
   spoof: {
     sites: Site[];
@@ -64,10 +75,8 @@ export function readSettings(doc: Document): SavannahSettings {
   const speed = object(doc.typing).speed;
   const features = object(spoof.features);
   return {
+    ...(Object.fromEntries(SWITCHES.map((name) => [name, flag(doc[name])])) as Record<Switchable, boolean>),
     navIconSize: size === undefined ? NAV_ICON.standard : number(size) ? clamp(size, NAV_ICON) : null,
-    loadingGlow: flag(doc.loadingGlow),
-    compactSitePanel: flag(doc.compactSitePanel),
-    colorWheel: flag(doc.colorWheel),
     typing: { speed: number(speed) && speed > 0 ? clamp(speed, TYPING_SPEED) : TYPING_SPEED.standard },
     spoof: {
       sites: list(spoof.sites).flatMap((raw) => {

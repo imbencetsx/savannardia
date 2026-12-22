@@ -1,16 +1,19 @@
 //! Savannah's native views. Each patch in `savannah/patches` calls into one
 //! file here and does as little else as it can.
 
+pub mod address;
+pub mod bar;
 pub mod glow;
 pub mod nav;
 pub mod panel;
 pub mod pop;
+pub mod popup;
 pub mod share;
 
 use futures::StreamExt as _;
 use gpui::{App, Global};
 
-pub use ardia_theme::savannah::get;
+pub use ardia_theme::savannah::{get, on};
 
 struct Live;
 impl Global for Live {}

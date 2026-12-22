@@ -1,0 +1,28 @@
+The address opened from the sidebar is longer than the sidebar is wide, and has no "i".
+
+diff --git a/crates/ardia-ui/src/omnibox/view.rs b/crates/ardia-ui/src/omnibox/view.rs
+index 8e1a3069d7fa9f4fe3f49cb09339b2d235d9424a..17217097a41d80ebc13dfbf8af6c88e972ac4021 100644
+--- a/crates/ardia-ui/src/omnibox/view.rs
++++ b/crates/ardia-ui/src/omnibox/view.rs
+@@ -240,7 +240,10 @@ pub fn panel_frame(c: &Chrome, variant: Variant, has_results: bool) -> Frame {
+         }
+         Variant::Floating => centred_frame(c.layout.card, width),
+         Variant::Dropdown => match dropdown_anchor(c) {
+-            Some(anchor) => dropdown_frame(anchor, c.layout.trailing, width),
++            Some(anchor) => crate::savannah::address::longer(
++                c,
++                dropdown_frame(anchor, c.layout.trailing, width),
++            ),
+             None => centred_frame(c.layout.card, width),
+         },
+         Variant::Panel => {
+@@ -646,7 +649,8 @@ fn body(
+         .when_some(scope, |this, scope| this.child(scope_chip(c, scope, hero)))
+         .child(field)
+         .when(
+-            dropdown
++            crate::savannah::address::info_button()
++                && dropdown
+                 && c.window.kind != WindowKind::LittleArdia
+                 && c.active.is_some_and(|t| !t.url.is_empty()),
+             |this| this.child(site_controls_button(c)),

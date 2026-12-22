@@ -1,11 +1,12 @@
 //! The colour wheel: the theme editor as Ardia had it before its colour pad,
 //! with every hue and saturation in sight, lightness and hex under them, and
-//! the finish beside. `colorWheel` picks between the two. It sits inside
-//! Ardia's `theme_editor` and is built from the pad's own controls, so both
-//! edit the same theme and nothing is kept twice.
+//! the finish beside. Each profile picks between the two at the top of its
+//! editor (`wheelProfiles`), and follows `colorWheel` until it has. It sits
+//! inside Ardia's `theme_editor` and is built from the pad's own controls, so
+//! both edit the same theme and nothing is kept twice.
 
 use super::*;
-use crate::primitives::controls::EmptyDrag;
+use crate::primitives::controls::{EmptyDrag, Segmented};
 use crate::primitives::tokens::type_size;
 use ardia_theme::profile_theme::PAD_LIGHTNESS;
 use gpui::{DragMoveEvent, MouseDownEvent, Point};
@@ -24,9 +25,48 @@ type Held = (usize, Spot);
 
 struct WheelDrag;
 
-/// Not in Ardia's own tests: those are about its pad.
-pub(super) fn on() -> bool {
-    !cfg!(test) && crate::savannah::get().color_wheel
+#[cfg(not(test))]
+fn chosen(profile: &str) -> bool {
+    crate::savannah::get().wheel_for(profile)
+}
+
+#[cfg(not(test))]
+fn choose(profile: &str, wheel: bool) {
+    ardia_theme::savannah::set_wheel(profile, wheel);
+}
+
+/// Ardia's own tests are about its pad, so there it is the default, and a
+/// choice is kept by the test's thread.
+#[cfg(test)]
+use tests::{choose, chosen};
+
+pub(super) fn on(e: &ThemeEditor) -> bool {
+    chosen(&e.subject)
+}
+
+/// Which editor this profile has: at the top of both, so it stays under the
+/// pointer. None where there is no profile to keep the choice for.
+pub(super) fn choice(e: &ThemeEditor) -> Option<AnyElement> {
+    if e.subject.is_empty() {
+        return None;
+    }
+    let (id, profile) = (format!("{}-editor", e.id), e.subject.clone());
+    let picker = Segmented::new(SharedString::from(id), usize::from(on(e)), &e.p)
+        .label("Color editor")
+        .selector("theme-editor-choice")
+        .option("Ardia", None)
+        .option("Color wheel", None)
+        .on_select(move |index, window, _| {
+            choose(&profile, index == 1);
+            window.refresh();
+        });
+    Some(
+        div()
+            .flex()
+            .justify_center()
+            .child(picker)
+            .into_any_element(),
+    )
 }
 
 /// The whole wheel at one lightness, twice as fine as it is shown.
@@ -328,6 +368,7 @@ pub(super) fn editor(
         })
         .text_color(e.p.text)
         .font_weight(FontWeight::NORMAL)
+        .children(choice(e))
         .child(e.swatches())
         .child(div().flex().gap(px(space::XL)).child(colors).child(beside))
         .into_any_element()
@@ -335,7 +376,63 @@ pub(super) fn editor(
 
 #[cfg(test)]
 mod tests {
+    use std::cell::RefCell;
+    use std::collections::BTreeMap;
+
+    use gpui::{Modifiers, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, point};
+
     use super::*;
+    use crate::tests::support::{Browser, settings_window};
+
+    thread_local! {
+        static CHOICES: RefCell<BTreeMap<String, bool>> = RefCell::default();
+    }
+
+    pub(super) fn chosen(profile: &str) -> bool {
+        CHOICES.with_borrow(|choices| choices.get(profile).copied().unwrap_or(false))
+    }
+
+    pub(super) fn choose(profile: &str, wheel: bool) {
+        CHOICES.with_borrow_mut(|choices| choices.insert(profile.to_owned(), wheel));
+    }
+
+    #[gpui::test]
+    fn the_choice_swaps_the_editor_in_place_and_leaves_the_theme_alone(cx: &mut TestAppContext) {
+        CHOICES.take();
+        let browser = Browser::open(cx);
+        let handle = settings_window(cx, browser.host.clone());
+        cx.run_until_parked();
+        let mut v = VisualTestContext::from_window(handle.into(), cx);
+        v.update(|window, _| window.activate_window());
+        let click = |v: &mut VisualTestContext, name| {
+            let at = v.debug_bounds(name).expect(name).center();
+            v.simulate_click(at, Modifiers::none());
+            v.run_until_parked();
+        };
+        click(&mut v, "settings-pane:Profiles");
+        let card = v.debug_bounds("settings-card").unwrap();
+        v.simulate_event(ScrollEvent {
+            position: card.center(),
+            delta: ScrollDelta::Pixels(point(gpui::px(0.), gpui::px(-300.))),
+            ..ScrollEvent::default()
+        });
+        v.run_until_parked();
+        let id = browser.state().profile_order[0].clone();
+        let theme = || browser.state().profile(id.as_str()).unwrap().theme.clone();
+        let before = theme();
+
+        let place = v.debug_bounds("theme-editor-choice:1").unwrap();
+        assert!(card.contains(&place.center()), "in sight");
+        assert!(v.debug_bounds("theme-wheel").is_none());
+        click(&mut v, "theme-editor-choice:1");
+        assert!(v.debug_bounds("theme-wheel").is_some());
+        assert_eq!(v.debug_bounds("theme-editor-choice:1"), Some(place));
+        assert!(chosen(id.as_str()) && !chosen("another"));
+        click(&mut v, "theme-editor-choice:0");
+        assert!(v.debug_bounds("theme-wheel").is_none());
+        assert!(!chosen(id.as_str()));
+        assert_eq!(theme(), before);
+    }
 
     fn theme(colors: [u32; 2]) -> ProfileTheme {
         let mut theme = preset_starting_theme(RgbaColor::hex(colors[0]));

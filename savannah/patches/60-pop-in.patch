@@ -1,27 +1,67 @@
 The site panel, the downloads and the new tab bar pop in, as Savannah's do. A change inside an open panel stays still: animated, it blanks the panel for a frame.
 
 diff --git a/crates/ardia-app/swift/popovers/Popovers.swift b/crates/ardia-app/swift/popovers/Popovers.swift
-index dc5bf4357fec871d49d1354bd731704ec7a27f1b..a3f871d111aae191790309760d3e21f5fca2cc26 100644
+index dc5bf4357fec871d49d1354bd731704ec7a27f1b..2af931f6d5734dfbb821510e056b0e11c76667b2 100644
 --- a/crates/ardia-app/swift/popovers/Popovers.swift
 +++ b/crates/ardia-app/swift/popovers/Popovers.swift
-@@ -108,6 +108,8 @@ final class PopoverHost: NSObject {
+@@ -10,6 +10,7 @@ private struct Header: Decodable {
+   let glass: Bool
+   let anchor: [Double]
+   let edge: String
++  let animate: Bool?
+ }
+ 
+ private struct Envelope<Body: Decodable>: Decodable {
+@@ -67,7 +68,7 @@ final class PopoverHost: NSObject {
+     kind = header.kind
+     glass = PopoverContent.usesGlass(header.glass)
+     let popover = NSPopover()
+-    Self.prepare(popover)
++    Self.prepare(popover, animate: header.animate)
+     popover.appearance = NSAppearance(named: header.dark ? .darkAqua : .aqua)
+     popover.contentViewController = controller
+     popover.delegate = self
+@@ -108,6 +109,8 @@ final class PopoverHost: NSObject {
        return
      }
      if let controller = makeController(header, data: data) {
 +      popover.animates = false
-+      defer { Self.prepare(popover) }
++      defer { Self.prepare(popover, animate: header.animate) }
        glass = PopoverContent.usesGlass(header.glass)
        Self.extend(controller, by: popover.contentViewController?.view.safeAreaInsets ?? NSEdgeInsets())
        popover.contentViewController = controller
-@@ -224,7 +226,7 @@ final class PopoverHost: NSObject {
+@@ -222,9 +225,9 @@ final class PopoverHost: NSObject {
+     ]
+   }
  
-   static func prepare(_ popover: NSPopover) {
+-  static func prepare(_ popover: NSPopover) {
++  static func prepare(_ popover: NSPopover, animate: Bool? = nil) {
      popover.behavior = .applicationDefined
 -    popover.animates = false
-+    popover.animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
++    popover.animates = animate == true && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
      if #available(macOS 14.0, *) { popover.hasFullSizeContent = PopoverContent.fillsUnderArrow }
    }
  
+diff --git a/crates/ardia-ui/src/native_popover.rs b/crates/ardia-ui/src/native_popover.rs
+index 84a3624f4d2fa1799157bf5da4c507756b0d6158..acfbab688824b8d9e3e2ce54eb780b58a9861aba 100644
+--- a/crates/ardia-ui/src/native_popover.rs
++++ b/crates/ardia-ui/src/native_popover.rs
+@@ -120,6 +120,7 @@ struct Envelope<'a, T: Serialize> {
+     style: style::PopoverStyle,
+     anchor: [f32; 4],
+     edge: Edge,
++    animate: bool,
+     body: &'a T,
+ }
+ 
+@@ -143,6 +144,7 @@ pub fn envelope<T: Serialize>(
+             scaled(anchor.h),
+         ],
+         edge,
++        animate: crate::savannah::on(|savannah| savannah.pop_in),
+         body,
+     })
+     .unwrap_or_default()
 diff --git a/crates/ardia-ui/src/omnibox/view.rs b/crates/ardia-ui/src/omnibox/view.rs
 index 2260a22623d9143e41dcb49c83c1d3bfe2ffbd21..8e1a3069d7fa9f4fe3f49cb09339b2d235d9424a 100644
 --- a/crates/ardia-ui/src/omnibox/view.rs

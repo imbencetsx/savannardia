@@ -29,6 +29,18 @@ index 0caa6e9034ed503f5911f7b0ff727b02e4634d4e..4341cad681535e39f5f1640cc624b08c
  pub mod theme_file;
  mod theme_hue;
  pub mod theme_look;
+diff --git a/crates/ardia-theme/src/theme_file.rs b/crates/ardia-theme/src/theme_file.rs
+index 51f5857ce516e8fb8e02abd68d8ff32d708d3632..268dae35f4fcdedb20a438915fcbf42ae347829c 100644
+--- a/crates/ardia-theme/src/theme_file.rs
++++ b/crates/ardia-theme/src/theme_file.rs
+@@ -413,6 +413,7 @@ pub fn revision() -> u64 {
+     REVISION
+         .load(Ordering::SeqCst)
+         .wrapping_add(revision_here())
++        .wrapping_add(crate::savannah::revision())
+ }
+ 
+ pub fn base_roles(dark: bool) -> ColorRoles {
 diff --git a/crates/ardia-ui/src/lib.rs b/crates/ardia-ui/src/lib.rs
 index 391f69e788596795d0fc8dcb4cc8d421b6a8e60b..b9ff580ad2d9af402d94c006b9fc5ffb37382ccd 100644
 --- a/crates/ardia-ui/src/lib.rs

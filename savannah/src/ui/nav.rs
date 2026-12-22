@@ -17,6 +17,9 @@ const APART: f32 = 2.0;
 
 /// The chosen size, or `side`, which is what Ardia would draw.
 pub fn size(side: f32) -> f32 {
+    if cfg!(test) {
+        return side;
+    }
     super::get().nav_icon.unwrap_or(side)
 }
 

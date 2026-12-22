@@ -10,7 +10,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, div, img, prelude::FluentBuilder,
 };
 
-use super::{ALL, SPOOF, UNAVAILABLE, cut_down, flip_spoof, ours, show_all};
+use super::{ALL, SPOOF, UNAVAILABLE, cut_down, flip_spoof, ours};
 use crate::icon_picker::symbols::{SymbolWeight, symbol};
 use crate::msg::{MenuTarget, Msg};
 use crate::primitives::controls::{
@@ -45,7 +45,7 @@ pub fn panel(
     data: &SitePanel,
     max_height: f32,
 ) -> Option<AnyElement> {
-    if !ours(c) {
+    if !ours() {
         return None;
     }
     let p = c.p;
@@ -300,6 +300,7 @@ fn foot(c: &Chrome, spec: &PanelSpec, web: bool) -> gpui::Div {
         SecurityLevel::Local | SecurityLevel::None => ("lock", "Connection", p.text_secondary),
         _ => ("lock.open", "Not Secure", p.destructive),
     };
+    let more = menu(c, spec.more.clone());
     let connection = menu(c, spec.connection.clone());
     let fills = (p.prompt_fill_hover, p.prompt_fill_pressed);
     let pill = IconButton::toolbar_surface_on(
@@ -339,7 +340,7 @@ fn foot(c: &Chrome, spec: &PanelSpec, web: bool) -> gpui::Div {
                     .weight(SymbolWeight::Semibold)
                     .washed(p)
                     .tooltip("All Site Controls", p)
-                    .on_click(|_, _, cx| show_all(cx)),
+                    .on_click(move |event, window, cx| more(event, window, cx)),
             ),
         )
 }

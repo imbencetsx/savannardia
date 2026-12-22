@@ -13,7 +13,7 @@ const PALEST: f32 = 0.74;
 
 /// The accent of a look with these colours, or `ardias` where they are grey.
 pub fn of(colours: &[RgbaColor], ardias: RgbaColor) -> RgbaColor {
-    if cfg!(test) {
+    if !super::on(|savannah| savannah.accent_colors) {
         return ardias;
     }
     vivid(colours).unwrap_or(ardias)
