@@ -8,18 +8,12 @@ use ardia_theme::savannah as settings;
 use crate::folder_watch::FolderWatcher;
 use crate::plugins::v3::{discovery, grants::GrantBook};
 
-#[cfg(target_os = "macos")]
-#[path = "mac.rs"]
-mod mac;
-
 const PLUGIN: &str = "savannah";
 const STAMP: &str = ".savannah-build";
 /// The extension in the plugin that puts Spoof Mode into pages, by its manifest's name.
 const HELPER: &str = "Savannah Spoof Mode";
 
 pub fn prepare(data_dir: &Path) {
-    #[cfg(target_os = "macos")]
-    ardia_ui::savannah::glass::drawn_by(mac::ground);
     let file = data_dir.join(settings::FILE);
     settings::open(file.clone());
     let watcher = FolderWatcher::new(Box::new(|_| settings::reload()));

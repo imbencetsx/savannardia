@@ -8,6 +8,8 @@ use std::sync::{Arc, LazyLock, Mutex, RwLock};
 
 use serde_json::{Map, Value, json};
 
+pub mod accent;
+
 pub const FILE: &str = "savannah.json";
 pub const NAV_ICON_RANGE: (f32, f32) = (8.0, 24.0);
 pub const NAV_ICON_DEFAULT: f32 = 13.5;

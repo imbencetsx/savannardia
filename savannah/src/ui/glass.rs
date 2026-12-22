@@ -1,23 +1,23 @@
 //! The Liquid Glass sidebar, as Savannah has it: in a profile it is on for,
-//! the tab you're on is a pane of the Mac's own Liquid Glass that glides from
-//! tab to tab, the one under the pointer is a clearer pane in the profile's
-//! colour, the address field and pinned tiles (glass in Ardia already) show
-//! theirs in full, and the window stands on Liquid Glass where Ardia's is
-//! frosted. The switch is with the profile's other looks. The window's half
-//! is `mac.rs`, handed over by the app as it starts.
+//! the tab you're on is a pane of the Mac's own Liquid Glass, and the one
+//! under the pointer a clearer pane in the profile's accent. The address field
+//! and pinned tiles are glass in Ardia already, and the window's colours stay
+//! as picked. The switch is with the profile's other looks.
+//!
+//! Only the tab you're on is a view of the Mac's: moving one makes it lay the
+//! whole window out again, which a pane that follows the pointer can't afford.
+//! That one is drawn, with Ardia's own drawn glass.
 
-use std::cell::RefCell;
-use std::collections::HashSet;
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::sync::OnceLock;
 
 use gpui::{
     AnyElement, Hsla, IntoElement, LiquidGlassStyle, PaintLiquidGlass, ParentElement, SharedString,
-    Styled, Window, WindowId, canvas, div, hsla,
+    Styled, canvas, div, hsla,
 };
 
 use crate::look::{Palette, liquid_glass_available};
 use crate::primitives::controls::Toggle;
+use crate::primitives::glass_states::paint_surface_glass;
 use crate::primitives::tokens::{space, type_size};
 use crate::scale::px;
 use crate::sidebar::row_look::{self, Hairline, RowFill};
@@ -30,54 +30,14 @@ const LIVE: f32 = -1.0;
 const RESTING: f32 = -2.0;
 const HOVERED: f32 = -3.0;
 
-/// White on the tab you're on, so it stands out at a glance; a breath of the
-/// profile's colour under the pointer. Every pane shows in full.
+/// White on the tab you're on, so it stands out at a glance, and Savannah's
+/// share of the accent under the pointer.
 const WHITE_DARK: f32 = 0.18;
 const WHITE_LIGHT: f32 = 0.35;
-const HOVER_TINT: f32 = 0.10;
-const PANE: f32 = 1.0;
-
-thread_local! {
-    static LIQUID: RefCell<HashSet<WindowId>> = RefCell::default();
-}
-
-/// Lays Liquid Glass under a window, or takes it away.
-pub type Ground = fn(&Window, bool);
-static GROUND: OnceLock<Ground> = OnceLock::new();
-
-pub fn drawn_by(ground: Ground) {
-    let _ = GROUND.set(ground);
-}
+const HOVER_TINT: f32 = 0.24;
 
 pub fn on(profile: &str) -> bool {
     liquid_glass_available() && super::get().liquid_sidebar.contains(profile)
-}
-
-/// Called whenever a window draws its ground, so it is right after a profile
-/// switch, a full screen or a new setting without anyone telling it.
-pub fn ground(profile: &str, window: &Window) {
-    let on = on(profile);
-    LIQUID.with_borrow_mut(|windows| {
-        let window = window.window_handle().window_id();
-        if on {
-            windows.insert(window);
-        } else {
-            windows.remove(&window);
-        }
-    });
-    if let Some(ground) = GROUND.get() {
-        ground(window, on);
-    }
-}
-
-/// How strongly the address field and the pinned tiles show their glass.
-pub fn strength(window: &Window, ardias: f32) -> f32 {
-    let window = window.window_handle().window_id();
-    if LIQUID.with_borrow(|windows| windows.contains(&window)) {
-        PANE
-    } else {
-        ardias
-    }
 }
 
 /// What a tab's row is painted with: nothing but the mark of its pane, which
@@ -99,7 +59,7 @@ pub fn fill(c: &Chrome, active: bool, selected: bool) -> Option<RowFill> {
         rest: None,
         hover: (!active).then_some(c.p.tab_hover),
         pressed: (!active).then_some(c.p.tab_pressed),
-        border: Some(mark(pane, tint, profile.as_str())),
+        border: Some(mark(pane, tint, c.look.dark, profile.as_str())),
         glow: active,
     })
 }
@@ -119,27 +79,32 @@ pub fn under(pointer: bool, mut fill: RowFill) -> RowFill {
 
 /// The pane a mark stands for. An edge of Ardia's own is none of ours.
 pub fn pane(edge: &Hairline) -> Option<AnyElement> {
-    let (style, name) = match edge.width {
-        LIVE => (LiquidGlassStyle::Regular, "live"),
-        HOVERED => (LiquidGlassStyle::Clear, "hovered"),
+    let live = match edge.width {
+        LIVE => true,
+        HOVERED => false,
         RESTING => return Some(div().into_any_element()),
         _ => return None,
     };
-    let mut id = DefaultHasher::new();
-    ("savannah", name, edge.bottom.h.to_bits()).hash(&mut id);
-    let (id, tint) = (id.finish(), edge.top);
+    let (tint, page, dark) = (edge.top.into(), edge.bottom.h, edge.bottom.l == 0.0);
     Some(
         canvas(
             |_, _, _| {},
             move |bounds, _, window, _| {
+                let corner_radius = px(row_look::chrome_radius());
+                if !live {
+                    paint_surface_glass(bounds, corner_radius, tint, dark, window);
+                    return;
+                }
+                let mut id = DefaultHasher::new();
+                ("savannah", page.to_bits()).hash(&mut id);
                 window.paint_liquid_glass(PaintLiquidGlass {
-                    id: Some(id),
+                    id: Some(id.finish()),
                     bounds,
-                    corner_radius: px(row_look::chrome_radius()),
-                    tint: Some(tint.into()),
-                    style,
+                    corner_radius,
+                    tint: Some(tint),
+                    style: LiquidGlassStyle::Regular,
                     group_id: None,
-                    alpha: PANE,
+                    alpha: 1.0,
                     triangle: None,
                 });
             },
@@ -150,15 +115,17 @@ pub fn pane(edge: &Hairline) -> Option<AnyElement> {
     )
 }
 
-/// One pane to a page of tabs, whichever row it is on: the Mac then moves it
-/// from tab to tab rather than making another.
-fn mark(pane: f32, tint: Hsla, profile: &str) -> Hairline {
+/// A row's hairline carries its pane: the width says which, the top its tint,
+/// the bottom its page and whether that is dark. One live pane to a page of
+/// tabs, whichever row it is on, so the Mac keeps it rather than make another.
+fn mark(pane: f32, tint: Hsla, dark: bool, profile: &str) -> Hairline {
     let mut page = DefaultHasher::new();
     profile.hash(&mut page);
     Hairline {
         top: tint,
         bottom: Hsla {
             h: (page.finish() % 1_000_000) as f32,
+            l: if dark { 0.0 } else { 1.0 },
             ..Hsla::default()
         },
         width: pane,
@@ -167,7 +134,7 @@ fn mark(pane: f32, tint: Hsla, profile: &str) -> Hairline {
 
 /// The switch, among a profile's looks, where the Mac has Liquid Glass.
 pub fn row(profile: &SharedString, native: bool, p: &Palette) -> Option<AnyElement> {
-    if profile.is_empty() || !liquid_glass_available() || GROUND.get().is_none() {
+    if profile.is_empty() || !liquid_glass_available() {
         return None;
     }
     let id = SharedString::from(format!("{profile}-liquid-glass"));
@@ -219,7 +186,7 @@ mod tests {
 
     #[test]
     fn a_row_has_a_pane_only_under_the_pointer_or_when_it_is_the_tab_you_are_on() {
-        let marked = |width| row(Some(mark(width, Hsla::default(), "work")));
+        let marked = |width| row(Some(mark(width, Hsla::default(), true, "work")));
         assert_eq!(under(false, marked(RESTING)).border, None);
         let hovered = under(true, marked(RESTING));
         assert_eq!(hovered.border.map(|edge| edge.width), Some(HOVERED));
@@ -229,7 +196,7 @@ mod tests {
 
     #[test]
     fn each_profile_has_a_pane_of_its_own() {
-        let page = |profile| mark(LIVE, Hsla::default(), profile).bottom.h;
+        let page = |profile| mark(LIVE, Hsla::default(), true, profile).bottom.h;
         assert_eq!(page("work"), page("work"));
         assert_ne!(page("work"), page("home"));
     }
