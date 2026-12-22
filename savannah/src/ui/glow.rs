@@ -58,6 +58,15 @@ pub fn draw(field: &FieldLoadFill, frame: LoadFrame, still: bool) -> Option<AnyE
     )
 }
 
+/// The glow's colour: the profile's at full strength, where everything else is
+/// as quiet as the sidebar, since it is a thin line that has to be seen.
+pub fn colour(theme: &ardia_theme::Theme, accent: RgbaColor) -> RgbaColor {
+    if !super::on(|savannah| savannah.accent_colors) {
+        return accent;
+    }
+    ardia_theme::savannah::accent::vivid(&theme.power_up_palette).unwrap_or(accent)
+}
+
 fn phase() -> f32 {
     static START: OnceLock<Instant> = OnceLock::new();
     let now = motion_clock::now();

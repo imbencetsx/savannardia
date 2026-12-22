@@ -1,7 +1,7 @@
 Accents worked out as Savannah does (savannah/src/accent.rs): a vivid colour from the middle of the ones picked.
 
 diff --git a/crates/ardia-theme/src/profile_theme.rs b/crates/ardia-theme/src/profile_theme.rs
-index 49b200968e05d8a48cb9ca5cb5a5e3d35ad1b924..d1a425d336647ee4597eb8b7e748e807424c533f 100644
+index 49b200968e05d8a48cb9ca5cb5a5e3d35ad1b924..ececd6640b4e8a7906817f70964e6735196c2b48 100644
 --- a/crates/ardia-theme/src/profile_theme.rs
 +++ b/crates/ardia-theme/src/profile_theme.rs
 @@ -254,7 +254,8 @@ impl ThemeLook {
@@ -10,7 +10,7 @@ index 49b200968e05d8a48cb9ca5cb5a5e3d35ad1b924..d1a425d336647ee4597eb8b7e748e807
      pub fn accent(&self) -> RgbaColor {
 -        unit_color(self.area(0.5, 0.5, 1.0, 1.0))
 +        let middle = unit_color(self.area(0.5, 0.5, 1.0, 1.0));
-+        crate::savannah::accent::of(&self.palette(), middle)
++        crate::savannah::accent::of(&self.palette(), self.layer_alpha(), middle)
      }
  
      pub fn palette(&self) -> Vec<RgbaColor> {

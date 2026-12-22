@@ -1,6 +1,7 @@
 /** The rows and controls of Ardia's own Settings, at its sizes (`crates/ardia-ui/src/primitives`). */
 import type { ViewContext } from "ardia/ui";
 import { keyboard } from "./keyboard.ts";
+import { PICTURE } from "./pictures.ts";
 import { isDark } from "ardia/theme";
 import { Canvas } from "ardia/widgets";
 
@@ -94,7 +95,7 @@ export function useControls(cx: ViewContext<{}>) {
           onPointerDown={slide}
           onPointerMove={slide}
         />
-        <div class="w-[36px] text-right text-[12px] leading-[15px] text-muted">{props.label}</div>
+        <div class="w-[40px] text-right text-[12px] leading-[15px] text-muted">{props.label}</div>
       </div>
     );
   }
@@ -130,6 +131,37 @@ export function useControls(cx: ViewContext<{}>) {
     );
   }
 
+  /** Choices as pictures side by side, as Ardia's "Command bar style" has them. */
+  function Pictures<T extends string>(props: {
+    options: readonly (readonly [T, string, (ink: string) => object[]])[];
+    value: T;
+    onChange: (value: T) => void;
+  }) {
+    const ring = bind(false, (key) => {
+      const index = props.options.findIndex(([value]) => value === props.value);
+      const next = props.options[index + (key === "left" ? -1 : 1)];
+      if (next && (key === "left" || key === "right")) props.onChange(next[0]);
+    });
+    const { accent, edge, off } = form();
+    return (
+      <div class={`flex flex-row gap-3 p-3 rounded-[12px] ${ring}`}>
+        {props.options.map(([value, name, draw]) => {
+          const on = value === props.value;
+          return (
+            <div class="flex flex-col flex-1 min-w-0 items-center gap-2" onClick={() => props.onChange(value)}>
+              <div
+                class={`flex w-full h-[64px] items-center justify-center overflow-hidden rounded-[10px] border-[2px] border-[${on ? accent : edge}] bg-[${off}]`}
+              >
+                <Canvas class={`w-[${PICTURE.width}px] h-[${PICTURE.height}px]`} commands={draw(isDark() ? "#ffffffb3" : "#000000a6")} />
+              </div>
+              <div class={`text-[12px] leading-[15px] ${on ? "text-foreground" : "text-muted"}`}>{name}</div>
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
+
   function Button(props: { name: string; off?: boolean; onClick: () => void }) {
     const ring = bind(props.off, (key) => {
       if (key === "enter" || key === "space") props.onClick();
@@ -146,5 +178,5 @@ export function useControls(cx: ViewContext<{}>) {
     );
   }
 
-  return { Switch, Slider, Choice, Button, clear, onKeyDown };
+  return { Switch, Slider, Choice, Pictures, Button, clear, onKeyDown };
 }

@@ -3,6 +3,18 @@
 export const NAV_ICON = { min: 8, max: 24, standard: 13.5, ardia: 15 };
 export const TYPING_SPEED = { min: 0.1, max: 10, standard: 1 };
 export const PLATFORMS = ["win64", "linux64", "macos64"] as const;
+/** The sliders: least, most, standard, and how far one step goes. */
+export const NUMBERS = {
+  barLift: { min: 0, max: 35, standard: 5, step: 1 },
+  barWidth: { min: 440, max: 960, standard: 640, step: 10 },
+  addressWidth: { min: 380, max: 900, standard: 500, step: 10 },
+  glassColor: { min: 0, max: 200, standard: 100, step: 5 },
+  glassSolid: { min: 40, max: 100, standard: 74, step: 1 },
+} as const;
+export type Adjustable = keyof typeof NUMBERS;
+
+/** What the new tab bar offers before anything is typed. */
+export const START_PAGES = ["pinned", "recent", "both", "none"] as const;
 export const BROWSERS = ["chrome", "edge", "firefox", "safari"] as const;
 
 /** The features with nothing to set but whether they are on. All start on. */
@@ -14,7 +26,6 @@ export const SWITCHES = [
   "popUps",
   "popIn",
   "newTabBar",
-  "recentPages",
   "longAddress",
 ] as const;
 export type Switchable = (typeof SWITCHES)[number];
@@ -37,8 +48,9 @@ const FEATURES = {
 
 export type Feature = keyof typeof FEATURES;
 export type Site = { host: string; subdomains: boolean };
-export type SavannahSettings = Record<Switchable, boolean> & {
+export type SavannahSettings = Record<Switchable, boolean> & Record<Adjustable, number> & {
   navIconSize: number | null;
+  startPages: (typeof START_PAGES)[number];
   typing: { speed: number };
   spoof: {
     sites: Site[];
@@ -76,7 +88,11 @@ export function readSettings(doc: Document): SavannahSettings {
   const features = object(spoof.features);
   return {
     ...(Object.fromEntries(SWITCHES.map((name) => [name, flag(doc[name])])) as Record<Switchable, boolean>),
+    ...(Object.fromEntries(
+      Object.entries(NUMBERS).map(([name, range]) => [name, number(doc[name]) ? clamp(doc[name], range) : range.standard]),
+    ) as Record<Adjustable, number>),
     navIconSize: size === undefined ? NAV_ICON.standard : number(size) ? clamp(size, NAV_ICON) : null,
+    startPages: oneOf(doc.startPages, START_PAGES),
     typing: { speed: number(speed) && speed > 0 ? clamp(speed, TYPING_SPEED) : TYPING_SPEED.standard },
     spoof: {
       sites: list(spoof.sites).flatMap((raw) => {

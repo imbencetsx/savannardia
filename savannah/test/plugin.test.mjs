@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { charactersOf, delayAfter, firstPress, keyFor } from "../plugin/savannah/src/keystrokes.ts";
 import { createReloads, intervals, mayReload } from "../plugin/savannah/src/reloads.ts";
-import { SWITCHES, readSettings, setFeature, inheritedSite, setSite, spoofChanged, spoofs } from "../plugin/savannah/src/schema.ts";
+import { NUMBERS, SWITCHES, readSettings, setFeature, inheritedSite, setSite, spoofChanged, spoofs } from "../plugin/savannah/src/schema.ts";
 import { keyboard } from "../plugin/savannah/src/keyboard.ts";
 import { createStore } from "../plugin/savannah/src/store.ts";
 
@@ -28,6 +28,16 @@ test("every switch is on until turned off, under the name native code reads", ()
   for (const name of SWITCHES) {
     assert.deepEqual([readSettings({})[name], readSettings({ [name]: false })[name]], [true, false]);
     assert.ok(native.includes(`flag("${name}")`), name);
+  }
+});
+
+test("every slider has the range and standard native code has", () => {
+  const native = readFileSync(new URL("../src/theme.rs", import.meta.url), "utf8");
+  for (const [name, { min, max, standard }] of Object.entries(NUMBERS)) {
+    const same = [min, max, standard].map((value) => value.toFixed(1)).join(", ");
+    assert.ok(native.includes(`number("${name}", ${same})`), name);
+    const read = (value) => readSettings({ [name]: value })[name];
+    assert.deepEqual([read(undefined), read(-1), read(9999), read("x")], [standard, min, max, standard]);
   }
 });
 

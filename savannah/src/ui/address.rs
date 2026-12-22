@@ -6,9 +6,6 @@ use ardia_state::windows::WindowKind;
 use crate::omnibox::frame::{Frame, WINDOW_MARGIN};
 use crate::window::chrome::Chrome;
 
-/// How wide it opens, whatever the text.
-const WIDTH: f32 = 500.0;
-
 fn on() -> bool {
     super::on(|savannah| savannah.long_address)
 }
@@ -24,12 +21,12 @@ pub fn longer(c: &Chrome, frame: Frame) -> Frame {
     if !on() || c.window.kind == WindowKind::LittleArdia {
         return frame;
     }
-    widened(frame, c.layout.trailing, c.layout.width)
+    widened(frame, super::get().address_width, c.layout.trailing, c.layout.width)
 }
 
 /// Grows towards the page, stays inside the window, and is never narrower than
 /// it was. The edge at the sidebar's outer side does not move.
-fn widened(frame: Frame, sidebar_right: bool, window_width: f32) -> Frame {
+fn widened(frame: Frame, wanted: f32, sidebar_right: bool, window_width: f32) -> Frame {
     if window_width <= 0.0 {
         return frame;
     }
@@ -39,7 +36,7 @@ fn widened(frame: Frame, sidebar_right: bool, window_width: f32) -> Frame {
     } else {
         window_width - WINDOW_MARGIN - frame.left
     };
-    let width = WIDTH.min(room).max(frame.width);
+    let width = wanted.min(room).max(frame.width);
     let left = if sidebar_right {
         end - width
     } else {
@@ -65,7 +62,7 @@ mod tests {
             width: 246.0,
         };
         let frame = dropdown_frame(anchor, sidebar_right, window);
-        widened(frame, sidebar_right, window)
+        widened(frame, 500.0, sidebar_right, window)
     }
 
     #[test]
@@ -96,7 +93,7 @@ mod tests {
                 top: 6.0,
                 width: 800.0,
             };
-            assert_eq!(widened(frame, sidebar_right, 1400.0), frame);
+            assert_eq!(widened(frame, 500.0, sidebar_right, 1400.0), frame);
         }
     }
 }

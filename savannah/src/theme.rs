@@ -37,8 +37,18 @@ pub struct Settings {
     pub pop_in: bool,
     /// ⌘T opens an empty bar in the middle of the page.
     pub new_tab_bar: bool,
-    /// The pages last looked at, under it before anything is typed.
-    pub recent_pages: bool,
+    /// What stands under it before anything is typed.
+    pub start_pages: StartPages,
+    /// How far over the page's middle the bar stands, in hundredths of the page,
+    /// and how wide it is.
+    pub bar_lift: f32,
+    pub bar_width: f32,
+    /// How wide the address opens.
+    pub address_width: f32,
+    /// How much of the sidebar's colour the pop-ups' glass has, and how solid
+    /// it is, in hundredths.
+    pub glass_color: f32,
+    pub glass_solid: f32,
     /// The address opens longer than the sidebar is wide, with no "i".
     pub long_address: bool,
     /// Hosts Spoof Mode is on for: (host, with its subdomains).
@@ -46,6 +56,29 @@ pub struct Settings {
     /// Whether Spoof Mode says what a site is being shown, and as which: a tab, or a full screen.
     pub spoof_shares: bool,
     pub share_as_tab: bool,
+}
+
+/// The pages offered before anything is typed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum StartPages {
+    /// The first pinned tabs, and recent pages where there are too few.
+    #[default]
+    Pinned,
+    Recent,
+    /// As many again of both.
+    Both,
+    None,
+}
+
+impl StartPages {
+    fn from_json(doc: &Value) -> Self {
+        match doc.get("startPages").and_then(Value::as_str) {
+            Some("recent") => StartPages::Recent,
+            Some("both") => StartPages::Both,
+            Some("none") => StartPages::None,
+            _ => StartPages::Pinned,
+        }
+    }
 }
 
 impl Default for Settings {
@@ -57,6 +90,11 @@ impl Default for Settings {
 impl Settings {
     pub fn from_json(doc: &Value) -> Self {
         let flag = |key: &str| doc.get(key).and_then(Value::as_bool).unwrap_or(true);
+        let number = |key: &str, least: f32, most: f32, standard: f32| {
+            doc.get(key)
+                .and_then(Value::as_f64)
+                .map_or(standard, |value| (value as f32).clamp(least, most))
+        };
         let nav_icon = match doc.get("navIconSize") {
             Some(size) => size.as_f64().map(|size| size as f32),
             None => Some(NAV_ICON_DEFAULT),
@@ -82,8 +120,13 @@ impl Settings {
             pop_ups: flag("popUps"),
             pop_in: flag("popIn"),
             new_tab_bar: flag("newTabBar"),
-            recent_pages: flag("recentPages"),
+            start_pages: StartPages::from_json(doc),
             long_address: flag("longAddress"),
+            bar_lift: number("barLift", 0.0, 35.0, 5.0),
+            bar_width: number("barWidth", 440.0, 960.0, 640.0),
+            address_width: number("addressWidth", 380.0, 900.0, 500.0),
+            glass_color: number("glassColor", 0.0, 200.0, 100.0),
+            glass_solid: number("glassSolid", 40.0, 100.0, 74.0),
             spoof_sites: list(doc.pointer("/spoof/sites"))
                 .iter()
                 .filter_map(|site| {
@@ -240,6 +283,33 @@ pub fn set_wheel(profile: &str, on: bool) -> bool {
     update(|doc| child(doc, "wheelProfiles")[profile] = json!(on))
 }
 
+/// Turns our new tab bar on or off by what is picked in Ardia's own settings:
+/// a style for the command bar, ours or one of Ardia's, or a page in its place.
+pub fn follow(patch: &[(String, Value)], from_sync: bool) {
+    if from_sync || !OPENED.load(Ordering::Relaxed) {
+        return;
+    }
+    if let Some(ours) = bar_after(patch)
+        && ours != get().new_tab_bar
+    {
+        update(|doc| {
+            doc.insert("newTabBar".to_owned(), json!(ours));
+        });
+    }
+}
+
+fn bar_after(patch: &[(String, Value)]) -> Option<bool> {
+    let picked = |name: &str| {
+        let (_, value) = patch.iter().find(|(key, _)| key == name)?;
+        value.as_str()
+    };
+    match (picked("newTabCommandBar"), picked("newTabOpens")) {
+        (Some(style), _) => Some(style == "savannah"),
+        (None, Some("page")) => Some(false),
+        _ => None,
+    }
+}
+
 /// What sites Spoof Mode is on for are told a share is, from now on.
 pub fn set_share_as_tab(tab: bool) -> bool {
     update(|doc| child(doc, "spoof")["shareAs"] = json!(if tab { "tab" } else { "screen" }))
@@ -356,5 +426,32 @@ mod tests {
         assert!(!set_spoof("b.test", true));
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "{ half");
         std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn picking_a_style_or_a_page_in_ardias_settings_decides_on_our_bar() {
+        let after = |pairs: &[(&str, &str)]| {
+            let patch: Vec<_> = pairs
+                .iter()
+                .map(|(key, value)| ((*key).to_owned(), json!(value)))
+                .collect();
+            bar_after(&patch)
+        };
+        let opens = ("newTabOpens", "commandBar");
+        assert_eq!(after(&[("newTabCommandBar", "savannah"), opens]), Some(true));
+        assert_eq!(after(&[("newTabCommandBar", "compact"), opens]), Some(false));
+        assert_eq!(after(&[("newTabOpens", "page")]), Some(false));
+        assert_eq!(after(&[opens]), None);
+        assert_eq!(after(&[("theme", "dark")]), None);
+    }
+
+    #[test]
+    fn a_new_tab_starts_with_the_pinned_tabs_unless_told_otherwise() {
+        let start = |value: Value| Settings::from_json(&json!({ "startPages": value })).start_pages;
+        assert_eq!(Settings::default().start_pages, StartPages::Pinned);
+        assert_eq!(start(json!("both")), StartPages::Both);
+        assert_eq!(start(json!("recent")), StartPages::Recent);
+        assert_eq!(start(json!("none")), StartPages::None);
+        assert_eq!(start(json!(3)), StartPages::Pinned);
     }
 }

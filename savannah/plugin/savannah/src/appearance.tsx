@@ -1,30 +1,35 @@
 import type { ViewContext } from "ardia/ui";
 import { Group, Row, useControls } from "./controls.tsx";
-import { NAV_ICON, type Switchable } from "./schema.ts";
+import { sidebarButtons } from "./pictures.ts";
+import { NAV_ICON, NUMBERS, type Adjustable, type Switchable } from "./schema.ts";
 import { useSettings } from "./use-settings.ts";
 
 type Feature = [name: Switchable, title: string, detail: string];
 
 const BARS: Feature[] = [
-  ["newTabBar", "Savannah's new tab bar", "⌘T opens an empty bar in the middle of the page."],
-  ["recentPages", "Recent pages in the new tab bar", "Your last three, before you type anything."],
   ["longAddress", "Longer address bar", "Opens wide enough for a whole URL, without the info button."],
   ["compactSitePanel", "Compact site panel", "Savannah's small panel in place of Ardia's Site Controls."],
   ["loadingGlow", "Glow while loading", "Show your profile colors under the address bar."],
 ];
 
+const START = [
+  ["pinned", "Pinned"],
+  ["recent", "Recent"],
+  ["both", "Both"],
+  ["none", "Nothing"],
+] as const;
+
 const POP_UPS: Feature[] = [
   ["popUps", "Savannah's pop-ups", "One clean style, with messages at the page's corner."],
-  ["tintedGlass", "Tinted glass", "Your accent color in pop-ups, search bars and dialogs."],
+  ["tintedGlass", "Tinted glass", "The sidebar's color in pop-ups, search bars and dialogs."],
   ["popIn", "Pop-in animations", "For the new tab bar, the site panel and downloads."],
-  ["accentColors", "Savannah's accent colors", "A vivid color from the middle of your profile's."],
+  ["accentColors", "Savannah's accent colors", "As strong as the sidebar shows them. Only the glow is vivid."],
 ];
 
 export default function Appearance(_props: {}, cx: ViewContext<{}>) {
-  const { Switch, Slider, onKeyDown } = useControls(cx);
+  const { Switch, Slider, Choice, Pictures, onKeyDown } = useControls(cx);
   const settings = useSettings(cx);
   const { navIconSize } = settings.get();
-  const size = navIconSize ?? NAV_ICON.ardia;
   const setSize = (next: number | null) => {
     if (next !== settings.get().navIconSize) void settings.update((doc) => (doc.navIconSize = next));
   };
@@ -34,21 +39,62 @@ export default function Appearance(_props: {}, cx: ViewContext<{}>) {
         <Switch on={settings.get()[name]} onChange={(on) => void settings.update((doc) => (doc[name] = on))} />
       </Row>
     ));
+  const slider = (name: Adjustable, title: string, detail: string, unit = "") => {
+    const { min, max, step } = NUMBERS[name];
+    const value = settings.get()[name];
+    return (
+      <Row title={title} detail={detail}>
+        <Slider
+          value={(value - min) / (max - min)}
+          label={`${value}${unit}`}
+          onChange={(at) => {
+            const next = Math.round((min + at * (max - min)) / step) * step;
+            if (next !== settings.get()[name]) void settings.update((doc) => (doc[name] = next));
+          }}
+        />
+      </Row>
+    );
+  };
   return (
     <div onKeyDown={onKeyDown} class="flex flex-col">
-      <Group title="Savannah">{rows(BARS)}</Group>
-      <Group title="Savannah pop-ups and color">{rows(POP_UPS)}</Group>
-      <Group title="Savannah navigation icons">
-        <Row title="Navigation icon size" detail="Sidebar, back, forward and reload.">
-          <Slider
-            value={(size - NAV_ICON.min) / (NAV_ICON.max - NAV_ICON.min)}
-            label={`${size}`}
-            onChange={(at) => setSize(Math.round((NAV_ICON.min + at * (NAV_ICON.max - NAV_ICON.min)) * 2) / 2)}
+      <Group title="Command bar" detail="The height and width go for every Command bar style.">
+        <Row title="Before you type" detail="Savannah's bar opens with these.">
+          <Choice
+            options={START}
+            value={settings.get().startPages}
+            onChange={(pages) => void settings.update((doc) => (doc.startPages = pages))}
           />
         </Row>
-        <Row title="Ardia's navigation icons" detail="Larger and bolder, closer together.">
-          <Switch on={navIconSize === null} onChange={(on) => setSize(on ? null : NAV_ICON.standard)} />
-        </Row>
+        {slider("barLift", "Height above the center", "At 0 it opens in the exact middle of the page.", "%")}
+        {slider("barWidth", "Bar width", "It never gets wider than the page.")}
+      </Group>
+      <Group title="Savannah address bar and site panel">
+        {rows(BARS)}
+        {slider("addressWidth", "Address bar width", "How far the longer address bar opens.")}
+      </Group>
+      <Group title="Savannah pop-ups and color">
+        {rows(POP_UPS)}
+        {slider("glassColor", "Color strength", "At 100% the glass is as colorful as the sidebar.", "%")}
+        {slider("glassSolid", "Glass solidness", "Lower lets more of the page through.", "%")}
+      </Group>
+      <Group title="Savannah sidebar buttons">
+        <Pictures
+          options={[
+            ["ardia", "Ardia", sidebarButtons(NAV_ICON.ardia, true)],
+            ["savannah", "Savannah", sidebarButtons(navIconSize ?? NAV_ICON.standard, false)],
+          ]}
+          value={navIconSize === null ? "ardia" : "savannah"}
+          onChange={(style) => setSize(style === "ardia" ? null : (navIconSize ?? NAV_ICON.standard))}
+        />
+        {navIconSize === null ? null : (
+          <Row title="Button size" detail="Sidebar, back, forward and reload.">
+            <Slider
+              value={(navIconSize - NAV_ICON.min) / (NAV_ICON.max - NAV_ICON.min)}
+              label={`${navIconSize}`}
+              onChange={(at) => setSize(Math.round((NAV_ICON.min + at * (NAV_ICON.max - NAV_ICON.min)) * 2) / 2)}
+            />
+          </Row>
+        )}
       </Group>
     </div>
   );

@@ -14,3 +14,16 @@ index 21455aa3785a87d01d1b2597d670970ff2bfc81b..f412e7196cd29ebaab6483a2e4b4dedf
              this.child(layers(
                  frame,
                  field.color,
+diff --git a/crates/ardia-ui/src/content/toolbar.rs b/crates/ardia-ui/src/content/toolbar.rs
+index 2cab57f41dad03459dde3a6f7656b9ef077b1575..838e20b6e24751c4cac530f3efe47754e606562d 100644
+--- a/crates/ardia-ui/src/content/toolbar.rs
++++ b/crates/ardia-ui/src/content/toolbar.rs
+@@ -1357,7 +1357,7 @@ pub fn field_load_color(c: &Chrome) -> Hsla {
+     if c.look.theme.custom.is_some()
+         && let Some(color) = c.look.theme.power_up_color
+     {
+-        return hsla(color);
++        return hsla(crate::savannah::glow::colour(&c.look.theme, color));
+     }
+     if c.window.profile_id.is_incognito() {
+         return c.p.accent;

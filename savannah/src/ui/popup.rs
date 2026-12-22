@@ -1,11 +1,13 @@
 //! Every pop-up in one style, Savannah's: what it says beside an icon in a
-//! small tile, on Liquid Glass with a hint of the profile's accent in it.
+//! small tile, on Liquid Glass in the colour the sidebar shows.
 //! The find bar, the toasts, the share window, the prompts, dialogs and
 //! hover cards all take their glass from `tint`; the rest here is their shape.
 //! The site panel is the one left clear (`panel.rs`).
 
 use ardia_state::commands::Command;
 use ardia_state::windows::Toast;
+use ardia_theme::color::Oklab;
+use ardia_theme::savannah::accent;
 use ardia_theme::{RgbaColor, Theme};
 use gpui::{
     AnyElement, Div, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement,
@@ -27,14 +29,15 @@ use crate::window::chrome::Chrome;
 use crate::window::layout::Rect;
 use crate::window::overlay_stage::{STACK_GAP, StageKey, measured_height};
 
-/// The smoke under the colour, in dark, and the frost, in light.
-const SMOKE: RgbaColor = RgbaColor::new(0.08, 0.08, 0.08, 1.0);
-const FROST: RgbaColor = RgbaColor::WHITE;
-/// How much of the accent is mixed into it.
-const ACCENT_IN_SMOKE: f32 = 0.28;
-const ACCENT_IN_FROST: f32 = 0.2;
-/// How thick the whole lies on the glass.
-const THICKNESS: f32 = 0.74;
+/// How light the glass is, in dark and in light, and how colourful at most.
+const DARK: f32 = 0.27;
+const LIGHT: f32 = 0.95;
+const MOST_IN_DARK: f32 = 0.055;
+const MOST_IN_LIGHT: f32 = 0.035;
+/// Under this the sidebar is grey, and so is all that stands with it.
+const GREY: f32 = 0.004;
+/// How light what is picked on it is: white words stand on it.
+const PICKED: f32 = 0.55;
 
 const TILE: f32 = 26.0;
 const TILE_CORNER: f32 = 7.0;
@@ -52,19 +55,31 @@ fn tinted() -> bool {
     super::on(|savannah| savannah.tinted_glass)
 }
 
-fn mixed(accent: RgbaColor, dark: bool) -> RgbaColor {
-    let (base, share) = if dark {
-        (SMOKE, ACCENT_IN_SMOKE)
+/// The sidebar's colour as it shows: what the profile picked, seen through the
+/// window's transparency, halfway down.
+fn sidebar(theme: &Theme) -> Oklab {
+    accent::middle(&theme.window_tint).unwrap_or_else(|| theme.roles.panel.to_oklab())
+}
+
+fn chroma(colour: Oklab) -> f32 {
+    colour.a.hypot(colour.b)
+}
+
+/// `strength` is 1 for as much colour as the sidebar shows.
+fn mixed(sidebar: Oklab, strength: f32, dark: bool) -> RgbaColor {
+    let (l, most) = if dark {
+        (DARK, MOST_IN_DARK)
     } else {
-        (FROST, ACCENT_IN_FROST)
+        (LIGHT, MOST_IN_LIGHT)
     };
-    let mix = |from: f32, to: f32| from + (to - from) * share;
-    RgbaColor::new(
-        mix(base.r, accent.r),
-        mix(base.g, accent.g),
-        mix(base.b, accent.b),
-        THICKNESS,
-    )
+    accent::toned(sidebar, chroma(sidebar).min(most) * strength, l)
+}
+
+/// The sidebar's colour for something small on the glass.
+fn small(sidebar: Oklab, l: f32) -> RgbaColor {
+    let own = chroma(sidebar);
+    let chroma = if own < GREY { own } else { accent::as_shown(own) };
+    accent::toned(sidebar, chroma, l)
 }
 
 /// The tint of every pop-up's glass, in place of Ardia's grey one.
@@ -72,28 +87,32 @@ pub fn tint(theme: &Theme, ardia: Hsla) -> Hsla {
     if !tinted() {
         return ardia;
     }
-    hsla(mixed(theme.roles.accent, theme.dark()))
+    let set = super::get();
+    let glass = mixed(sidebar(theme), set.glass_color / 100.0, theme.dark());
+    hsla(glass.with_alpha(set.glass_solid / 100.0))
 }
 
-/// The picked row on that glass: a light veil with a breath of the accent.
+/// The picked row on that glass: a light veil in the same colour.
 pub fn pick(theme: &Theme, ardia: Hsla) -> Hsla {
     if !tinted() {
         return ardia;
     }
-    hsla(veil(theme.roles.accent, theme.dark()))
+    hsla(veil(sidebar(theme), theme.dark()))
 }
 
-fn veil(accent: RgbaColor, dark: bool) -> RgbaColor {
-    let (share, alpha) = if dark { (0.3, 0.17) } else { (1.0, 0.16) };
-    let mix = |to: f32| 1.0 + (to - 1.0) * share;
-    RgbaColor::new(mix(accent.r), mix(accent.g), mix(accent.b), alpha)
+fn veil(sidebar: Oklab, dark: bool) -> RgbaColor {
+    if dark {
+        small(sidebar, 0.92).with_alpha(0.15)
+    } else {
+        small(sidebar, 0.6).with_alpha(0.17)
+    }
 }
 
 /// How thick the tint of a kind of glass is: the same on all pop-ups, dialogs
 /// too, which Ardia leaves without any.
 pub fn thickness(role: GlassRole) -> f32 {
     if tinted() && role != GlassRole::Sidebar {
-        THICKNESS
+        super::get().glass_solid / 100.0
     } else {
         role.opacity()
     }
@@ -132,11 +151,13 @@ pub fn plate(plate: Div, p: &Palette) -> Div {
         .bg(p.glass_panel_tint.alpha(0.94))
 }
 
-/// The profile's accent for what is picked in a pop-up, not the Mac's.
+/// The sidebar's colour for what is picked in a pop-up, not the Mac's blue.
 pub fn palette(p: &Palette) -> Palette {
     let mut p = *p;
     if tinted() {
-        p.form_accent = p.accent;
+        let glass = gpui::Rgba::from(p.glass_panel_tint);
+        let glass = RgbaColor::new(glass.r, glass.g, glass.b, 1.0);
+        p.form_accent = hsla(small(glass.to_oklab(), PICKED));
     }
     p
 }
@@ -336,23 +357,36 @@ pub fn aside_row(row: Div) -> Div {
 mod tests {
     use super::*;
 
-    const BLUE: RgbaColor = RgbaColor::new(0.27, 0.45, 0.85, 1.0);
+    fn lab(hex: u32) -> Oklab {
+        RgbaColor::hex(hex).to_oklab()
+    }
 
     #[test]
-    fn the_glass_takes_the_accent_and_stays_readable() {
-        let dark = mixed(BLUE, true);
-        assert!(dark.b > dark.r + 0.1, "clearly blue: {dark:?}");
+    fn the_glass_is_the_sidebars_colour_and_stays_readable() {
         let white = RgbaColor::WHITE;
-        assert!(white.contrast_ratio(dark.with_alpha(1.0)) >= 4.5);
-        let light = mixed(BLUE, false);
-        assert!(light.b > light.r + 0.08, "clearly blue: {light:?}");
         let black = RgbaColor::new(0.0, 0.0, 0.0, 1.0);
-        assert!(black.contrast_ratio(light.with_alpha(1.0)) >= 4.5);
+        for shown in [0x3A4048, 0x2B5FD9, 0x9A3412, 0x505050] {
+            let shown = lab(shown);
+            let dark = mixed(shown, 1.0, true).with_alpha(1.0);
+            let light = mixed(shown, 1.0, false).with_alpha(1.0);
+            assert!(white.contrast_ratio(dark) >= 7.0, "{dark:?}");
+            assert!(black.contrast_ratio(light) >= 12.0, "{light:?}");
+            let more = chroma(dark.to_oklab()) - chroma(shown);
+            assert!(more < 0.005, "no more colour than the sidebar: {more}");
+            assert!(white.contrast_ratio(small(shown, PICKED)) >= 3.0);
+        }
+    }
+
+    #[test]
+    fn a_grey_sidebar_leaves_everything_grey() {
+        let grey = lab(0x505050);
+        for made in [mixed(grey, 2.0, true), small(grey, PICKED), veil(grey, true)] {
+            assert!(chroma(made.to_oklab()) < 0.01, "{made:?}");
+        }
     }
 
     #[test]
     fn dialogs_have_the_same_glass_and_the_sidebar_keeps_its_own() {
-        assert_eq!(THICKNESS, 0.74);
         assert_eq!(thickness(GlassRole::Sidebar), GlassRole::Sidebar.opacity());
     }
 }
