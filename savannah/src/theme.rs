@@ -56,7 +56,7 @@ impl Settings {
                 .filter_map(|site| {
                     let host = site.get("host")?.as_str()?.to_ascii_lowercase();
                     let subdomains = site.get("subdomains").and_then(Value::as_bool);
-                    (!host.is_empty()).then(|| (host, subdomains.unwrap_or(true)))
+                    (!host.is_empty()).then(|| (host, subdomains.unwrap_or(false)))
                 })
                 .collect(),
         }
@@ -187,7 +187,7 @@ pub fn set_spoof(host: &str, on: bool) -> bool {
             .cloned()
             .unwrap_or_default();
         match (on, rule) {
-            (true, None) => sites.push(json!({ "host": host.to_ascii_lowercase(), "subdomains": true })),
+            (true, None) => sites.push(json!({ "host": host.to_ascii_lowercase(), "subdomains": false })),
             (false, Some(rule)) => sites.retain(|site| {
                 site.get("host")
                     .and_then(Value::as_str)
@@ -239,11 +239,12 @@ mod tests {
         open(path.clone());
         assert!(set_liquid_sidebar("work", true));
         assert!(set_spoof("a.test", true));
-        assert!(get().liquid_sidebar.contains("work") && get().spoof_rule("x.a.test").is_some());
+        assert!(get().liquid_sidebar.contains("work") && get().spoof_rule("a.test").is_some());
+        assert!(get().spoof_rule("x.a.test").is_none());
         let doc: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(doc["future"]["kept"], 1);
         assert_eq!(doc["spoof"]["identity"], "edge");
-        assert!(set_spoof("x.a.test", false));
+        assert!(set_spoof("a.test", false));
         assert!(get().spoof_sites.is_empty());
         std::fs::write(&path, "{ half").unwrap();
         reload();
