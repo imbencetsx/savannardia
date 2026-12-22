@@ -268,6 +268,7 @@ cmd_build() {
   done
   plutil -replace SavannahCommit -string "$(git rev-parse --short HEAD)" "$plist"
   plugin_into "$app/Contents/Resources/Savannah/plugin"
+  cp savannah/cli/savannardia "$app/Contents/Resources/Savannah/savannardia"
   identity="$(signing_identity)"
   codesign --force --sign "${identity:--}" --entitlements "$tree/crates/ardia-app/resources/Ardia.entitlements" "$app" 2>/dev/null
   codesign --verify --strict "$app" || fail "the app's signature doesn't hold"
@@ -291,6 +292,9 @@ cmd_install() {
   rm -rf "$to"
   mv "$to.new" "$to"
   say "installed $to"
+  mkdir -p "$HOME/.local/bin"
+  ln -sfn "$to/Contents/Resources/Savannah/savannardia" "$HOME/.local/bin/savannardia"
+  say "and its command: savannardia --help, savannardia mcp install"
 }
 
 cmd_run() {

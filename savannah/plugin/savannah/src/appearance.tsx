@@ -65,8 +65,8 @@ export default function Appearance(_props: {}, cx: ViewContext<{}>) {
             onChange={(pages) => void settings.update((doc) => (doc.startPages = pages))}
           />
         </Row>
-        {slider("barLift", "Height above the center", "At 0 it opens in the exact middle of the page.", "%")}
-        {slider("barWidth", "Bar width", "It never gets wider than the page.")}
+        {slider("barLift", "Height above the center", "At 0 it opens in the exact middle of the window.", "%")}
+        {slider("barWidth", "Bar width", "It never gets wider than the window.")}
       </Group>
       <Group title="Savannah address bar and site panel">
         {rows(BARS)}

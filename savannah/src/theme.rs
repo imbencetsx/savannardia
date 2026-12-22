@@ -122,7 +122,7 @@ impl Settings {
             new_tab_bar: flag("newTabBar"),
             start_pages: StartPages::from_json(doc),
             long_address: flag("longAddress"),
-            bar_lift: number("barLift", 0.0, 35.0, 5.0),
+            bar_lift: number("barLift", 0.0, 35.0, 0.0),
             bar_width: number("barWidth", 440.0, 960.0, 640.0),
             address_width: number("addressWidth", 380.0, 900.0, 500.0),
             glass_color: number("glassColor", 0.0, 200.0, 100.0),

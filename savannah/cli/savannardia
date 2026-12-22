@@ -1,0 +1,55 @@
+#!/bin/sh
+# savannardia: Ardia's own command, for [savannardia] and not for Ardia.
+#   savannardia tabs, savannardia browse ..., savannardia --help   as `ardia` has them
+#   savannardia mcp install|uninstall|status [--client claude|codex]
+set -eu
+
+support="$HOME/Library/Application Support"
+data="${ARDIA_DATA_DIR:-$support/com.imbencetsx.savannardia}"
+
+cli=
+for home in "$data" "$support/com.imbencetsx.savannardia" "$support/Ardia"; do
+  if [ -x "$home/ProgramsV3/cli/current/bin/ardia" ]; then cli="$home/ProgramsV3/cli/current/bin/ardia"; break; fi
+done
+if [ -z "$cli" ]; then
+  echo "savannardia: the command isn't there yet. In [savannardia], open Settings > Plugins and install Command Line." >&2
+  exit 1
+fi
+
+# Ardia's installer would name the server "ardia" and start it for Ardia, so each client adds this one itself.
+mcp_client() {
+  command -v "$2" >/dev/null 2>&1 || { [ "$only" != "$2" ] || { echo "savannardia: $2 isn't installed" >&2; exit 1; }; return 0; }
+  scope=
+  [ "$2" = codex ] || scope="--scope user"
+  case "$1" in
+    install)
+      "$2" mcp remove $scope savannardia >/dev/null 2>&1 || true
+      "$2" mcp add $scope savannardia -- "$self" mcp >/dev/null && echo "$2: added savannardia" ;;
+    uninstall)
+      if "$2" mcp remove $scope savannardia >/dev/null 2>&1; then echo "$2: removed savannardia"; else echo "$2: savannardia wasn't there"; fi ;;
+    status)
+      if "$2" mcp get savannardia >/dev/null 2>&1; then echo "$2: has savannardia"; else echo "$2: doesn't have savannardia"; fi ;;
+  esac
+}
+
+if [ "${1:-}" = mcp ]; then
+  case "${2:-}" in
+    install | uninstall | status)
+      self="$HOME/.local/bin/savannardia"
+      only=
+      case "${3:-}" in
+        '') ;;
+        --client) only="${4:-}" ;;
+        *) only=other ;;
+      esac
+      case "$only" in
+        '' | claude | codex) ;;
+        *) echo "usage: savannardia mcp $2 [--client claude|codex]" >&2; exit 2 ;;
+      esac
+      for client in ${only:-claude codex}; do mcp_client "$2" "$client"; done
+      exit ;;
+  esac
+fi
+
+export ARDIA_DATA_DIR="$data"
+exec "$cli" "$@"

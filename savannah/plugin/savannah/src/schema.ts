@@ -5,7 +5,7 @@ export const TYPING_SPEED = { min: 0.1, max: 10, standard: 1 };
 export const PLATFORMS = ["win64", "linux64", "macos64"] as const;
 /** The sliders: least, most, standard, and how far one step goes. */
 export const NUMBERS = {
-  barLift: { min: 0, max: 35, standard: 5, step: 1 },
+  barLift: { min: 0, max: 35, standard: 0, step: 1 },
   barWidth: { min: 440, max: 960, standard: 640, step: 10 },
   addressWidth: { min: 380, max: 900, standard: 500, step: 10 },
   glassColor: { min: 0, max: 200, standard: 100, step: 5 },

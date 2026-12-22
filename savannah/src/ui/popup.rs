@@ -108,6 +108,13 @@ fn veil(sidebar: Oklab, dark: bool) -> RgbaColor {
     }
 }
 
+/// The glass of the main button on a pop-up. Half of it shows, so it is set
+/// apart by more than it seems: lighter than a dark pop-up, darker than a light
+/// one.
+pub fn main(theme: &Theme) -> RgbaColor {
+    small(sidebar(theme), if theme.dark() { 0.68 } else { 0.6 })
+}
+
 /// How thick the tint of a kind of glass is: the same on all pop-ups, dialogs
 /// too, which Ardia leaves without any.
 pub fn thickness(role: GlassRole) -> f32 {

@@ -39,7 +39,7 @@ index 77029337c64a4b90c457dce42442ea0436536e79..bc9b9b892aa5a6af2af922c3183f752f
      };
      [
 diff --git a/crates/ardia-ui/src/omnibox/mod.rs b/crates/ardia-ui/src/omnibox/mod.rs
-index 6056b76f1a428adeb51380475cf62634ba0f524b..c5d89158db120d099277603f47c10e007df89994 100644
+index 6056b76f1a428adeb51380475cf62634ba0f524b..b3292a89c34e8c7bcd57ad55aa8dce7c26ebbf8b 100644
 --- a/crates/ardia-ui/src/omnibox/mod.rs
 +++ b/crates/ardia-ui/src/omnibox/mod.rs
 @@ -604,7 +604,8 @@ impl CommandPanel {
@@ -52,6 +52,15 @@ index 6056b76f1a428adeb51380475cf62634ba0f524b..c5d89158db120d099277603f47c10e00
      }
  
      pub(crate) fn start_rows_changed(&self, before: &Settings, after: &Settings) -> bool {
+@@ -901,7 +902,7 @@ impl CommandPanel {
+         };
+         let result = match &indexed {
+             Some(indexed) => self.suggest(state, window, prevent_inline, now, &indexed.index),
+-            None if self.idle() => open_tab_start(state, window),
++            None if self.idle() => crate::savannah::bar::begins(open_tab_start(state, window)),
+             None => SuggestionResult::default(),
+         };
+         let completion = if prevent_inline || self.scope.is_some() {
 @@ -972,7 +973,8 @@ impl CommandPanel {
          if self.shown_rows_key.as_ref() != Some(&rows.key)
              || !same_rows(&self.result.items, &rows.result.items)
@@ -87,21 +96,10 @@ index a73e0b7d246f13275a5298b5f6dd24db7e1942a5..070a6ec703d9e96e9969f1a11c71fa63
          return SuggestionResult::default();
      };
 diff --git a/crates/ardia-ui/src/omnibox/view.rs b/crates/ardia-ui/src/omnibox/view.rs
-index 68b723ce84f70c5f32c49b8fefc038f70d710f2f..9021259de1c9695e2f37729599ac3375895aff22 100644
+index 68b723ce84f70c5f32c49b8fefc038f70d710f2f..40c6c9aa677495e88a00715120210924263a86af 100644
 --- a/crates/ardia-ui/src/omnibox/view.rs
 +++ b/crates/ardia-ui/src/omnibox/view.rs
-@@ -26,8 +26,9 @@ use gpui::{
- use crate::look::Look;
- use crate::msg::Msg;
- use crate::omnibox::frame::{
--    Frame, UrlAnchor, Variant, centred_frame, dropdown_frame, field_frame_for,
-+    Frame, UrlAnchor, Variant, dropdown_frame, field_frame_for,
- };
-+use crate::savannah::bar::centred_frame;
- use crate::omnibox::labels::{destination_label, removable_url, row_hint, suggestion_labels};
- use crate::omnibox::pulse::{
-     FILL_DARK, FILL_LIGHT, REST, RING_DARK, RING_LIGHT, RING_WIDTH, RISE_MS, SETTLE_MS, pulse_ink,
-@@ -108,7 +109,8 @@ pub fn footer_height(hero: bool) -> f32 {
+@@ -108,7 +108,8 @@ pub fn footer_height(hero: bool) -> f32 {
  pub fn field_font(variant: Variant) -> f32 {
      match variant {
          Variant::Hero => font_hero(),
@@ -111,7 +109,7 @@ index 68b723ce84f70c5f32c49b8fefc038f70d710f2f..9021259de1c9695e2f37729599ac3375
          Variant::Panel => font_panel(),
      }
  }
-@@ -194,7 +196,7 @@ pub fn panel_radius(variant: Variant) -> f32 {
+@@ -194,7 +195,7 @@ pub fn panel_radius(variant: Variant) -> f32 {
      if variant == Variant::Dropdown {
          ardia_theme::tokens::radius::card()
      } else {
@@ -120,7 +118,23 @@ index 68b723ce84f70c5f32c49b8fefc038f70d710f2f..9021259de1c9695e2f37729599ac3375
      }
  }
  
-@@ -313,13 +315,13 @@ fn leading_icon(c: &Chrome, variant: Variant, panel: Option<&CommandPanel>) -> A
+@@ -238,13 +239,13 @@ pub fn panel_frame(c: &Chrome, variant: Variant, has_results: bool) -> Frame {
+                 width: bar.w,
+             }
+         }
+-        Variant::Floating => centred_frame(c.layout.card, width),
++        Variant::Floating => crate::savannah::bar::frame(c, centred_frame(c.layout.card, width)),
+         Variant::Dropdown => match dropdown_anchor(c) {
+             Some(anchor) => crate::savannah::address::longer(
+                 c,
+                 dropdown_frame(anchor, c.layout.trailing, width),
+             ),
+-            None => centred_frame(c.layout.card, width),
++            None => crate::savannah::bar::frame(c, centred_frame(c.layout.card, width)),
+         },
+         Variant::Panel => {
+             let insecure = c.active.is_some_and(|t| {
+@@ -313,13 +314,13 @@ fn leading_icon(c: &Chrome, variant: Variant, panel: Option<&CommandPanel>) -> A
              } else {
                  Icon::Search
              };
@@ -136,7 +150,7 @@ index 68b723ce84f70c5f32c49b8fefc038f70d710f2f..9021259de1c9695e2f37729599ac3375
                  .into_any_element()
          }
      }
-@@ -511,7 +513,7 @@ pub fn list_below(variant: Variant) -> f32 {
+@@ -511,7 +512,7 @@ pub fn list_below(variant: Variant) -> f32 {
      if variant == Variant::Dropdown {
          DROPDOWN_LIST_BELOW
      } else {
@@ -145,7 +159,7 @@ index 68b723ce84f70c5f32c49b8fefc038f70d710f2f..9021259de1c9695e2f37729599ac3375
      }
  }
  
-@@ -519,7 +521,7 @@ pub fn list_height(c: &Chrome, variant: Variant, rows: usize) -> f32 {
+@@ -519,7 +520,7 @@ pub fn list_height(c: &Chrome, variant: Variant, rows: usize) -> f32 {
      if rows == 0 {
          0.0
      } else {
@@ -154,7 +168,47 @@ index 68b723ce84f70c5f32c49b8fefc038f70d710f2f..9021259de1c9695e2f37729599ac3375
      }
  }
  
-@@ -619,8 +621,9 @@ fn body(
+@@ -570,11 +571,16 @@ fn go_button(c: &Footer, compact: bool, icon_only: bool) -> AnyElement {
+     div()
+         .flex_none()
+         .ml(px(if compact { COMPACT_PAD } else { GO_BEFORE }))
+-        .child(if !compact || icon_only {
+-            go.trailing(Icon::Return)
+-        } else {
+-            go
+-        })
++        .child(crate::savannah::bar::glass_button(
++            "go",
++            if !compact || icon_only {
++                go.trailing(Icon::Return)
++            } else {
++                go
++            },
++            &c.look,
++            c.enabled,
++        ))
+         .into_any_element()
+ }
+ 
+@@ -589,11 +595,13 @@ fn bottom_row(c: &Footer, [left, right]: [f32; 2], add: AnyElement, go: AnyEleme
+         .pr(px(right))
+         .pb(px(footer_edge(hero)))
+         .h(px(footer_height(hero)))
+-        .child(add)
++        .child(crate::savannah::bar::glass_button("add", add, &c.look, false))
+         .child(div().flex_1().min_w(px(COMPACT_PAD)))
+-        .child(dictate_button(
+-            c,
+-            if live { "command-mic" } else { "ntp-mic" },
++        .child(crate::savannah::bar::glass_button(
++            "mic",
++            dictate_button(c, if live { "command-mic" } else { "ntp-mic" }),
++            &c.look,
++            false,
+         ))
+         .child(go)
+         .into_any_element()
+@@ -619,8 +627,9 @@ fn body(
      let panel = command.as_ref().map(|(panel, _)| *panel);
      let hero = variant.hero();
      let dropdown = variant == Variant::Dropdown;
@@ -166,7 +220,7 @@ index 68b723ce84f70c5f32c49b8fefc038f70d710f2f..9021259de1c9695e2f37729599ac3375
      let field = match command {
          Some((_, input)) => div()
              .debug_selector(|| "command-field".into())
-@@ -654,7 +657,8 @@ fn body(
+@@ -654,7 +663,8 @@ fn body(
                  && c.window.kind != WindowKind::LittleArdia
                  && c.active.is_some_and(|t| !t.url.is_empty()),
              |this| this.child(site_controls_button(c)),
@@ -176,7 +230,7 @@ index 68b723ce84f70c5f32c49b8fefc038f70d710f2f..9021259de1c9695e2f37729599ac3375
      let hovered = c.emit.clone();
      let rows = div()
          .id("command-rows")
-@@ -672,7 +676,12 @@ fn body(
+@@ -672,7 +682,12 @@ fn body(
          .when(show_footer, |this| {
              this.child(layout::footer(c, hero, width, panel))
          });
@@ -190,6 +244,28 @@ index 68b723ce84f70c5f32c49b8fefc038f70d710f2f..9021259de1c9695e2f37729599ac3375
  }
  
  pub fn surface_shadows(p: &crate::look::Palette, variant: Variant) -> Vec<gpui::BoxShadow> {
+@@ -754,7 +769,7 @@ fn dropped_files_land(
+ pub fn command_panel(c: &Chrome, panel: &CommandPanel) -> AnyElement {
+     let variant = panel.variant;
+     let frame = if variant == Variant::Floating && panel.compact_mode(&c.state.settings) {
+-        let frame = centred_frame(c.layout.card, 0.0);
++        let frame = crate::savannah::bar::frame(c, centred_frame(c.layout.card, 0.0));
+         Frame {
+             left: snap(c, frame.left),
+             ..frame
+diff --git a/crates/ardia-ui/src/omnibox/view/layout.rs b/crates/ardia-ui/src/omnibox/view/layout.rs
+index 6ec66672cbf0b1fb1c4040edd16ba11e198e2b34..2514870b818408439d4f02f73e5e152697ca0aab 100644
+--- a/crates/ardia-ui/src/omnibox/view/layout.rs
++++ b/crates/ardia-ui/src/omnibox/view/layout.rs
+@@ -75,7 +75,7 @@ pub(super) struct Footer {
+ 
+ pub(super) fn footer(c: &Chrome, hero: bool, width: f32, panel: Option<&CommandPanel>) -> Footer {
+     Footer {
+-        look: c.look.clone(),
++        look: crate::savannah::bar::button_look(c.look),
+         emit: c.emit.clone(),
+         width: snap(c, width) - 2. * panel_inset(c, hero),
+         hero,
 diff --git a/crates/ardia-ui/src/omnibox/view/suggestions.rs b/crates/ardia-ui/src/omnibox/view/suggestions.rs
 index 0b93abae4bdde0f2e9d1240e288cc3ca32f7b7e6..87cf6f4dee0b4fbea28918708c0273fe8605c4db 100644
 --- a/crates/ardia-ui/src/omnibox/view/suggestions.rs

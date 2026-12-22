@@ -1,35 +1,39 @@
-//! The new tab bar as Savannah has it: ⌘T opens one empty field over the
-//! page, in its middle and a little above, and under a hairline the pinned tabs
+//! The new tab bar as Savannah has it: ⌘T opens one empty field in the middle
+//! of the window, and under a hairline the pinned tabs
 //! or the last pages, none picked until an arrow key says so. What Return would
 //! do stands at its end, where Ardia has a row of buttons below. The rows are
 //! Ardia's, a little lower and in smaller type. Ardia's own two bars stand in
-//! the same place, by the same sliders.
+//! the same place, by the same sliders, with their buttons on Liquid Glass.
 
+use std::cell::Cell;
 use std::collections::HashSet;
 
 use ardia_state::omnibox::suggest::{Suggestion, SuggestionResult};
 use ardia_state::{BrowserState, WindowId};
 use ardia_state::model::TabPin;
-use ardia_state::settings::SettingsPatch;
+use ardia_state::settings::{NewTabCommandBar, SettingsPatch};
 use ardia_theme::savannah::StartPages;
-use gpui::{AnyElement, IntoElement, ParentElement, Styled, div, relative};
+use ardia_theme::tokens::{capsule, pill_height};
+use gpui::{AnyElement, InteractiveElement, IntoElement, ParentElement, Styled, div, relative};
 
-use crate::look::Palette;
+use crate::look::{Look, Palette};
 use crate::omnibox::CommandPanel;
 use crate::omnibox::frame::{Frame, Variant};
 use crate::omnibox::labels::destination_label;
+use crate::omnibox::view;
+use crate::primitives::glass::control_glass_of;
+use crate::primitives::glass_states::{
+    GLASS_CONTROL_GROUP, GlassBacking, GlassStates, stateful_glass,
+};
 use crate::primitives::icons::{Icon, icon};
 use crate::primitives::suggestion;
 use crate::primitives::tokens::type_size;
 use crate::scale::px;
 use crate::settings::rows::Cards;
 use crate::window::chrome::Chrome;
-use crate::window::layout::Rect;
 
 const SIDES: f32 = 32.0;
 const FIELD: f32 = 55.0;
-/// Ardia's expanded bar with about as many rows as it opens with.
-const EXPANDED: f32 = 312.0;
 const FONT: f32 = 18.0;
 const GLASS: f32 = 16.0;
 const CORNER: f32 = 16.0;
@@ -49,40 +53,101 @@ pub fn on() -> bool {
     super::on(|savannah| savannah.new_tab_bar)
 }
 
-/// Where a bar stands, whichever style it has: on the page, not the window with
-/// its sidebar. Ardia passes no window width for its compact one.
-pub fn centred_frame(card: Rect, window_width: f32) -> Frame {
+thread_local! {
+    /// How many rows the bar that was opened last began with.
+    static BEGAN_WITH: Cell<usize> = const { Cell::new(0) };
+}
+
+/// Notes how many rows a bar opens with, so that it can stand in the middle.
+pub fn begins(rows: SuggestionResult) -> SuggestionResult {
+    BEGAN_WITH.set(rows.items.len());
+    rows
+}
+
+/// Where a bar stands, whichever style it has: in the middle of the window. It
+/// keeps its place as the list grows.
+pub fn frame(c: &Chrome, ardias: Frame) -> Frame {
     if !super::on(|_| true) {
-        return crate::omnibox::frame::centred_frame(card, window_width);
+        return ardias;
     }
     let set = super::get();
-    let height = match (set.new_tab_bar, window_width > 0.0) {
-        (true, _) => resting(set.start_pages),
-        (false, true) => EXPANDED,
-        (false, false) => FIELD,
+    let rows = BEGAN_WITH.get();
+    let height = if set.new_tab_bar {
+        resting(rows)
+    } else if c.state.settings.new_tab_command_bar == NewTabCommandBar::Compact {
+        FIELD
+    } else {
+        let list = view::list_height(c, Variant::Floating, rows);
+        view::panel_height(c, Variant::Floating, list)
     };
-    centred(card, height, set.bar_width, set.bar_lift / 100.0)
+    let window = (c.layout.width, c.layout.height);
+    centred(window, height, set.bar_width, set.bar_lift / 100.0)
 }
 
-/// How tall ours is as it opens. It keeps its place as the list grows.
-fn resting(start: StartPages) -> f32 {
-    let pages = match start {
-        StartPages::None => return FIELD,
-        StartPages::Pinned | StartPages::Recent => PAGES,
-        StartPages::Both => 2 * PAGES,
-    };
-    FIELD + pages as f32 * (suggestion::ROW_PITCH - TIGHTER) + BELOW
+/// How tall ours is as it opens.
+fn resting(rows: usize) -> f32 {
+    if rows == 0 {
+        return FIELD;
+    }
+    FIELD + rows as f32 * (suggestion::ROW_PITCH - TIGHTER) + BELOW
 }
 
-/// `lift` is how far over the page's middle its own stands, as a share of the page.
-fn centred(card: Rect, height: f32, widest: f32, lift: f32) -> Frame {
-    let width = (card.w - 2.0 * SIDES).min(widest).max(0.0);
-    let top = card.y + (card.h - height) / 2.0 - card.h * lift;
+/// `lift` is how far over the window's middle its own stands, as a share of the
+/// window.
+fn centred(window: (f32, f32), height: f32, widest: f32, lift: f32) -> Frame {
+    let width = (window.0 - 2.0 * SIDES).min(widest).max(0.0);
+    let top = (window.1 - height) / 2.0 - window.1 * lift;
     Frame {
-        left: card.x + (card.w - width) / 2.0,
-        top: top.max(card.y + SIDES / 2.0),
+        left: (window.0 - width) / 2.0,
+        top: top.max(SIDES / 2.0),
         width,
     }
+}
+
+fn glassy(look: &Look) -> bool {
+    look.p.glass && super::popup::on()
+}
+
+/// The row of buttons under Ardia's own bars, without the fills and lines that
+/// Liquid Glass takes the place of.
+pub fn button_look(look: &Look) -> Look {
+    let mut look = look.clone();
+    if glassy(&look) {
+        let ink = look.p.text;
+        look.p.chip_border = gpui::transparent_black();
+        look.p.go = gpui::transparent_black();
+        look.p.go_hover = ink.opacity(0.08);
+        look.p.go_pressed = ink.opacity(0.16);
+        look.p.on_go = ink;
+    }
+    look
+}
+
+/// One of them on Liquid Glass of its own, and the main one in the sidebar's
+/// colour.
+pub fn glass_button(
+    name: &'static str,
+    button: impl IntoElement,
+    look: &Look,
+    main: bool,
+) -> AnyElement {
+    if !glassy(look) {
+        return button.into_any_element();
+    }
+    let corner = capsule(pill_height::BAR);
+    let glass = if main {
+        control_glass_of(super::popup::main(&look.theme), look.dark, corner, None)
+    } else {
+        stateful_glass(look, corner, GlassStates::TILE, GlassBacking::Native)
+    };
+    div()
+        .id(name)
+        .group(GLASS_CONTROL_GROUP)
+        .relative()
+        .flex_none()
+        .child(glass)
+        .child(button)
+        .into_any_element()
 }
 
 const STYLE: &str = "newTabCommandBar";
@@ -336,22 +401,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn it_stands_in_the_middle_of_the_page_a_little_high() {
-        let card = Rect::new(8.0, 8.0, 930.0, 744.0);
-        for height in [FIELD, 169.0] {
-            let frame = centred(card, height, 640.0, 0.05);
-            assert_eq!(frame.width, 640.0);
-            assert_eq!(frame.left + frame.width / 2.0, card.x + card.w / 2.0);
-            let over = 380.0 - (frame.top + height / 2.0);
-            assert!((over - 744.0 * 0.05).abs() < 0.01, "{over}");
-            let level = centred(card, height, 640.0, 0.0);
-            assert_eq!(level.top + height / 2.0, 380.0);
+    fn it_stands_in_the_middle_of_the_window_or_as_much_higher_as_asked() {
+        for rows in [0, 1, 3, 6] {
+            let height = resting(rows);
+            let frame = centred((1200.0, 760.0), height, 640.0, 0.0);
+            assert_eq!((frame.left, frame.width), (280.0, 640.0));
+            assert_eq!(frame.top + height / 2.0, 380.0);
+            let higher = centred((1200.0, 760.0), height, 640.0, 0.1);
+            assert!((frame.top - higher.top - 76.0).abs() < 0.01);
         }
     }
 
     #[test]
-    fn a_small_page_keeps_it_inside() {
-        let frame = centred(Rect::new(0.0, 0.0, 300.0, 90.0), 169.0, 640.0, 0.35);
+    fn a_small_window_keeps_it_inside() {
+        let frame = centred((300.0, 90.0), 169.0, 640.0, 0.35);
         assert_eq!((frame.left, frame.width), (32.0, 236.0));
         assert!(frame.top >= 16.0);
     }
