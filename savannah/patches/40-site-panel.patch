@@ -1,0 +1,60 @@
+The small site panel from Savannah in place of Ardia's Site Controls. Ours is savannah/src/ui/panel.rs (what it shows) and panel.swift (how macOS draws it). The setting compactPanel turns it off.
+
+diff --git a/crates/ardia-app/swift/popovers/Savannah.swift b/crates/ardia-app/swift/popovers/Savannah.swift
+new file mode 120000
+index 0000000000000000000000000000000000000000..6db490a194c570e4d2924b8f554ff86c0de11030
+--- /dev/null
++++ b/crates/ardia-app/swift/popovers/Savannah.swift
+@@ -0,0 +1 @@
++../../../../savannah/src/ui/panel.swift
+\ No newline at end of file
+diff --git a/crates/ardia-app/swift/popovers/SitePanel.swift b/crates/ardia-app/swift/popovers/SitePanel.swift
+index 0dae287d1d44b15961355772e4638f2ab7350ada..87e9266a26fd2b71717576d5fbdb7e57fa2f67d4 100644
+--- a/crates/ardia-app/swift/popovers/SitePanel.swift
++++ b/crates/ardia-app/swift/popovers/SitePanel.swift
+@@ -49,6 +49,7 @@ struct SitePanel {
+   var style = PopoverStyle.fallback(site: true)
+ 
+   func makeController(glass: Bool) -> NSViewController {
++    if let ours = SavannahPanel(self) { return ours.makeController(glass: glass) }
+     let top = actionRow()
+     let extensionsHeader = sectionHeader()
+     let grid = extensionGrid()
+diff --git a/crates/ardia-ui/src/native_popover.rs b/crates/ardia-ui/src/native_popover.rs
+index 9280a89874f5371ce94f9907621b2b8368b332ee..84a3624f4d2fa1799157bf5da4c507756b0d6158 100644
+--- a/crates/ardia-ui/src/native_popover.rs
++++ b/crates/ardia-ui/src/native_popover.rs
+@@ -452,6 +452,7 @@ pub fn sync(
+                 };
+                 let closed = event == PopoverEvent::Closed;
+                 let _ = cx.update(|window, cx| {
++                    crate::savannah::panel::pressed(&event, cx);
+                     if closed {
+                         emit.send(Msg::NativePopoverClosed(generation), window, cx);
+                     }
+diff --git a/crates/ardia-ui/src/site/controls.rs b/crates/ardia-ui/src/site/controls.rs
+index 62ddfcefcbcd0d3bf73b2a52f68348a1c64ab602..31b6613970ebf7b1c75dba9b51b718ff2ed96ba4 100644
+--- a/crates/ardia-ui/src/site/controls.rs
++++ b/crates/ardia-ui/src/site/controls.rs
+@@ -308,6 +308,9 @@ pub fn site_controls_panel(
+     data: &SitePanel,
+     max_height: f32,
+ ) -> AnyElement {
++    if let Some(ours) = crate::savannah::panel::panel(c, ui, tab, data, max_height) {
++        return ours;
++    }
+     let p = c.p;
+     let spec = panel_spec(c, ui, tab, data);
+     let tiles: Vec<AnyElement> = spec
+diff --git a/crates/ardia-ui/src/site/render.rs b/crates/ardia-ui/src/site/render.rs
+index be71db63fbcb19893f934fd07ada298571e0c4f1..43d52e1fd9d26529715c85c4efe9e138edce7688 100644
+--- a/crates/ardia-ui/src/site/render.rs
++++ b/crates/ardia-ui/src/site/render.rs
+@@ -238,6 +238,7 @@ pub fn native_site_wanted(
+     }
+     let data = c.host.site_panel(&tab.id);
+     let spec = crate::site::spec::panel_spec(c, ui, tab, &data);
++    let spec = crate::savannah::panel::spec(c, tab, &data, spec);
+     crate::native_popover::site_wanted(c, &spec, native_site_anchor(c, page, sidebar_toggle))
+ }
+ 

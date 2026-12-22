@@ -1,20 +1,17 @@
 The Liquid Glass sidebar: under the window as it draws, and its switch among a profile's looks (liquidSidebar).
 
 diff --git a/crates/ardia-ui/src/theme_editor.rs b/crates/ardia-ui/src/theme_editor.rs
-index a5c1fa0262b6d1a6789cddcf702f216ac428bc9b..ede0390247e939959132657e319fba61f2700189 100644
+index a5c1fa0262b6d1a6789cddcf702f216ac428bc9b..a935c62ea3339a2d733fe04893fb92715dc57ca8 100644
 --- a/crates/ardia-ui/src/theme_editor.rs
 +++ b/crates/ardia-ui/src/theme_editor.rs
-@@ -581,6 +581,10 @@ impl ThemeEditor {
-                     None,
-                 ),
-             ))
-+            .children(
-+                crate::savannah::glass::switch(&self.subject, self.native_form, &self.p)
-+                    .map(|switch| self.row("Liquid Glass", switch)),
-+            )
-             .child(self.dial(gesture))
-             .into_any_element()
-     }
+@@ -738,6 +738,7 @@ impl ThemeEditor {
+                         .child(div().flex_1().min_w_0().child(self.wave(gesture)))
+                         .child(self.grain(gesture)),
+                 )
++                .children(crate::savannah::glass::row(&self.subject, self.native_form, &self.p))
+                 .into_any_element(),
+         };
+         let picker = div()
 diff --git a/crates/ardia-ui/src/theme_editor/live.rs b/crates/ardia-ui/src/theme_editor/live.rs
 index 4332929ec84be7bc0061138bf8d6904388471014..7afc9ed04141c5f7b7a2b24f96c2b52dfce8f958 100644
 --- a/crates/ardia-ui/src/theme_editor/live.rs

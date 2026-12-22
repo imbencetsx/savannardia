@@ -5,10 +5,14 @@
 
 use std::sync::OnceLock;
 
-use gpui::{AnyElement, IntoElement, SharedString, Window};
+use gpui::{AnyElement, IntoElement, ParentElement, SharedString, Styled, Window, div};
 
 use crate::look::{Palette, liquid_glass_available};
 use crate::primitives::controls::Toggle;
+use crate::primitives::tokens::{space, type_size};
+use crate::scale::px;
+
+const TITLE: &str = "Liquid Glass sidebar";
 
 /// Lays Liquid Glass under a window, or takes it away.
 pub type Ground = fn(&Window, bool);
@@ -30,24 +34,30 @@ pub fn ground(profile: &str, window: &Window) {
     }
 }
 
-/// The switch among a profile's looks, where the Mac has Liquid Glass.
-pub fn switch(profile: &SharedString, native: bool, p: &Palette) -> Option<AnyElement> {
+/// The switch, among a profile's looks, where the Mac has Liquid Glass.
+pub fn row(profile: &SharedString, native: bool, p: &Palette) -> Option<AnyElement> {
     if profile.is_empty() || !liquid_glass_available() || GROUND.get().is_none() {
         return None;
     }
+    let id = SharedString::from(format!("{profile}-liquid-glass"));
     let edited = profile.clone();
-    Some(
-        Toggle::new(
-            SharedString::from(format!("{profile}-liquid-glass")),
-            on(profile),
-            p,
-        )
-        .label("Liquid Glass")
+    let switch = Toggle::new(id, on(profile), p)
+        .label(TITLE)
         .native(native)
         .on_toggle(move |liquid, window, _| {
             ardia_theme::savannah::set_liquid_sidebar(&edited, liquid);
             window.refresh();
-        })
-        .into_any_element(),
+        });
+    Some(
+        div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .px(px(space::M))
+            .text_size(px(type_size::small()))
+            .text_color(p.text)
+            .child(TITLE)
+            .child(switch)
+            .into_any_element(),
     )
 }

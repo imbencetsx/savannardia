@@ -50,7 +50,7 @@ base_tree() {
   local index="$scratch/base.index" link
   rm -f "$index"
   in_index "$index" read-tree "$1"
-  in_index "$index" rm -rq --cached --ignore-unmatch savannah savannah.sh >/dev/null
+  in_index "$index" rm -rqf --cached --ignore-unmatch savannah savannah.sh >/dev/null
   link="$(printf '%s' ../../savannah | git hash-object -w --stdin)"
   in_index "$index" update-index --add --cacheinfo "120000,$link,savannah"
   in_index "$index" write-tree
@@ -181,7 +181,8 @@ $(cat "$scratch/marks")"
   rm -f "$fixing"
   quiet=1 compose HEAD
   git -C "$tree" reset -q --mixed "$tip"
-  git -C "$tree" checkout -q --detach "$tip"
+  # What a commit on main brought since the tree was written. Files that are already right aren't touched.
+  git -C "$tree" checkout -q -- .
   say "saved savannah/patches/$name.patch ($(grep -cE '^[+-][^+-]' "$patches/$name.patch") lines changed)"
 }
 

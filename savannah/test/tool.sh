@@ -56,6 +56,15 @@ works "all of them apply" check
 is "no file of Ardia's changed on the branch" "$(git -C "$ours" status --porcelain -- src)" ""
 git -C "$ours" add -A && git -C "$ours" commit -qm 'patches'
 
+echo 'ours, changed' >"$ours/savannah/src/ours.rs" && echo job >"$ours/ours.yml"
+git -C "$ours" add -A && git -C "$ours" commit -qm 'a new file of ours'
+echo 'ours, changed again' >"$ours/savannah/src/ours.rs"
+swap "$ours/build/tree/src/side.rs" '^item 30$' 'item 30 glow'
+works "an edit is saved in the middle of other work" save 10-glow
+is "without a word from git" "$(grep -cE '^(error|fatal)' "$work/said" || true)" 0
+is "and the tree is left as the patches make it" "$(git -C "$ours/build/tree" status --porcelain)" ""
+git -C "$ours" commit -qam 'more of ours'
+
 swap "$ardia/src/bar.rs" '^line 1$' 'line 1 new'
 sed -i.bak '3,5d' "$ardia/src/bar.rs" && rm "$ardia/src/bar.rs.bak"
 release v1.1.0
