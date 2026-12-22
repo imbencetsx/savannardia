@@ -31,7 +31,6 @@ const SECTION_GAP: f32 = 10.0;
 const HEADING_GAP: f32 = 4.0;
 const TILE_GAP: f32 = 6.0;
 pub(super) const TILE_HEIGHT: f32 = 30.0;
-const TILE_CORNER: f32 = 8.0;
 const PANEL_CORNER: f32 = 16.0;
 const COLUMNS: usize = 4;
 const LINE_HEIGHT: f32 = 34.0;
@@ -193,7 +192,6 @@ fn action_tile(c: &Chrome, action: &ActionSpec) -> AnyElement {
     };
     let dimmed = press.is_none();
     let face = ActionTile::new(action.id, action.title, p)
-        .selected(action.on)
         .content(mark(c, action.symbol, 13., 20., p.text))
         .when_some(press, |face, press| {
             face.on_click(move |event, window, cx| press(event, window, cx))
@@ -202,16 +200,6 @@ fn action_tile(c: &Chrome, action: &ActionSpec) -> AnyElement {
         .flex_1()
         .min_w_0()
         .when(dimmed, |this| this.opacity(0.4))
-        .when(action.on, |this| {
-            this.child(
-                div()
-                    .absolute()
-                    .inset_0()
-                    .rounded(px(ActionTileSize::Compact.corner().min(TILE_CORNER)))
-                    .border(px(1.))
-                    .border_color(p.accent),
-            )
-        })
         .into_any_element()
 }
 

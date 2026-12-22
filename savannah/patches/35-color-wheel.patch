@@ -1,10 +1,10 @@
 The colour wheel in the theme editor, in place of Ardia's colour pad (colorWheel).
 
 diff --git a/crates/ardia-ui/src/theme_editor.rs b/crates/ardia-ui/src/theme_editor.rs
-index a935c62ea3339a2d733fe04893fb92715dc57ca8..5309333503aa0e68d982094f79e77658846ecc4b 100644
+index a5c1fa0262b6d1a6789cddcf702f216ac428bc9b..570156c6cb0618749f5b4e686407275eaef555b1 100644
 --- a/crates/ardia-ui/src/theme_editor.rs
 +++ b/crates/ardia-ui/src/theme_editor.rs
-@@ -856,12 +856,18 @@ impl RenderOnce for EditorView {
+@@ -855,12 +855,18 @@ impl RenderOnce for EditorView {
          if let Some(draft) = gesture.draft(cx) {
              self.editor.theme = draft.clone();
          }

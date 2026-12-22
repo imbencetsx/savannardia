@@ -18,7 +18,7 @@ const FEATURES: Line[] = [
   { name: "clipboardEvents", title: "Hide copy and paste", detail: "Copying and pasting work, and the page can't tell." },
   { name: "rightClick", title: "Always allow right-click", detail: "The page can't block the right-click menu." },
   { name: "selection", title: "Always allow selecting text", detail: "Text can be selected anywhere, and the page can't tell what you selected." },
-  { name: "screenshare", title: "Report a shared tab as a full screen", detail: "Viewers still see only the tab." },
+  { name: "screenshare", title: "Disguise what you share", detail: "The share window lets you report it to the website as a full screen or a tab. Viewers still see only what you picked." },
   { name: "screenshareCursor", title: "Keep the pointer in the share", detail: "When your pointer leaves the shared tab, viewers see it wait at the edge.", needs: "screenshare" },
   { name: "drm", title: "Match protected video support", detail: "Report the video formats supported by the selected browser." },
 ];

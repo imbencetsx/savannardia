@@ -137,11 +137,14 @@ cd ../savannah-before
 <p><b>Settings → Profiles → Theme.</b> The editor Ardia had before its color pad: every hue and saturation on one wheel, lightness and a hex field under it, up to three colors that move on their own. Turn off <b>Settings → Appearance → Savannah → Color wheel</b> for Ardia’s pad. Both edit the same theme, so you can switch at any time.</p>
 <p><code>wheel.rs</code> is built from the pad’s own sliders and buttons, so a big change to Ardia’s editor can stop it compiling. Remove <code>wheel.rs</code>, <code>35-color-wheel.patch</code> and the row in <code>src/appearance.tsx</code>. It has no line in <code>mod.rs</code>: the patch declares it.</p>
 <h3>Compact site panel</h3>
-<p>Click Site Controls in the address bar. It is Liquid Glass in your profile’s color, with glass buttons, unless Ardia’s appearance is set to Classic. A hidden test copy (<code>./savannah.sh run</code>) can’t open the Mac’s own popover and shows a flat stand-in instead. Use <b>All Site Controls</b> for the full panel, or turn off <b>Settings → Appearance → Savannah → Compact site panel</b> permanently.</p>
+<p>Click Site Controls in the address bar. It is the Mac’s own clear Liquid Glass, with glass buttons, unless Ardia’s appearance is set to Classic. A hidden test copy (<code>./savannah.sh run</code>) can’t open the Mac’s own popover and shows a flat stand-in instead. Use <b>All Site Controls</b> for the full panel, or turn off <b>Settings → Appearance → Savannah → Compact site panel</b> permanently.</p>
 <p>Remove <code>40-site-panel.patch</code>, <code>panel.rs</code>, <code>panel.swift</code>, the <code>panel/</code> folder and the row in <code>src/appearance.tsx</code>. Swift draws the native popover. Rust chooses its content and draws the fallback.</p>
 <h3>Spoof Mode</h3>
 <p>Use <b>Spoof Mode for This Site</b> in the compact panel or add a host in <b>Settings → Advanced → Spoof Mode</b>. Choose whether it covers subdomains. The switches and browser and system choices apply to listed sites. Remove a host to stop using it there. Save work first. Affected tabs reload when you change these settings, twice if the browser has been idle: the first load wakes the helper.</p>
 <p>To retire it, remove its startup in <code>src/main.ts</code>, <code>src/spoof.ts</code>, the extension in <code>ext/</code> and its registration in <code>plugin.json</code>. Drop <code>50-hide-helper.patch</code>, which hides the helper from the toolbar and extensions menu. Remove the panel action and the Spoof Mode rows in <code>src/spoof-mode.tsx</code>. Keep a site list for Type Clipboard or retire it too.</p>
+<h3>Sharing your screen in Spoof Mode</h3>
+<p>When a Spoof Mode site asks to see your screen, Ardia’s share window gets one more row: <b>Report to website as</b>, with <b>Full Screen</b> or <b>Tab</b>. It remembers your choice. Viewers always see what you really picked. If you share the tab itself, the page is held at your display’s size while it lasts, and a pointer that leaves the page waits just inside the edge. The switches are <b>Disguise what you share</b> and <b>Keep the pointer in the share</b> under <b>Settings → Advanced → Spoof Mode</b>.</p>
+<p>The row and what the page is told are in <code>share.rs</code>, and the page’s side is <code>ext/page/sharing.js</code>. Remove both, <code>45-share-as.patch</code>, <code>share_starts</code> in <code>app.rs</code>, <code>pub mod share;</code> in <code>mod.rs</code> and the two switches.</p>
 <h3>Type Clipboard</h3>
 <p>Focus a field on a Spoof Mode site and press <b>Control–Command–V</b>. A keypress or click interrupts typing. Change <b>Typing speed</b> under <b>Settings → Advanced → Type Clipboard</b>. There’s no separate on switch.</p>
 <p>Remove <code>src/typing.ts</code>, <code>src/keystrokes.ts</code>, the startup in <code>src/main.ts</code>, the speed group in <code>src/spoof-mode.tsx</code> and the command and shortcut in <code>plugin.json</code>.</p>
@@ -206,7 +209,8 @@ cd ../savannah-before
 <ul>
 <li>The script looks for a signing identity and falls back to an ad hoc signature. macOS may ask for permissions again after an update. Set <code>SAVANNAH_SIGN</code> to a valid signing identity in your keychain to choose it explicitly.</li>
 <li>Ardia’s updater is disabled on purpose. Its update would replace this fork with Ardia.</li>
-<li>Spoof Mode can miss the earliest inline script in a frame from another origin. It can see the real identity. Screen-share spoofing is unverified.</li>
+<li>Spoof Mode can miss the earliest inline script in a frame from another origin. It can see the real identity.</li>
+<li>Shared windows and whole screens go through the same disguise as tabs, but only tabs were tested. A test copy can’t get the Mac’s Screen Recording permission.</li>
 <li>Leave usage sharing off. Reports go to Ardia’s makers. Ardia also documents a separate anonymous daily launch count for release builds that the sharing switch does not control.</li>
 </ul>
 </section>

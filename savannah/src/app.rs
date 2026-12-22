@@ -2,14 +2,20 @@
 //! changes, and puts its own plugin where Ardia looks for plugins.
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
+use ardia_engine::{BrowserEngine, EngineTabId};
+use ardia_state::TabId;
 use ardia_theme::savannah as settings;
+use ardia_ui::media::share::TabShare;
 
 use crate::folder_watch::FolderWatcher;
 use crate::plugins::v3::{discovery, grants::GrantBook};
+use crate::screen_share::Pending;
 
 const PLUGIN: &str = "savannah";
 const STAMP: &str = ".savannah-build";
+const PATIENCE: Duration = Duration::from_secs(5);
 /// The extension in the plugin that puts Spoof Mode into pages, by its manifest's name.
 const HELPER: &str = "Savannah Spoof Mode";
 
@@ -23,6 +29,22 @@ pub fn prepare(data_dir: &Path) {
         && let Err(problem) = install(&bundled, data_dir)
     {
         log::warn!("[savannah] the plugin couldn't be installed: {problem}");
+    }
+}
+
+/// Tells the page that asked for a share what to say it is (`ui/share.rs`).
+/// The stream takes the engine a while to start, so this is there first.
+pub(crate) fn share_starts(
+    engine: &dyn BrowserEngine,
+    page: EngineTabId,
+    tab: &TabId,
+    request: &Pending,
+    share: Option<&TabShare>,
+) {
+    let itself = request.popup.is_none() && share.is_some_and(|share| share.captured == *tab);
+    if let Some(expression) = ardia_ui::savannah::share::told(&request.view.origin, itself) {
+        let params = serde_json::json!({ "expression": expression });
+        drop(engine.devtools_call(page, "Runtime.evaluate", Some(params), PATIENCE));
     }
 }
 

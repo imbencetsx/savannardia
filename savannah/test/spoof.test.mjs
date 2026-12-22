@@ -109,3 +109,73 @@ test("document-start files reconstruct switches without asynchronous storage", (
     assert.equal(page.platform, "macos64");
   }
 });
+
+test("a shared tab passes for a screen, or for a tab, and its real source stays hidden", async () => {
+  const real = "web-contents-media-stream://7:3";
+  class MediaStreamTrack {
+    constructor(kind) {
+      this.kind = kind;
+    }
+    get label() {
+      return "own";
+    }
+    getSettings() {
+      return { deviceId: real, ...(this.kind === "video" && { displaySurface: "browser" }) };
+    }
+    getCapabilities() {
+      return this.getSettings();
+    }
+    getConstraints() {
+      return { deviceId: { exact: real }, frameRate: 30 };
+    }
+    clone() {
+      return new this.constructor(this.kind);
+    }
+    stop() {}
+    addEventListener() {}
+  }
+  class BrowserCaptureMediaStreamTrack extends MediaStreamTrack {}
+  class MediaStream {
+    tracks = [new BrowserCaptureMediaStreamTrack("video"), new MediaStreamTrack("audio")];
+    getTracks() {
+      return this.tracks;
+    }
+    getVideoTracks() {
+      return this.tracks.slice(0, 1);
+    }
+    clone() {}
+  }
+  class MediaDevices {
+    async getDisplayMedia() {
+      return new MediaStream();
+    }
+  }
+  const w = { MediaStreamTrack, BrowserCaptureMediaStreamTrack, MediaStream, MediaDevices, isSecureContext: true };
+  w.top = w;
+  let refreshed = 0;
+  const capture = { tracks: new WeakMap(), active: new Set() };
+  const patch = (object, name, descriptor) => Object.defineProperty(object, name, { configurable: true, ...descriptor });
+  const page = vm.createContext({ savannahPage: {} });
+  vm.runInContext(source("page/sharing.js"), page);
+  page.savannahPage.sharing({ w, opt: { screenshare: true }, patch, capture, refresh: () => refreshed++, cleanups: new Set() });
+  const share = async (report) => {
+    capture.report = report;
+    return (await new MediaDevices().getDisplayMedia()).getTracks();
+  };
+
+  const [video, audio] = await share(undefined);
+  assert.deepEqual([video.label, video.constructor, audio.label], ["screen:0:0", MediaStreamTrack, "System Audio"]);
+  assert.deepEqual({ ...video.getSettings() }, { deviceId: "screen:0:0", displaySurface: "monitor" });
+  assert.equal("displaySurface" in audio.getSettings(), false);
+  assert.equal(video.clone().label, "screen:0:0");
+  const [tab] = await share("browser");
+  assert.deepEqual([tab.constructor, tab.getSettings().displaySurface], [BrowserCaptureMediaStreamTrack, "browser"]);
+  for (const track of [video, audio, tab])
+    assert.equal(JSON.stringify([track.getSettings(), track.getCapabilities(), track.getConstraints()]).includes(real), false);
+  const untouched = new MediaStreamTrack("video");
+  assert.deepEqual([untouched.label, untouched.getConstraints().deviceId.exact], ["own", real]);
+
+  const before = refreshed;
+  for (const track of [...capture.active]) track.stop();
+  assert.deepEqual([capture.active.size, refreshed], [0, before + 1]);
+});

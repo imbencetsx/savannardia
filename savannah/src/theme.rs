@@ -25,6 +25,9 @@ pub struct Settings {
     pub color_wheel: bool,
     /// Hosts Spoof Mode is on for: (host, with its subdomains).
     pub spoof_sites: Vec<(String, bool)>,
+    /// Whether Spoof Mode says what a site is being shown, and as which: a tab, or a full screen.
+    pub spoof_shares: bool,
+    pub share_as_tab: bool,
 }
 
 impl Default for Settings {
@@ -57,6 +60,11 @@ impl Settings {
                     (!host.is_empty()).then(|| (host, subdomains.unwrap_or(false)))
                 })
                 .collect(),
+            spoof_shares: doc
+                .pointer("/spoof/features/screenshare")
+                .and_then(Value::as_bool)
+                .unwrap_or(true),
+            share_as_tab: doc.pointer("/spoof/shareAs") == Some(&json!("tab")),
         }
     }
 
@@ -154,15 +162,25 @@ pub fn update(edit: impl FnOnce(&mut Map<String, Value>)) -> bool {
     written
 }
 
+fn spoof_in(doc: &mut Map<String, Value>) -> &mut Value {
+    let spoof = doc.entry("spoof").or_insert_with(|| json!({}));
+    if !spoof.is_object() {
+        *spoof = json!({});
+    }
+    spoof
+}
+
+/// What sites Spoof Mode is on for are told a share is, from now on.
+pub fn set_share_as_tab(tab: bool) -> bool {
+    update(|doc| spoof_in(doc)["shareAs"] = json!(if tab { "tab" } else { "screen" }))
+}
+
 /// Turns Spoof Mode on or off for `host`. Off removes the rule that covers it,
 /// so a rule for a parent domain goes for all of its subdomains.
 pub fn set_spoof(host: &str, on: bool) -> bool {
     let rule = get().spoof_rule(host).map(|(site, _)| site.clone());
     update(|doc| {
-        let spoof = doc.entry("spoof").or_insert_with(|| json!({}));
-        if !spoof.is_object() {
-            *spoof = json!({});
-        }
+        let spoof = spoof_in(doc);
         let mut sites = spoof
             .get("sites")
             .and_then(Value::as_array)
@@ -193,6 +211,7 @@ mod tests {
         assert_eq!(settings.nav_icon, Some(NAV_ICON_DEFAULT));
         assert!(settings.loading_glow && settings.compact_panel && settings.color_wheel);
         assert!(settings.spoof_sites.is_empty());
+        assert!(settings.spoof_shares && !settings.share_as_tab);
     }
 
     #[test]
@@ -234,6 +253,7 @@ mod tests {
         assert!(set_spoof("a.test", false));
         assert!(get().spoof_sites.is_empty());
         assert!(set_spoof("c.test", true));
+        assert!(set_share_as_tab(true) && get().share_as_tab);
         std::fs::write(&path, "{ half").unwrap();
         reload();
         assert!(get().spoof_rule("c.test").is_some());

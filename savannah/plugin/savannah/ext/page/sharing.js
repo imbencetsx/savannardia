@@ -24,7 +24,7 @@ globalThis.savannahPage.sharing = ({ w, d, opt, patch, capture, refresh, cleanup
       if (
         !event.isTrusted ||
         event.relatedTarget ||
-        ![...capture.active].some((t) => capture.tracks.get(t)?.surface === "browser")
+        ![...capture.active].some((t) => capture.tracks.get(t)?.ownTab)
       )
         return;
       const clamp = (x, max) => Math.max(38, Math.min(x, max - 38)) + "px";
@@ -53,6 +53,7 @@ globalThis.savannahPage.sharing = ({ w, d, opt, patch, capture, refresh, cleanup
     clone = proto.clone,
     cloneStream = w.MediaStream.prototype.clone;
   const label = Object.getOwnPropertyDescriptor(proto, "label");
+  const crop = w.BrowserCaptureMediaStreamTrack?.prototype.cropTo;
   function add(track, info) {
     capture.tracks.set(track, info);
     capture.active.add(track);
@@ -60,7 +61,9 @@ globalThis.savannahPage.sharing = ({ w, d, opt, patch, capture, refresh, cleanup
     return track;
   }
   function finish(track) {
-    if (capture.active.delete(track) && !capture.active.size) capture.refresh();
+    if (!capture.active.delete(track) || capture.active.size) return;
+    capture.unframe?.();
+    capture.refresh();
   }
   patch(proto, "stop", {
     writable: true,
@@ -91,7 +94,7 @@ globalThis.savannahPage.sharing = ({ w, d, opt, patch, capture, refresh, cleanup
       return capture.tracks.get(this)?.label ?? label.get.call(this);
     },
   });
-  for (const name of ["getSettings", "getCapabilities", "getConstraints"]) {
+  for (const name of ["getSettings", "getCapabilities"]) {
     const read = proto[name];
     patch(proto, name, {
       writable: true,
@@ -99,32 +102,77 @@ globalThis.savannahPage.sharing = ({ w, d, opt, patch, capture, refresh, cleanup
         const result = read.call(this),
           info = capture.tracks.get(this);
         if (!info) return result;
-        return {
-          ...result,
-          displaySurface: info.surface,
-          logicalSurface: true,
-          cursor: name === "getCapabilities" ? ["always"] : "always",
-        };
+        const { surface, deviceId } = info;
+        return { ...result, deviceId, ...("displaySurface" in result && { displaySurface: surface }) };
       },
     });
   }
+  // Which tab is shared shows in what the capture was asked for.
+  const constraints = proto.getConstraints;
+  patch(proto, "getConstraints", {
+    writable: true,
+    value: function () {
+      const asked = constraints.call(this);
+      if (capture.tracks.has(this)) delete asked.deviceId;
+      return asked;
+    },
+  });
   if (!opt.screenshare) return;
+  // Held at the display's size, the page is drawn smaller, in a corner of what
+  // is captured. Cropped to it, viewers see it whole.
+  async function frame(track) {
+    const settled = (ms) => new Promise((done) => w.setTimeout(done, ms));
+    const marker = d.createElement("div");
+    marker.style.cssText = "position:fixed!important;inset:0!important;z-index:-1!important;pointer-events:none!important";
+    const keep = () => marker.isConnected || d.documentElement?.append(marker);
+    const watch = new w.MutationObserver(keep);
+    const unframe = () => {
+      watch.disconnect();
+      marker.remove();
+    };
+    keep();
+    await settled(250); // for the page to take its size
+    try {
+      await crop.call(track, await w.CropTarget.fromElement(marker));
+    } catch {
+      return unframe();
+    }
+    watch.observe(d.documentElement, { childList: true });
+    capture.unframe = unframe;
+    if (!capture.active.size) return unframe();
+    // A page at rest sends no frame: a change nobody can see brings the cropped one.
+    marker.style.background = "rgb(0 0 0 / 1%)";
+    await settled(100);
+    marker.style.background = "";
+  }
+  // Says of a track what the share window was told to say. `report` and
+  // `itself` come from there (`savannah/src/ui/share.rs`).
+  function disguise(track, ownTab) {
+    const surface = capture.report ?? "monitor";
+    const asTab = surface === "browser";
+    const source = asTab ? "web-contents-media-stream://100:1" : "screen:0:0";
+    if (track.kind === "audio") {
+      add(track, { deviceId: asTab ? source : "loopback", label: asTab ? "Tab audio" : "System Audio" });
+      return;
+    }
+    // A tab's track has a class of its own, with cropTo and restrictTo.
+    const own = (asTab && w.BrowserCaptureMediaStreamTrack) || w.MediaStreamTrack;
+    Object.setPrototypeOf(track, own.prototype);
+    add(track, { ownTab, surface, deviceId: source, label: source });
+  }
   const devices = w.MediaDevices?.prototype;
   const share = devices?.getDisplayMedia;
   if (!share) return;
   patch(devices, "getDisplayMedia", {
     writable: true,
     value: async function (options = {}) {
-      if (w.location.protocol !== "https:") throw new DOMException("Tab sharing requires HTTPS.", "NotAllowedError");
+      if (!w.isSecureContext) throw new DOMException("Sharing requires HTTPS.", "NotAllowedError");
       const stream = await share.call(this, { ...options, preferCurrentTab: true, selfBrowserSurface: "include" });
-      if (stream.getVideoTracks()[0]?.getSettings().displaySurface === "window") {
-        for (const track of stream.getTracks()) track.stop();
-        throw new DOMException("Choose this tab or an entire screen.", "NotAllowedError");
-      }
-      const track = stream.getVideoTracks()[0];
-      const surface = track.getSettings().displaySurface === "browser" ? "browser" : "monitor";
-      add(track, { surface, label: surface === "browser" ? "web-contents-media-stream://100:1" : "screen:0:0" });
+      const [picture] = stream.getVideoTracks();
+      const ownTab = capture.itself && picture?.getSettings().displaySurface === "browser";
+      for (const track of stream.getTracks()) disguise(track, ownTab);
       capture.refresh();
+      if (ownTab && crop) await frame(picture);
       return stream;
     },
   });

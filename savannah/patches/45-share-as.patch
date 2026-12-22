@@ -1,0 +1,26 @@
+Spoof Mode's row in the share window, and telling the page what was picked there (shareAs).
+
+diff --git a/crates/ardia-app/src/screen_share.rs b/crates/ardia-app/src/screen_share.rs
+index 096d31a284896fcf140f2d4bd3c1adbab6d4b6cd..8bc238c23cdb82ab60088d12d3af02f7b04e0b8c 100644
+--- a/crates/ardia-app/src/screen_share.rs
++++ b/crates/ardia-app/src/screen_share.rs
+@@ -678,6 +678,7 @@ impl AppCoordinator {
+                 self.signal.emit(HostTopics::PAGE);
+                 return false;
+             }
++            crate::boot::savannah::share_starts(&*engine, engine_tab, tab, &request, share.as_ref());
+             self.note_grant(tab, request.popup, share);
+         }
+         self.answer_page(tab, &request, source.as_deref(), audio.is_some());
+diff --git a/crates/ardia-ui/src/media/share.rs b/crates/ardia-ui/src/media/share.rs
+index 1f3d1a3740edaed883168f72c098a0d8a4b0f89b..da3b8bb44cdaa34d55906ad0fe1d4a32c0585d8e 100644
+--- a/crates/ardia-ui/src/media/share.rs
++++ b/crates/ardia-ui/src/media/share.rs
+@@ -718,6 +718,7 @@ pub fn share_picker(c: &Chrome, tab: &TabId) -> Option<AnyElement> {
+                 .px(px(panel::ROW_INSET))
+                 .child(body),
+         )
++        .children(crate::savannah::share::row(&request, p))
+         .child(
+             div()
+                 .flex()

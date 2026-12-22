@@ -5,6 +5,7 @@ pub mod glow;
 pub mod nav;
 pub mod panel;
 pub mod pop;
+pub mod share;
 
 use futures::StreamExt as _;
 use gpui::{App, Global};
