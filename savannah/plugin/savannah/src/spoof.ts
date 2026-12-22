@@ -1,17 +1,45 @@
-import { broadcast, connected, message } from "ardia/extensions";
+import { broadcast, connected, disconnected, list as extensions, message } from "ardia/extensions";
 import { attach, detach, send } from "ardia/cdp";
-import { list, updated, closed } from "ardia/tabs";
-import { hostOf, spoofs } from "./schema.ts";
-import type { SavannahSettings } from "./settings.ts";
+import { call } from "ardia/browser";
+import { command, notify } from "ardia/chrome";
+import { active, open, list, updated, closed } from "ardia/tabs";
+import { hostOf, inheritedSite, setSite, spoofChanged, spoofs } from "./schema.ts";
+import type { Settings } from "./settings.ts";
 
 type Tab = { id: string; url?: string | null };
 type Metrics = { width: number; height: number; viewportWidth: number; viewportHeight: number };
 type Lock = { session: number; url: string };
 
-export async function startSpoof(settings: {
-  get(): SavannahSettings;
-  onChange(listener: (s: SavannahSettings) => void): () => void;
-}): Promise<() => void> {
+// The WebKit bridge also connects, but only the bundled worker applies rules.
+export function spoofClients() {
+  const { extensions: installed, clients } = extensions();
+  return clients.filter(({ extension }) => installed.some((item) => item.name === "spoof" && item.id === extension));
+}
+
+export async function startSpoof(settings: Settings): Promise<() => void> {
+  const offCommand = command.on(({ command }) => {
+    if (command !== "savannah.toggleSpoof") return;
+    const url = active()?.url ?? "";
+    const host = hostOf(url);
+    if (!host) return void notify("Spoof Mode", "Open a website first.");
+    const current = settings.get();
+    if (inheritedSite(current, host)) {
+      return void open("ardia://settings/advanced");
+    }
+    void settings.update(setSite(host, spoofs(current, url) ? null : false));
+  });
+  let applied = settings.get();
+  let revision = 0;
+  const waiting = new Set<number>();
+  const ready = (client: number) => {
+    if (!waiting.delete(client) || waiting.size || stopped) return;
+    const before = applied;
+    applied = settings.get();
+    for (const tab of list()) {
+      if (tab.url && spoofChanged(before, applied, tab.url))
+        void call("tabs.reload", { tab: tab.id }).catch((error) => console.error("couldn't reload", String(error)));
+    }
+  };
   const locks = new Map<string, Lock>();
   let stopped = false;
   function listed(tab: Tab) {
@@ -60,7 +88,8 @@ export async function startSpoof(settings: {
   function queue(task: () => Promise<void>) {
     pending = pending.then(task).catch(() => {}); // Navigation can dispose a target mid-request.
   }
-  const offMessage = message.on(({ topic, payload, source }) => {
+  const offMessage = message.on(({ client, topic, payload, source }) => {
+    if (source === "background" && topic === "spoof-ready" && payload === revision) return ready(client);
     if (source !== "background" || topic !== "spoof-layout" || typeof payload !== "string") return;
     for (const tab of list()) {
       if (!listed(tab) || !tab.url || hostOf(tab.url) !== payload) continue;
@@ -80,9 +109,12 @@ export async function startSpoof(settings: {
     for (const id of locks.keys()) {
       if (!tabs.some((tab: Tab) => tab.id === id && listed(tab))) queue(() => release(id));
     }
-    broadcast("spoof", settings.get().spoof ?? {});
+    waiting.clear();
+    for (const { client } of spoofClients()) waiting.add(client);
+    broadcast("spoof", { spoof: settings.get().spoof, revision: ++revision });
   };
-  const disconnect = connected.on(publish);
+  const offConnect = connected.on(publish);
+  const offDisconnect = disconnected.on(publish);
   let last = JSON.stringify(settings.get().spoof);
   const unsubscribe = settings.onChange((s) => {
     const next = JSON.stringify(s.spoof);
@@ -94,7 +126,9 @@ export async function startSpoof(settings: {
   return () => {
     stopped = true;
     unsubscribe();
-    disconnect();
+    offConnect();
+    offDisconnect();
+    offCommand();
     offMessage();
     offClose();
     offUpdate();

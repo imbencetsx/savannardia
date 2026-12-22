@@ -1,6 +1,6 @@
 import { call } from "ardia/browser";
 import { command, notify } from "ardia/chrome";
-import { active, closed, list } from "ardia/tabs";
+import { active, activeChanged, closed, list, updated } from "ardia/tabs";
 import { openPage } from "./page.ts";
 import { createReloads } from "./reloads.ts";
 import type { TabState } from "./reloads.ts";
@@ -46,16 +46,25 @@ async function typed(tab: string): Promise<boolean> {
   }
 }
 
+export const reloads = createReloads({
+  every(milliseconds, run) {
+    const timer = setInterval(run, milliseconds);
+    return () => clearInterval(timer);
+  },
+  tab: (id) => list().find((tab: TabState & { id: string }) => tab.id === id) ?? null,
+  typed,
+  reload: (id) => void call("tabs.reload", { tab: id }).catch((error: unknown) => console.error("couldn't reload", String(error))),
+});
+
+// menus.page shares one view across tabs.
+let refresh: () => void = () => {};
+export function watchMenu(notify: () => void) {
+  refresh = notify;
+}
+
 export function startReload(): void {
-  const reloads = createReloads({
-    every(milliseconds, run) {
-      const timer = setInterval(run, milliseconds);
-      return () => clearInterval(timer);
-    },
-    tab: (id) => list().find((tab: TabState & { id: string }) => tab.id === id) ?? null,
-    typed,
-    reload: (id) => void call("tabs.reload", { tab: id }).catch((error: unknown) => console.error("couldn't reload", String(error))),
-  });
+  activeChanged.on(() => refresh());
+  updated.on((tab) => { if (tab?.active) refresh(); });
   const say = (title: string, body: string) => void notify(title, body).catch(() => {});
 
   closed.on((tab: { id: string }) => reloads.set(tab.id, null));
@@ -67,6 +76,7 @@ export function startReload(): void {
     const minutes = choice === "off" ? null : Number(choice);
     const before = reloads.minutes(tab.id);
     reloads.set(tab.id, minutes);
+    refresh();
     if (minutes) {
       const often = minutes === 1 ? "minute" : minutes === 60 ? "hour" : `${minutes} minutes`;
       say(`Reloading every ${often}`, "Not while the tab is asleep or has unsaved text.");

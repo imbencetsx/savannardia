@@ -21,10 +21,12 @@
   "contributes": {
     "extensions": [{ "name": "spoof", "path": "ext" }],
     "slots": [
+      { "slot": "menus.page", "mode": "append", "view": "src/reload-menu.tsx" },
       { "slot": "settings.section", "key": "appearance", "mode": "append", "view": "src/appearance.tsx" },
       { "slot": "settings.section", "key": "advanced", "mode": "append", "view": "src/spoof-mode.tsx" }
     ],
     "commands": [
+      { "id": "savannah.toggleSpoof", "title": "Spoof Mode for This Site" },
       { "id": "savannah.typeClipboard", "title": "Type Clipboard" },
       { "id": "savannah.reload.1", "title": "Reload Every Minute" },
       { "id": "savannah.reload.5", "title": "Reload Every 5 Minutes" },

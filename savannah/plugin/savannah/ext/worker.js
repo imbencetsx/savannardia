@@ -76,7 +76,7 @@ async function sync(input) {
         after = matches(next.sites, tab.url);
       if (!before && !after) return;
       await scope(tab.id, tab.url);
-      if (before !== after) return chrome.tabs.reload(tab.id);
+      if (before !== after) return;
       const frames = await chrome.webNavigation.getAllFrames({ tabId: tab.id });
       const root = frames?.find((f) => !f.frameId);
       if (matches(next.sites, root?.url)) {
@@ -89,7 +89,13 @@ async function sync(input) {
   );
 }
 
-ardiaPluginBridge.on("spoof", (input) => enqueue(() => sync(input)));
+ardiaPluginBridge.on("spoof", ({ spoof, revision }) => enqueue(async () => {
+  await sync(spoof);
+  ardiaPluginBridge.send("spoof-ready", revision);
+}));
+ardiaPluginBridge.on("parse-site", ({ reply, text }) => {
+  ardiaPluginBridge.send(reply, savannahModel.siteTyped(text));
+});
 chrome.tabs.onRemoved.addListener((id) => enqueue(() => scope(id, "")));
 chrome.webNavigation.onCommitted.addListener(({ tabId, frameId, documentId, url }) =>
   enqueue(async () => {

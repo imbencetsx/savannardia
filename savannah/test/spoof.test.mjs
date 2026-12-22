@@ -5,8 +5,25 @@ import vm from "node:vm";
 const source = (name) => readFileSync(new URL("../plugin/savannah/ext/" + name, import.meta.url), "utf8");
 const sandbox = vm.createContext({ URL });
 for (const file of ["model.js", "rules.js"]) vm.runInContext(source(file), sandbox);
-const { normalize, options, matches } = sandbox.savannahModel;
+const { normalize, options, matches, siteTyped } = sandbox.savannahModel;
 const { headers, navigationRules, files } = sandbox;
+
+test("a site can be typed as a name or a whole address", () => {
+  assert.equal(siteTyped(" Example.com "), "example.com");
+  assert.equal(siteTyped("https://me@www.example.com:8080/a?b#c"), "www.example.com");
+  assert.equal(siteTyped("localhost:3000"), "localhost");
+  for (const wrong of ["", "example", "two words.com", "ftp://example.com", "a..b"]) assert.equal(siteTyped(wrong), null, wrong);
+});
+
+test("pasted international sites match the browser's canonical host", () => {
+  for (const input of ["müller.de", "MÜLLER.de:8443/path", "https://müller.de/a?x", "例子.测试"]) {
+    const url = new URL(input.startsWith("https:") ? input : "https://" + input);
+    const host = siteTyped(input);
+    assert.equal(host, url.hostname);
+    assert.ok(matches(normalize({ sites: [{ host }] }).sites, url.href));
+  }
+  assert.equal(siteTyped("https://müller.de:99999"), null);
+});
 
 test("site and navigation header rules agree at domain boundaries", () => {
   const { sites } = normalize({

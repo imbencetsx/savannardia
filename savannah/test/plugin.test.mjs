@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { charactersOf, delayAfter, firstPress, keyFor } from "../plugin/savannah/src/keystrokes.ts";
-import { createReloads, mayReload } from "../plugin/savannah/src/reloads.ts";
-import { readSettings, setFeature, setLiquidSidebar, setSite, siteTyped, spoofs } from "../plugin/savannah/src/schema.ts";
+import { createReloads, intervals, mayReload } from "../plugin/savannah/src/reloads.ts";
+import { readSettings, setFeature, inheritedSite, setSite, spoofChanged, spoofs } from "../plugin/savannah/src/schema.ts";
+import { keyboard } from "../plugin/savannah/src/keyboard.ts";
 import { createStore } from "../plugin/savannah/src/store.ts";
 
 function fileOf(text) {
@@ -39,11 +41,44 @@ test("a site covers its subdomains only when it says so", () => {
   assert.ok(!on("https://example.com@evil.test/"));
 });
 
-test("a site can be typed as a name or a whole address", () => {
-  assert.equal(siteTyped(" Example.com "), "example.com");
-  assert.equal(siteTyped("https://me@www.example.com:8080/a?b#c"), "www.example.com");
-  assert.equal(siteTyped("localhost:3000"), "localhost");
-  for (const wrong of ["", "example", "two words.com", "ftp://example.com", "a..b"]) assert.equal(siteTyped(wrong), null, wrong);
+test("a site covered by a parent rule needs the site list", () => {
+  const settings = readSettings({ spoof: { sites: [{ host: "a.test", subdomains: true }, { host: "b.test" }] } });
+  assert.equal(inheritedSite(settings, "x.a.test"), true);
+  for (const host of ["a.test", "xa.test", "x.b.test"]) assert.equal(inheritedSite(settings, host), false);
+});
+
+test("only affected pages need to reload after spoof settings change", () => {
+  const sites = [{ host: "a.test" }];
+  const before = readSettings({ spoof: { sites } });
+  const changed = (spoof, url = "https://a.test") => spoofChanged(before, readSettings({ spoof }), url);
+  assert.equal(changed({}), true);
+  assert.equal(changed({ sites: [...sites, { host: "b.test" }] }), false);
+  assert.equal(changed({ sites: [...sites, { host: "b.test" }] }, "https://b.test"), true);
+  assert.equal(changed({ sites, browser: "edge" }), true);
+  assert.equal(changed({ sites, features: { osPlatform: false } }), true);
+  assert.equal(changed({ sites, browser: "edge" }, "https://b.test"), false);
+  assert.equal(spoofChanged(before, before, "https://a.test"), false);
+});
+
+test("Tab skips disabled controls and keys reach only the selected control", () => {
+  let index = -1;
+  const seen = [];
+  function press(key, modifiers = {}) {
+    const keys = keyboard(index, (next) => index = next);
+    for (const name of ["first", "disabled", "last"]) keys.bind(name === "disabled", (key) => seen.push([name, key]));
+    keys.onKeyDown({ key, modifiers });
+  }
+  press("space");
+  press("tab");
+  press("space");
+  press("tab");
+  press("left");
+  press("tab", { shift: true });
+  press("enter");
+  press("right", { platform: true });
+  press("escape");
+  press("space");
+  assert.deepEqual(seen, [["first", "space"], ["last", "left"], ["first", "enter"]]);
 });
 
 test("changes keep every key they don't touch", async () => {
@@ -52,7 +87,6 @@ test("changes keep every key they don't touch", async () => {
   await store.ready;
   let told = 0;
   const off = store.onChange(() => told++);
-  assert.ok(await store.update(setLiquidSidebar("work", true)));
   assert.ok(await store.update(setFeature("drm", false)));
   assert.ok(await store.update(setSite("a.test", true)));
   assert.ok(await store.update(setSite("b.test", false)));
@@ -61,20 +95,20 @@ test("changes keep every key they don't touch", async () => {
   assert.equal(doc.spoof.identity, "x");
   assert.deepEqual(doc.spoof.sites, [{ host: "A.test", note: 7, subdomains: true }, { host: "b.test", subdomains: false }]);
   assert.equal(store.get().spoof.features.drm, false);
-  assert.equal(told, 4);
+  assert.equal(told, 3);
   await store.update(setSite("a.test", null));
   assert.deepEqual(store.get().spoof.sites, [{ host: "b.test", subdomains: false }]);
   off();
-  await store.update(setLiquidSidebar("work", false));
-  assert.equal(told, 5);
+  await store.update(setFeature("drm", true));
+  assert.equal(told, 4);
 });
 
 test("a change starts from what native code wrote meanwhile", async () => {
   const file = fileOf(null);
   const store = createStore(file);
   file.text = '{"liquidSidebar":["home"]}';
-  await store.update(setLiquidSidebar("work", true));
-  assert.deepEqual(JSON.parse(file.text).liquidSidebar, ["home", "work"]);
+  await store.update(setFeature("keyboard", false));
+  assert.deepEqual(JSON.parse(file.text).liquidSidebar, ["home"]);
 });
 
 test("a broken file changes nothing and is never overwritten", async () => {
@@ -152,6 +186,18 @@ function reloading(tab = { ...awake }) {
   };
   return { host, reloads, tick };
 }
+
+test("the page menu and commands offer the same times, separately for each tab", () => {
+  const { contributes } = JSON.parse(readFileSync(new URL("../plugin/savannah/plugin.json", import.meta.url)));
+  const commands = contributes.commands.map(({ id }) => id).filter((id) => id.startsWith("savannah.reload."));
+  assert.deepEqual(intervals.map(([id]) => "savannah.reload." + id).sort(), commands.sort());
+  const { reloads } = reloading();
+  reloads.set("a", 15);
+  reloads.set("b", 30);
+  reloads.set("b", null);
+  assert.equal(reloads.minutes("a"), 15);
+  assert.equal(reloads.minutes("b"), null);
+});
 
 test("a tab reloads on time until told not to", async () => {
   const { host, reloads, tick } = reloading();

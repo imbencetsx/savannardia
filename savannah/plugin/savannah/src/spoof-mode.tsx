@@ -1,24 +1,26 @@
 import type { ViewContext } from "ardia/ui";
+import { send, message } from "ardia/extensions";
 import { TextInput } from "ardia/widgets";
-import { Button, Choice, Group, Row, Slider, Switch } from "./controls.tsx";
-import { TYPING_SPEED, child, setFeature, setSite, siteTyped } from "./schema.ts";
+import { Group, Row, useControls } from "./controls.tsx";
+import { TYPING_SPEED, child, setFeature, setSite } from "./schema.ts";
 import type { Feature } from "./schema.ts";
+import { spoofClients } from "./spoof.ts";
 import { useSettings } from "./use-settings.ts";
 
 type Line = { name: Feature; title: string; detail: string; needs?: Feature };
 
 const FEATURES: Line[] = [
-  { name: "focusVisibility", title: "Always in front", detail: "The page can't tell when you switch to another tab or app." },
+  { name: "focusVisibility", title: "Hide tab switches", detail: "Keep the page marked as visible when you leave." },
   { name: "fullscreen", title: "Always full screen", detail: "The page thinks it fills your screen." },
-  { name: "resolutionLock", title: "Keep the full-screen size", detail: "The page keeps the size of your display, whatever the window's size. Needs Always full screen.", needs: "fullscreen" },
-  { name: "stayActive", title: "Stay active", detail: "Teams and similar websites keep showing you as available." },
+  { name: "resolutionLock", title: "Keep the full-screen size", detail: "Use the screen size even in a smaller window. Requires Always full screen.", needs: "fullscreen" },
+  { name: "stayActive", title: "Stay active", detail: "Show yourself as available in Teams." },
   { name: "keyboard", title: "Hide keyboard shortcuts", detail: "The page gets what you type, but not shortcuts with ⌘, ⌃ or ⌥." },
   { name: "clipboardEvents", title: "Hide copy and paste", detail: "Copying and pasting work, and the page can't tell." },
   { name: "rightClick", title: "Always allow right-click", detail: "The page can't block the right-click menu." },
   { name: "selection", title: "Always allow selecting text", detail: "Text can be selected anywhere, and the page can't tell what you selected." },
-  { name: "screenshare", title: "Choose what a screen share looks like", detail: "Share a tab, and the page can be told it's your whole screen." },
+  { name: "screenshare", title: "Report a shared tab as a full screen", detail: "Viewers still see only the tab." },
   { name: "screenshareCursor", title: "Keep the pointer in the share", detail: "When your pointer leaves the shared tab, viewers see it wait at the edge.", needs: "screenshare" },
-  { name: "drm", title: "Match protected video support", detail: "The page is told about the protected video the browser below can play." },
+  { name: "drm", title: "Match protected video support", detail: "Report the video formats supported by the selected browser." },
 ];
 
 const PLATFORMS = [["win64", "Windows"], ["linux64", "Linux"], ["macos64", "macOS"]] as const;
@@ -32,6 +34,7 @@ const speedAt = (at: number) => {
 };
 
 export default function SpoofMode(_props: {}, cx: ViewContext<{}>) {
+  const { Switch, Slider, Button, Choice, clear, onKeyDown } = useControls(cx);
   const settings = useSettings(cx);
   const [typed, setTyped] = cx.useState("");
   const { spoof, typing } = settings.get();
@@ -41,19 +44,48 @@ export default function SpoofMode(_props: {}, cx: ViewContext<{}>) {
   );
   const choose = (key: "platform" | "browser") => (value: string) =>
     void settings.update((doc) => (child(doc, "spoof")[key] = value));
+  const [error, setError] = cx.useState("");
+  const request = cx.useRef(0);
   const add = (text: string) => {
-    const host = siteTyped(text);
-    if (!host) return;
-    setTyped("");
-    if (!spoof.sites.some((site) => site.host === host)) void settings.update(setSite(host, false));
+    const worker = spoofClients()[0];
+    if (!worker) return setError("Spoof Mode isn’t ready. Try again.");
+    const id = ++request.current;
+    const reply = `parsed-site-${cx.viewId}-${id}`;
+    const off = message.on(({ client, source, topic, payload }) => {
+      if (client !== worker.client || source !== "background" || topic !== reply) return;
+      off();
+      clearTimeout(timeout);
+      if (id !== request.current) return;
+      const host = typeof payload === "string" && payload;
+      if (!host) return setError("Enter a website name or an http or https address.");
+      setTyped("");
+      setError("");
+      if (!settings.get().spoof.sites.some((site) => site.host === host)) void settings.update(setSite(host, false));
+    });
+    const timeout = setTimeout(() => {
+      off();
+      if (id === request.current) setError("Couldn’t check the address. Try again.");
+    }, 5000);
+    send(worker.client, "parse-site", { reply, text });
   };
   return (
-    <div class="flex flex-col">
-      <Group title="Spoof Mode" detail="Changes what the websites below can find out about you and your computer. Other websites are left alone.">
-        <div class="flex flex-row items-center gap-2 px-3 py-2">
-          <TextInput class="flex-1 min-w-0" placeholder="Add a website, like example.com" value={typed} onChange={setTyped} onSubmit={add} />
-          <Button name="Add" off={!siteTyped(typed)} onClick={() => add(typed)} />
+    <div onKeyDown={onKeyDown} class="flex flex-col">
+      <Group title="Spoof Mode" detail="Only listed sites use these settings. Affected tabs reload when you make changes.">
+        <div onMouseDown={clear} class="flex flex-row items-center gap-2 px-3 py-2">
+          <TextInput
+            class="flex-1 min-w-0"
+            placeholder="Add a site, like example.com"
+            value={typed}
+            onChange={(value) => {
+              request.current++;
+              setTyped(value);
+              setError("");
+            }}
+            onSubmit={add}
+          />
+          <Button name="Add" off={!typed.trim()} onClick={() => add(typed)} />
         </div>
+        {error ? <div class="px-3 py-2 text-foreground">{error}</div> : null}
         {spoof.sites.map(({ host, subdomains }) => (
           <Row title={host}>
             <div class="text-[12px] leading-[15px] text-muted">Include subdomains</div>
@@ -69,11 +101,11 @@ export default function SpoofMode(_props: {}, cx: ViewContext<{}>) {
         })}
       </Group>
       <Group title="What they see">
-        <Row title="Pretend to use another system" detail="The page is told you use the system chosen here.">{toggle("osPlatform")}</Row>
+        <Row title="Change operating system" detail="Show sites the system you choose below.">{toggle("osPlatform")}</Row>
         <Row title="System" off={!features.osPlatform}>
           <Choice options={PLATFORMS} value={spoof.platform} off={!features.osPlatform} onChange={choose("platform")} />
         </Row>
-        <Row title="Pretend to use another browser" detail="The page is told you use the browser chosen here.">{toggle("browserIdentity")}</Row>
+        <Row title="Change browser" detail="Show sites the browser you choose below.">{toggle("browserIdentity")}</Row>
         <Row title="Browser" off={!features.browserIdentity}>
           <Choice options={BROWSERS} value={spoof.browser} off={!features.browserIdentity} onChange={choose("browser")} />
         </Row>

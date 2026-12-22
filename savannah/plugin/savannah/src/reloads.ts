@@ -1,5 +1,7 @@
 /** Which tabs reload by themselves, and when one may. For as long as the tab is open, this launch. */
 
+export const intervals = [["off", "Off"], ["1", "1m"], ["5", "5m"], ["15", "15m"], ["30", "30m"], ["60", "1h"]] as const;
+
 export type TabState = { url: string; loading: boolean; asleep: boolean; discarded: boolean; unloaded: boolean };
 
 export type Reloads = {

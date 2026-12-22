@@ -47,6 +47,14 @@ globalThis.savannahModel = (() => {
       browser: ["chrome", "edge", "firefox", "safari"].includes(input.browser) ? input.browser : "chrome",
     };
   }
+  function siteTyped(text) {
+    const input = text.trim();
+    try {
+      const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(input) ? input : "https://" + input);
+      if (/^https?:$/.test(url.protocol)) return normalize({ sites: [{ host: url.hostname }] }).sites[0]?.host ?? null;
+    } catch {}
+    return null;
+  }
   function matches(sites, url) {
     try {
       const { protocol, hostname } = new URL(url);
@@ -115,5 +123,5 @@ globalThis.savannahModel = (() => {
       idleDetectionHosts: ["teams.microsoft.com", "teams.cloud.microsoft"],
     };
   }
-  return { normalize, matches, options };
+  return { normalize, matches, options, siteTyped };
 })();

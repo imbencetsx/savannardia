@@ -94,11 +94,6 @@ export const setFeature = (name: Feature, on: boolean) => (doc: Document) => {
   child(child(doc, "spoof"), "features")[name] = on;
 };
 
-export const setLiquidSidebar = (profile: string, on: boolean) => (doc: Document) => {
-  const others = readSettings(doc).liquidSidebar.filter((id) => id !== profile);
-  doc.liquidSidebar = on ? [...others, profile].sort() : others;
-};
-
 /** Adds `host`, changes whether it covers its subdomains, or with null removes it. */
 export const setSite = (host: string, subdomains: boolean | null) => (doc: Document) => {
   const spoof = child(doc, "spoof");
@@ -116,14 +111,19 @@ export function hostOf(url: string): string | null {
   return host || null;
 }
 
-/** The host to keep for what was typed or pasted: a name or a whole address. */
-export function siteTyped(text: string): string | null {
-  const host = hostOf(text.includes("://") ? text : `https://${text.trim()}`);
-  const name = host && /^[a-z0-9_-]+(\.[a-z0-9_-]+)*$/.test(host) && (host.includes(".") || host === "localhost");
-  return name || (host && /^\[[0-9a-f:.]+\]$/.test(host)) ? host : null;
-}
-
 export function spoofs(settings: SavannahSettings, url: string): boolean {
   const host = hostOf(url);
   return settings.spoof.sites.some((site) => host === site.host || (site.subdomains && !!host?.endsWith(`.${site.host}`)));
+}
+
+export function spoofChanged(before: SavannahSettings, after: SavannahSettings, url: string) {
+  const on = spoofs(after, url);
+  if (on !== spoofs(before, url)) return true;
+  const { sites: _, ...old } = before.spoof;
+  const { sites: __, ...next } = after.spoof;
+  return on && JSON.stringify(old) !== JSON.stringify(next);
+}
+
+export function inheritedSite(settings: SavannahSettings, host: string) {
+  return settings.spoof.sites.some((site) => site.subdomains && host.endsWith(`.${site.host}`));
 }
