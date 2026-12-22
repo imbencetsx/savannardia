@@ -1,7 +1,6 @@
 //! Savannah's native views. Each patch in `savannah/patches` calls into one
 //! file here and does as little else as it can.
 
-pub mod glass;
 pub mod glow;
 pub mod nav;
 pub mod panel;

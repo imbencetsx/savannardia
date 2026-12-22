@@ -28,7 +28,6 @@ export type SavannahSettings = {
   loadingGlow: boolean;
   compactSitePanel: boolean;
   colorWheel: boolean;
-  liquidSidebar: string[];
   typing: { speed: number };
   spoof: {
     sites: Site[];
@@ -69,7 +68,6 @@ export function readSettings(doc: Document): SavannahSettings {
     loadingGlow: flag(doc.loadingGlow),
     compactSitePanel: flag(doc.compactSitePanel),
     colorWheel: flag(doc.colorWheel),
-    liquidSidebar: [...new Set(list(doc.liquidSidebar).filter((id): id is string => typeof id === "string"))].sort(),
     typing: { speed: number(speed) && speed > 0 ? clamp(speed, TYPING_SPEED) : TYPING_SPEED.standard },
     spoof: {
       sites: list(spoof.sites).flatMap((raw) => {

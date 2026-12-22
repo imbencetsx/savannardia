@@ -306,11 +306,7 @@ pub(super) fn editor(
         .gap(px(space::S))
         .children(details.map(|details| details(&e.theme)))
         .children(modes)
-        .children(finish(e, gesture, full))
-        .children(
-            crate::savannah::glass::row(&e.subject, e.native_form, &e.p)
-                .map(|row| div().mx(px(-space::M)).child(row)),
-        );
+        .children(finish(e, gesture, full));
     let cancel = gesture.clone();
     div()
         .id(e.id.clone())

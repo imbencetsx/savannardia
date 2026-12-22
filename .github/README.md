@@ -3,8 +3,8 @@
 A personal macOS fork of [Ardia](https://github.com/ardia-browser/ardia).
 The Ardia team built the browser, including its Rust interface and Chromium engine.
 
-This fork adds adjustable navigation icons, a loading glow, a Liquid Glass
-sidebar per profile, a compact site panel, Spoof Mode, Type Clipboard and
+This fork adds adjustable navigation icons, a loading glow, a color wheel
+for profile themes, a compact site panel, Spoof Mode, Type Clipboard and
 timed tab reloads. The changes live in [savannah](../savannah/).
 
 ## Build on macOS

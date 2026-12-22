@@ -127,12 +127,8 @@ cd ../savannah-before
 <p>Remove <code>nav.rs</code>, <code>10-nav-icons.patch</code> and both rows in <code>src/appearance.tsx</code>. Move the patch’s <code>keep_live(cx)</code> call to another common drawing path first. It refreshes windows for all settings.</p>
 <h3>Glow while loading</h3>
 <p><b>Settings → Appearance → Savannah → Glow while loading.</b> The profile colors follow page progress under the address bar. Switch it off for Ardia’s drawing. Remove <code>glow.rs</code>, <code>20-loading-glow.patch</code> and the row in <code>src/appearance.tsx</code> as in <a href="#repair">recovery</a>.</p>
-<h3>Liquid Glass sidebar</h3>
-<p><b>Settings → Profiles → Theme.</b> At the foot of the editor, turn on <b>Liquid Glass sidebar</b> for each profile you want. The tab you’re on becomes a pane of the Mac’s glass, and the tab under the pointer a clearer one in your accent. The window keeps the colors you picked. The switch appears only when the Mac supports the effect.</p>
-<p>Keep the Mac’s own glass to the tab you’re on. Moving such a pane makes macOS lay out the whole window again, so one that followed the pointer made the sidebar lag. The one under the pointer is drawn instead. The values to tune are the named numbers at the top of <code>glass.rs</code>.</p>
-<p>Remove <code>glass.rs</code>, <code>30-liquid-sidebar.patch</code> and <code>pub mod glass;</code> in <code>mod.rs</code>.</p>
 <h3>Accent color</h3>
-<p>Worked out as Savannah does: the middle of the colors you picked, made vivid enough to show. It colors the selected row in the command bar, the logo, the folder icons and the glass. A profile with only greys, or with one of Ardia’s ready-made colors, keeps Ardia’s accent.</p>
+<p>Worked out as Savannah does: the middle of the colors you picked, made vivid enough to show. It colors the selected row in the command bar, the logo and the folder icons. A profile with only greys, or with one of Ardia’s ready-made colors, keeps Ardia’s accent.</p>
 <p>The numbers are at the top of <code>savannah/src/accent.rs</code>. Remove that file, <code>25-accent.patch</code> and <code>pub mod accent;</code> in <code>savannah/src/theme.rs</code>.</p>
 <h3>Pop-in animations</h3>
 <p>The site panel and the downloads grow out of their buttons, and the new tab bar settles into place. There’s nothing to set: <b>Reduce Motion</b> in the Mac’s Accessibility settings stills all of it.</p>

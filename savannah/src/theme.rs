@@ -2,7 +2,6 @@
 //! native code here and written by both it and the plugin. Unknown keys are
 //! kept, so either side can add one without the other knowing.
 
-use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::{Arc, LazyLock, Mutex, RwLock};
 
@@ -24,8 +23,6 @@ pub struct Settings {
     pub compact_panel: bool,
     /// The colour wheel in the theme editor, in place of Ardia's colour pad.
     pub color_wheel: bool,
-    /// Profiles whose sidebar stands on Liquid Glass, by profile id.
-    pub liquid_sidebar: BTreeSet<String>,
     /// Hosts Spoof Mode is on for: (host, with its subdomains).
     pub spoof_sites: Vec<(String, bool)>,
 }
@@ -52,10 +49,6 @@ impl Settings {
             loading_glow: flag("loadingGlow"),
             compact_panel: flag("compactSitePanel"),
             color_wheel: flag("colorWheel"),
-            liquid_sidebar: list(doc.get("liquidSidebar"))
-                .iter()
-                .filter_map(|id| id.as_str().map(str::to_owned))
-                .collect(),
             spoof_sites: list(doc.pointer("/spoof/sites"))
                 .iter()
                 .filter_map(|site| {
@@ -161,25 +154,6 @@ pub fn update(edit: impl FnOnce(&mut Map<String, Value>)) -> bool {
     written
 }
 
-/// Puts a profile's sidebar on Liquid Glass, or takes it off.
-pub fn set_liquid_sidebar(profile: &str, on: bool) -> bool {
-    update(|doc| {
-        let mut profiles: BTreeSet<String> = doc
-            .get("liquidSidebar")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(|id| id.as_str().map(str::to_owned))
-            .collect();
-        if on {
-            profiles.insert(profile.to_owned());
-        } else {
-            profiles.remove(profile);
-        }
-        doc.insert("liquidSidebar".to_owned(), json!(profiles));
-    })
-}
-
 /// Turns Spoof Mode on or off for `host`. Off removes the rule that covers it,
 /// so a rule for a parent domain goes for all of its subdomains.
 pub fn set_spoof(host: &str, on: bool) -> bool {
@@ -218,7 +192,7 @@ mod tests {
         let settings = Settings::default();
         assert_eq!(settings.nav_icon, Some(NAV_ICON_DEFAULT));
         assert!(settings.loading_glow && settings.compact_panel && settings.color_wheel);
-        assert!(settings.liquid_sidebar.is_empty() && settings.spoof_sites.is_empty());
+        assert!(settings.spoof_sites.is_empty());
     }
 
     #[test]
@@ -251,18 +225,18 @@ mod tests {
         )
         .unwrap();
         open(path.clone());
-        assert!(set_liquid_sidebar("work", true));
         assert!(set_spoof("a.test", true));
-        assert!(get().liquid_sidebar.contains("work") && get().spoof_rule("a.test").is_some());
+        assert!(get().spoof_rule("a.test").is_some());
         assert!(get().spoof_rule("x.a.test").is_none());
         let doc: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(doc["future"]["kept"], 1);
         assert_eq!(doc["spoof"]["identity"], "edge");
         assert!(set_spoof("a.test", false));
         assert!(get().spoof_sites.is_empty());
+        assert!(set_spoof("c.test", true));
         std::fs::write(&path, "{ half").unwrap();
         reload();
-        assert!(get().liquid_sidebar.contains("work"));
+        assert!(get().spoof_rule("c.test").is_some());
         assert!(!set_spoof("b.test", true));
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "{ half");
         std::fs::remove_file(path).unwrap();

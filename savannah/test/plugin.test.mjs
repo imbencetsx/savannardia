@@ -15,7 +15,7 @@ function fileOf(text) {
 test("an empty file gives Savannah's defaults", () => {
   const settings = readSettings({});
   assert.equal(settings.navIconSize, 13.5);
-  assert.deepEqual([settings.loadingGlow, settings.compactSitePanel, settings.colorWheel, settings.liquidSidebar], [true, true, true, []]);
+  assert.deepEqual([settings.loadingGlow, settings.compactSitePanel, settings.colorWheel], [true, true, true]);
   assert.equal(settings.typing.speed, 1);
   assert.deepEqual([settings.spoof.platform, settings.spoof.browser, settings.spoof.sites], ["win64", "chrome", []]);
   const off = Object.entries(settings.spoof.features).filter(([, on]) => !on).map(([name]) => name);
@@ -27,7 +27,6 @@ test("values are read as the native side reads them", () => {
   const size = (navIconSize) => readSettings({ navIconSize }).navIconSize;
   assert.deepEqual([size(2), size(99), size(null), size("big")], [8, 24, null, null]);
   assert.equal(readSettings({ loadingGlow: "no" }).loadingGlow, true);
-  assert.deepEqual(readSettings({ liquidSidebar: ["b", 1, "a", "b"] }).liquidSidebar, ["a", "b"]);
   assert.deepEqual(readSettings({ spoof: { sites: [{ host: "A.com" }, { host: "" }, 3] } }).spoof.sites, [{ host: "a.com", subdomains: false }]);
   assert.deepEqual([0, 0.01, 50, "x"].map((speed) => readSettings({ typing: { speed } }).typing.speed), [1, 0.1, 10, 1]);
   assert.equal(readSettings({ spoof: { platform: "beos" } }).spoof.platform, "win64");
@@ -106,9 +105,9 @@ test("changes keep every key they don't touch", async () => {
 test("a change starts from what native code wrote meanwhile", async () => {
   const file = fileOf(null);
   const store = createStore(file);
-  file.text = '{"liquidSidebar":["home"]}';
+  file.text = '{"navIconSize":20}';
   await store.update(setFeature("keyboard", false));
-  assert.deepEqual(JSON.parse(file.text).liquidSidebar, ["home"]);
+  assert.equal(JSON.parse(file.text).navIconSize, 20);
 });
 
 test("a broken file changes nothing and is never overwritten", async () => {
