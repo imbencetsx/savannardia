@@ -33,10 +33,12 @@ export async function startSpoof(settings: Settings): Promise<() => void> {
   const waiting = new Set<number>();
   const ready = (client: number) => {
     if (!waiting.delete(client) || waiting.size || stopped) return;
-    const before = applied;
+    reloadChanged();
     applied = settings.get();
+  };
+  const reloadChanged = () => {
     for (const tab of list()) {
-      if (tab.url && spoofChanged(before, applied, tab.url))
+      if (tab.url && spoofChanged(applied, settings.get(), tab.url))
         void call("tabs.reload", { tab: tab.id }).catch((error) => console.error("couldn't reload", String(error)));
     }
   };
@@ -121,6 +123,9 @@ export async function startSpoof(settings: Settings): Promise<() => void> {
     if (next === last) return;
     last = next;
     publish();
+    // Chrome puts the idle worker to sleep, and only a page loading wakes it.
+    // Awake, it connects, is told of the change, and `ready` loads the page again.
+    if (!waiting.size) reloadChanged();
   });
   publish();
   return () => {

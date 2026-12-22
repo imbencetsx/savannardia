@@ -9,12 +9,23 @@ import SwiftUI
 struct SavannahPanel {
   static let width: CGFloat = 214
 
+  /// What panel.rs calls the entry that is no extension but the profile's colour.
+  static let tint = "savannah-tint"
+
   let site: SitePanel
 
   /// Nil unless panel.rs made this body: then Ardia draws its own panel.
   init?(_ site: SitePanel) {
     guard site.body.actions.first?.id == "savannah-bookmark" else { return nil }
     self.site = site
+  }
+
+  private var tint: NSColor? {
+    guard let hex = site.body.extensions.first(where: { $0.id == Self.tint })?.name,
+      let rgb = Int(hex, radix: 16)
+    else { return nil }
+    let part = { (shift: Int) in CGFloat(rgb >> shift & 0xFF) / 255 }
+    return NSColor(srgbRed: part(16), green: part(8), blue: part(0), alpha: 1)
   }
 
   func makeController(glass: Bool) -> NSViewController {
@@ -25,6 +36,7 @@ struct SavannahPanel {
     let size = content.fittingSize
     let view = FilledView(fill: PopoverContent.fill(glass: glass), radius: 0)
     view.translatesAutoresizingMaskIntoConstraints = true
+    if #available(macOS 26, *), glass { view.addSubview(SavannahGlass(tint: tint)) }
     view.addSubview(content)
     // The popover's arrow takes the rest of the view.
     let room = view.safeAreaLayoutGuide
@@ -39,6 +51,47 @@ struct SavannahPanel {
     controller.view = view
     controller.preferredContentSize = size
     return controller
+  }
+}
+
+/// Makes the popover's own pane, frosted as macOS gives it, clear Liquid
+/// Glass in the profile's colour, as Savannah's panel is. Were macOS to build
+/// popovers another way, the panel would simply stay on its frosted one.
+@available(macOS 26, *)
+private final class SavannahGlass: NSView {
+  /// How much smoke, or frost in light mode, the words need to be read over
+  /// a page, and how much of it is the profile's colour.
+  static let smoke: CGFloat = 0.5
+  static let frost: CGFloat = 0.5
+  static let colour: CGFloat = 0.25
+
+  private let tint: NSColor?
+
+  init(tint: NSColor?) {
+    self.tint = tint
+    super.init(frame: .zero)
+  }
+  required init?(coder: NSCoder) { fatalError() }
+
+  override func viewDidMoveToWindow() {
+    super.viewDidMoveToWindow()
+    dress()
+  }
+
+  override func viewDidChangeEffectiveAppearance() {
+    super.viewDidChangeEffectiveAppearance()
+    dress()
+  }
+
+  private func dress() {
+    guard let frame = window?.contentView?.superview ?? window?.contentView else { return }
+    let panes = ([frame] + frame.subviews).flatMap(\.subviews).compactMap { $0 as? NSGlassEffectView }
+    guard let pane = panes.first else { return }
+    let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+    let base: NSColor = dark ? .black : .white
+    pane.style = .clear
+    pane.tintColor = (tint.flatMap { base.blended(withFraction: Self.colour, of: $0) } ?? base)
+      .withAlphaComponent(dark ? Self.smoke : Self.frost)
   }
 }
 
@@ -130,7 +183,9 @@ private struct SavannahPanelView: View {
           columns: Array(repeating: GridItem(.flexible(), spacing: Self.gap), count: 4),
           spacing: Self.gap
         ) {
-          ForEach(site.body.extensions, id: \.id) { extensionTile($0) }
+          ForEach(site.body.extensions.filter { $0.id != SavannahPanel.tint }, id: \.id) {
+            extensionTile($0)
+          }
         }
       }
     }
@@ -288,7 +343,7 @@ private struct SavannahLine: View {
           .background(Circle().fill(Color.primary.opacity(row.on ? 0.85 : 0.1)))
         VStack(alignment: .leading, spacing: 1) {
           Text(row.title).font(.system(size: 11.5, weight: .medium))
-          Text(row.value).font(.system(size: 10.5)).foregroundColor(.secondary)
+          Text(row.value).font(.system(size: 10.5)).foregroundColor(.primary.opacity(0.7))
         }
         .lineLimit(1)
         Spacer(minLength: 0)

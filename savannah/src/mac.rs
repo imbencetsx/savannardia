@@ -21,10 +21,10 @@ const SIZED_WITH_WINDOW: usize = (1 << 1) | (1 << 4);
 const ABOVE: isize = 1;
 const NEVER_ADAPTS: isize = 1;
 /// How much of the black or white Ardia lays over frosted glass is left over
-/// Liquid Glass, which brings a body of its own. White takes little to read
-/// on; black needs most of it, or a bright wallpaper washes the sidebar out.
-const WHITE_LEFT: f32 = 0.5;
-const BLACK_LEFT: f32 = 0.9;
+/// Liquid Glass, which brings a body of its own. That is white enough in
+/// light mode; in dark, a bright wallpaper would wash the sidebar out.
+const WHITE_LEFT: f32 = 0.0;
+const BLACK_LEFT: f32 = 0.65;
 
 thread_local! {
     static STANDING: RefCell<HashSet<usize>> = RefCell::default();

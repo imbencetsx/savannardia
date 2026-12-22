@@ -33,6 +33,7 @@ const SPOOF_UNAVAILABLE: &str = "savannah-spoof-unavailable";
 const SHARE_UNAVAILABLE: &str = "savannah-share-unavailable";
 const UNAVAILABLE: &str = "-unavailable";
 const ALL: &str = "savannah-all";
+const TINT: &str = "savannah-tint";
 
 /// One opening of the panel: a window counts them up.
 type Opening = (WindowId, u64);
@@ -62,11 +63,28 @@ fn ours(c: &Chrome) -> bool {
     super::get().compact_panel && SHOWN.with_borrow(|shown| shown.all.as_ref() != Some(&opening(c)))
 }
 
-/// What the native popover shows: Ardia's panel, cut down to ours.
+/// What the native popover shows. An entry that is no extension tells
+/// `panel.swift` the profile's colour, for its glass.
 pub fn spec(c: &Chrome, tab: &Tab, data: &SitePanel, full: PanelSpec) -> PanelSpec {
     if !ours(c) {
         return full;
     }
+    let mut spec = cut_down(c, tab, data, full);
+    let hue = c.look.theme.hue();
+    let part = |share: f32| (share.clamp(0.0, 1.0) * 255.0).round() as u8;
+    spec.extensions.push(ExtensionSpec {
+        id: TINT.to_owned(),
+        name: format!("{:02X}{:02X}{:02X}", part(hue.r), part(hue.g), part(hue.b)),
+        icon: None,
+        symbol: "",
+        msgs: Vec::new(),
+        menu: None,
+    });
+    spec
+}
+
+/// Ardia's panel, cut down to ours.
+fn cut_down(c: &Chrome, tab: &Tab, data: &SitePanel, full: PanelSpec) -> PanelSpec {
     let host = host_of(&tab.url);
     let now = (opening(c), tab.id.clone(), host.clone());
     SHOWN.with_borrow_mut(|shown| shown.now = Some(now));

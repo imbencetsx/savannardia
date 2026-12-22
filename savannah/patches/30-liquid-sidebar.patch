@@ -1,5 +1,54 @@
 The Liquid Glass sidebar: under the window as it draws, and its switch among a profile's looks (liquidSidebar).
 
+diff --git a/crates/ardia-ui/src/primitives/glass_states.rs b/crates/ardia-ui/src/primitives/glass_states.rs
+index 55a559c2cbc9289dd06fee8037b24d50d0675ebe..a3ee3b43b8fdd6d33645ffffcba8b92129a540b8 100644
+--- a/crates/ardia-ui/src/primitives/glass_states.rs
++++ b/crates/ardia-ui/src/primitives/glass_states.rs
+@@ -256,7 +256,7 @@ pub(super) fn paint_glass(
+                         GlassBacking::Grouped(group) => Some(group),
+                         _ => None,
+                     },
+-                    alpha: control_glass_strength(),
++                    alpha: crate::savannah::glass::strength(window, control_glass_strength()),
+                     triangle: None,
+                 });
+             } else {
+diff --git a/crates/ardia-ui/src/sidebar/row_look.rs b/crates/ardia-ui/src/sidebar/row_look.rs
+index 8034d6db27850fb12456723bcc5f512a881727b4..0ec3cfe9abc261fd7fe6f27afcbb7e4042e2d8d6 100644
+--- a/crates/ardia-ui/src/sidebar/row_look.rs
++++ b/crates/ardia-ui/src/sidebar/row_look.rs
+@@ -337,7 +337,8 @@ impl Hairline {
+ }
+ 
+ pub fn row_fill(c: &Chrome, active: bool, selected: bool) -> RowFill {
+-    row_fill_for(c.look, quiet(c), active, selected)
++    crate::savannah::glass::fill(c, active, selected)
++        .unwrap_or_else(|| row_fill_for(c.look, quiet(c), active, selected))
+ }
+ 
+ pub fn row_fill_for(look: &Look, quiet: bool, active: bool, selected: bool) -> RowFill {
+diff --git a/crates/ardia-ui/src/sidebar/tab_row.rs b/crates/ardia-ui/src/sidebar/tab_row.rs
+index fc33e376c536b9677caaf02342b763952334a8e6..e4758defa296b557bf7cbcf75056e4b138f8437c 100644
+--- a/crates/ardia-ui/src/sidebar/tab_row.rs
++++ b/crates/ardia-ui/src/sidebar/tab_row.rs
+@@ -113,6 +113,7 @@ pub(crate) fn paint_row(
+     hoverable: bool,
+     lit: Option<bool>,
+ ) -> gpui::Stateful<gpui::Div> {
++    let fill = crate::savannah::glass::under(hoverable && lit == Some(true), fill);
+     let lit_hover = fill.hover.filter(|_| hoverable && lit == Some(true));
+     row.when_some(fill.rest.or(lit_hover), |this, color| this.bg(color))
+         .when_some(fill.border, |this, hairline| {
+@@ -128,6 +129,9 @@ pub(crate) fn paint_row(
+ }
+ 
+ pub fn row_hairline(hairline: row_look::Hairline) -> AnyElement {
++    if let Some(pane) = crate::savannah::glass::pane(&hairline) {
++        return pane;
++    }
+     if hairline.top == hairline.bottom {
+         return selection_hairline(hairline.top, hairline.width).into_any_element();
+     }
 diff --git a/crates/ardia-ui/src/theme_editor.rs b/crates/ardia-ui/src/theme_editor.rs
 index a5c1fa0262b6d1a6789cddcf702f216ac428bc9b..a935c62ea3339a2d733fe04893fb92715dc57ca8 100644
 --- a/crates/ardia-ui/src/theme_editor.rs
@@ -12,15 +61,15 @@ index a5c1fa0262b6d1a6789cddcf702f216ac428bc9b..a935c62ea3339a2d733fe04893fb9271
                  .into_any_element(),
          };
          let picker = div()
-diff --git a/crates/ardia-ui/src/theme_editor/live.rs b/crates/ardia-ui/src/theme_editor/live.rs
-index 4332929ec84be7bc0061138bf8d6904388471014..7afc9ed04141c5f7b7a2b24f96c2b52dfce8f958 100644
---- a/crates/ardia-ui/src/theme_editor/live.rs
-+++ b/crates/ardia-ui/src/theme_editor/live.rs
-@@ -68,6 +68,7 @@ impl LiveTheme {
-         cx: &App,
-         now: std::time::Instant,
-     ) -> bool {
-+        crate::savannah::glass::ground(profile, window);
-         let preview = Self::active(profile, cx).map(|live| &live.treatment);
-         let (Some(treatment), Some(original), Some([w, h, x, y])) =
-             (preview, driver.target().copied(), driver.size())
+diff --git a/crates/ardia-ui/src/window/browser_window.rs b/crates/ardia-ui/src/window/browser_window.rs
+index 506b7dac65b30a4e5b627d97ba86d90d9fb5d1be..ce9c21b2f924f6c392b2c59ffe6c1bd5ab6da31d 100644
+--- a/crates/ardia-ui/src/window/browser_window.rs
++++ b/crates/ardia-ui/src/window/browser_window.rs
+@@ -5645,6 +5645,7 @@ impl BrowserWindowView {
+             self.chrome_recoverable = recoverable;
+         }
+         self.sync_window_title(window);
++        crate::savannah::glass::ground(self.shown_profile.as_str(), window);
+         crate::content::pane_drag::forget_unless_shown(&self.shown_split_panes(), window, cx);
+         self.settle_pending_page_focus(window, cx);
+         let popup = self.host.extension_popup(&self.window_id);

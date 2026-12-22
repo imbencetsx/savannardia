@@ -10,7 +10,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, div, img, prelude::FluentBuilder,
 };
 
-use super::{ALL, SPOOF, UNAVAILABLE, flip_spoof, ours, show_all, spec};
+use super::{ALL, SPOOF, UNAVAILABLE, cut_down, flip_spoof, ours, show_all};
 use crate::icon_picker::symbols::{SymbolWeight, symbol};
 use crate::msg::{MenuTarget, Msg};
 use crate::primitives::controls::{
@@ -50,7 +50,7 @@ pub fn panel(
         return None;
     }
     let p = c.p;
-    let spec = spec(c, tab, data, panel_spec(c, ui, tab, data));
+    let spec = cut_down(c, tab, data, panel_spec(c, ui, tab, data));
     let web = spec.rows.is_some();
     let actions = spec.actions.iter().map(|action| action_tile(c, action));
     let extensions = spec.extensions.iter().map(|item| extension_tile(c, item));
