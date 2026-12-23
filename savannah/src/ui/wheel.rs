@@ -15,8 +15,9 @@ const WHEEL: f32 = 172.0;
 const HANDLE: f32 = 22.0;
 /// How far around a handle still counts as on it.
 const REACH: f32 = 3.0;
-/// The finish beside the wheel, where nothing else gives it a width.
-const BESIDE: f32 = 212.0;
+/// The least the finish needs beside the wheel. With less room, as in the
+/// setup of a new profile, it goes under it.
+const BESIDE: f32 = 196.0;
 
 type Spot = (f64, f64);
 
@@ -338,7 +339,7 @@ pub(super) fn editor(
             if full {
                 this.flex_1().min_w_0()
             } else {
-                this.flex_none().w(px(BESIDE))
+                this.flex_grow(1.0).flex_basis(px(BESIDE)).min_w_0()
             }
         })
         .flex()
@@ -370,7 +371,14 @@ pub(super) fn editor(
         .font_weight(FontWeight::NORMAL)
         .children(choice(e))
         .child(e.swatches())
-        .child(div().flex().gap(px(space::XL)).child(colors).child(beside))
+        .child(
+            div()
+                .flex()
+                .when(!full, |this| this.flex_wrap().justify_center())
+                .gap(px(space::XL))
+                .child(colors)
+                .child(beside),
+        )
         .into_any_element()
 }
 
@@ -432,6 +440,57 @@ mod tests {
         assert!(v.debug_bounds("theme-wheel").is_none());
         assert!(!chosen(id.as_str()));
         assert_eq!(theme(), before);
+    }
+
+    #[gpui::test]
+    fn the_finish_goes_under_the_wheel_in_the_setup_of_a_profile(cx: &mut TestAppContext) {
+        use crate::onboarding::flow::SetupMode;
+        use crate::onboarding::{OnboardingWindowView, Step, parts};
+        use crate::sidebar::motion_clock;
+        use crate::tests::support::OpenWindow;
+
+        CHOICES.take();
+        motion_clock::step_by_hand();
+        cx.update(crate::bind_global_keybindings);
+        let host: Arc<dyn crate::UiHost> = crate::mock::MockUiHost::fresh();
+        let handle = cx
+            .update(|cx| crate::open_onboarding_window(host, cx))
+            .unwrap()
+            .downcast::<OnboardingWindowView>()
+            .unwrap();
+        cx.run_until_parked();
+        handle.with_view(cx, |view, _, _| {
+            choose(view.profile().as_str(), true);
+            view.flow.mode = SetupMode::Custom;
+            view.flow.go_to(Step::Layout, 1);
+        });
+        let mut v = VisualTestContext::from_window(handle.into(), cx);
+        for _ in 0..4 {
+            motion_clock::advance(std::time::Duration::from_secs(1));
+            v.update(|window, _| window.refresh());
+            v.run_until_parked();
+        }
+        motion_clock::run_freely();
+        let mut at = |name| v.debug_bounds(name).expect(name);
+        let column = at("onboarding-actions");
+        let inset = gpui::px(parts::COLUMN_PAD + space::XL);
+        let (left, right) = (column.left() + inset, column.right() - inset);
+        let wheel = at("theme-wheel");
+        for name in [
+            "theme-wheel",
+            "onboarding-theme-intensity",
+            "onboarding-theme-blur",
+            "onboarding-theme-noise",
+            "onboarding-theme-texture",
+            "onboarding-theme-dial",
+        ] {
+            let control = at(name);
+            assert!(
+                control.left() >= left && control.right() <= right,
+                "{name} is cut off: {control:?} in {left:?} to {right:?}"
+            );
+            assert!(name == "theme-wheel" || control.top() > wheel.bottom());
+        }
     }
 
     fn theme(colors: [u32; 2]) -> ProfileTheme {
