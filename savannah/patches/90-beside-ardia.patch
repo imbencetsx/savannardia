@@ -1,5 +1,37 @@
 On Linux, a data folder, window names and a login entry of its own, so it can be there beside an Ardia.
 
+diff --git a/crates/ardia-app/src/cli/folders.rs b/crates/ardia-app/src/cli/folders.rs
+--- a/crates/ardia-app/src/cli/folders.rs
++++ b/crates/ardia-app/src/cli/folders.rs
+@@ -1,6 +1,6 @@
+ use std::path::{Path, PathBuf};
+ 
+-use super::{DEV_BUNDLE_ID, platform, same_folder};
++use super::{DEV_BUNDLE_ID, platform};
+ 
+ pub fn resolved_folder(path: &Path) -> PathBuf {
+     if let Ok(real) = std::fs::canonicalize(path) {
+@@ -71,16 +71,9 @@
+ }
+ 
+ pub fn kept_engine_dir_for(
+-    choice: EngineFolderChoice<'_>,
+-    home: Option<&Path>,
+-    env: &dyn Fn(&str) -> Option<String>,
++    _choice: EngineFolderChoice<'_>,
++    _home: Option<&Path>,
++    _env: &dyn Fn(&str) -> Option<String>,
+ ) -> Option<PathBuf> {
+-    if !choice.linux || choice.scratch || choice.data_dir_from_env {
+-        return None;
+-    }
+-    let earlier = linux_webui_profile(home, env)?;
+-    match choice.named_engine_dir {
+-        Some(named) if !same_folder(named, &earlier) => None,
+-        _ => Some(earlier),
+-    }
++    None
+ }
 diff --git a/crates/ardia-app/src/cli/platform.rs b/crates/ardia-app/src/cli/platform.rs
 index c9084facc897ec31cbe350364010361bd894946e..63630ea045d4b3d845c59660ef7365273cd5f5a1 100644
 --- a/crates/ardia-app/src/cli/platform.rs
