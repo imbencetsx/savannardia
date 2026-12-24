@@ -9,7 +9,7 @@
 #   ./savannah.sh sync [REF]      merge the newest Ardia release (or REF, e.g. upstream/main)
 #   ./savannah.sh check [REF]     do the patches still apply (on REF, before merging it)?
 #   ./savannah.sh build [--fast]  build the app into build/ (--fast: quick, unoptimised)
-#   ./savannah.sh install         put the built app in /Applications
+#   ./savannah.sh install         put the built app in /Applications (Linux: /opt/savannardia)
 #   ./savannah.sh run             open the built app hidden, on a scratch profile (stop: quit it)
 #   ./savannah.sh compile         only see whether it all still compiles (what CI does)
 #   ./savannah.sh test [--rust]   the plugin's and the tool's own tests (--rust: our Rust's too)
@@ -269,6 +269,7 @@ cmd_build() {
   plutil -replace SavannahCommit -string "$(git rev-parse --short HEAD)" "$plist"
   plugin_into "$app/Contents/Resources/Savannah/plugin"
   cp savannah/cli/savannardia "$app/Contents/Resources/Savannah/savannardia"
+  savannah/cli/build.sh "$tree" "$root/build/cli" "$app/Contents/Resources/Savannah/command"
   identity="$(signing_identity)"
   SAVANNAH_IDENTITY="${identity:--}" savannah/terminal/build.sh "$app/Contents/Helpers/Terminal.app" 2>>"$root/build/build.log" || fail "the terminal didn't build: build/build.log"
   codesign --force --sign "${identity:--}" --entitlements "$tree/crates/ardia-app/resources/Ardia.entitlements" "$app" 2>/dev/null
@@ -280,7 +281,7 @@ cmd_build() {
 running() {
   ps -axo pid=,command= | at="$1/Contents/MacOS/" awk '
     { pid = $1; sub(/^ *[0-9]+ +/, "") }
-    index($0, ENVIRON["at"]) == 1 { print pid; found = 1 }
+    index(tolower($0), tolower(ENVIRON["at"])) == 1 { print pid; found = 1 }
     END { exit !found }'
 }
 
@@ -347,7 +348,7 @@ cmd_status() {
   local base; base="$(upstream_base)"
   say "Ardia     $(git show "$base:version.env" | sed -n 's/ARDIA_VERSION=//p') ($(git log -1 --format='%h, %cd' --date=short "$base"))"
   say "newest    $(newest_release || true)"
-  if [[ -d "/Applications/$app_name.app" ]]; then
+  if [[ -n "$(installed_commit)" ]]; then
     say "installed $(installed_commit) (here: $(git rev-parse --short HEAD))"
   else
     say "installed no"
@@ -375,6 +376,8 @@ cmd_replay() {
     say "  $name: held on $held of $index$([[ -s "$scratch/lost" ]] && printf ' (lost before %s)' "$(sort "$scratch/lost" | tail -1)")"
   done
 }
+
+if [[ "$(uname)" == Linux && -f savannah/linux/commands.sh ]]; then . savannah/linux/commands.sh; fi
 
 main() {
   local command="${1:-status}"

@@ -13,8 +13,18 @@ use crate::folder_watch::FolderWatcher;
 use crate::plugins::v3::{discovery, grants::GrantBook};
 use crate::screen_share::Pending;
 
+#[cfg(target_os = "macos")]
 #[path = "terminal.rs"]
 mod terminal;
+#[cfg(target_os = "linux")]
+#[path = "terminal_linux.rs"]
+mod terminal;
+
+/// Beside an Ardia on Linux, where nothing else tells the two apart: its data, and its entry
+/// among what opens at login. `savannah/linux/launch` names the same folder to the engine.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+pub(crate) const FOLDER: &str = "savannardia";
+pub(crate) const AUTOSTART: &str = "savannardia.desktop";
 
 const PLUGIN: &str = "savannah";
 const STAMP: &str = ".savannah-build";
@@ -28,6 +38,7 @@ pub fn prepare(data_dir: &Path) {
     let watcher = FolderWatcher::new(Box::new(|_| settings::reload()));
     watcher.watch(vec![file.to_string_lossy().into_owned()]);
     std::mem::forget(watcher);
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     terminal::prepare(data_dir);
     if let Some(bundled) = bundled_plugin()
         && let Err(problem) = install(&bundled, data_dir)
@@ -56,11 +67,15 @@ pub(crate) fn is_ours(extension: &str) -> bool {
     extension == HELPER
 }
 
-/// `Contents/Resources/Savannah/plugin`, which `savannah.sh build` puts there.
+/// Where `savannah.sh build` puts it: in `Contents/Resources` on a Mac, in
+/// `Resources` beside the program on Linux.
 fn bundled_plugin() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
-    let dir = exe.parent()?.parent()?.join("Resources/Savannah/plugin");
-    dir.join("plugin.json").is_file().then_some(dir)
+    exe.ancestors()
+        .skip(1)
+        .take(2)
+        .map(|dir| dir.join("Resources/Savannah/plugin"))
+        .find(|dir| dir.join("plugin.json").is_file())
 }
 
 fn install(bundled: &Path, data_dir: &Path) -> Result<(), String> {

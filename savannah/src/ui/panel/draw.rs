@@ -18,6 +18,7 @@ use crate::primitives::controls::{
 };
 use crate::primitives::icons::Icon;
 use crate::primitives::list::ListRow;
+use crate::savannah::marks::drawn;
 use crate::scale::px;
 use crate::site::model::{SecurityLevel, SitePanel};
 use crate::site::parts::{Click, SITE_PANEL_WIDTH, emit_click};
@@ -159,6 +160,18 @@ fn grid(tiles: Vec<AnyElement>) -> AnyElement {
 }
 
 fn mark(c: &Chrome, name: &str, size: f32, frame: f32, color: Hsla) -> AnyElement {
+    let size = drawn(size);
+    let frame = frame.max(size);
+    if let Some(ours) = crate::savannah::marks::mark(name, size, color) {
+        return div()
+            .flex_none()
+            .size(px(frame))
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(ours)
+            .into_any_element();
+    }
     symbol(
         c.host.as_ref(),
         name,
@@ -205,7 +218,7 @@ fn action_tile(c: &Chrome, action: &ActionSpec) -> AnyElement {
 
 fn extension_tile(c: &Chrome, item: &ExtensionSpec) -> AnyElement {
     let icon = match &item.icon {
-        Some(icon) => img(Arc::clone(icon)).size(px(15.)).into_any_element(),
+        Some(icon) => img(Arc::clone(icon)).size(px(drawn(15.))).into_any_element(),
         None => mark(c, item.symbol, 13., 20., c.p.text),
     };
     let emit = c.emit.clone();

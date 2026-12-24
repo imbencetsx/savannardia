@@ -24,10 +24,13 @@ test("an empty file gives Savannah's defaults", () => {
 });
 
 test("every switch is on until turned off, under the name native code reads", () => {
-  const native = readFileSync(new URL("../src/theme.rs", import.meta.url), "utf8");
+  const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+  const native = read("../src/theme.rs");
+  const ofPrograms = { terminalNeverAsks: ["../terminal/Agents.swift", "../terminal/linux/src/agents.rs"] };
   for (const name of SWITCHES) {
     assert.deepEqual([readSettings({})[name], readSettings({ [name]: false })[name]], [true, false]);
-    assert.ok(native.includes(`flag("${name}")`), name);
+    for (const path of ofPrograms[name] ?? []) assert.ok(read(path).includes(`"${name}"`), `${path} ${name}`);
+    if (!ofPrograms[name]) assert.ok(native.includes(`flag("${name}")`), name);
   }
 });
 
@@ -227,6 +230,8 @@ test("the page menu and commands offer the same times, separately for each tab",
   const { contributes } = JSON.parse(readFileSync(new URL("../plugin/savannah/plugin.json", import.meta.url)));
   const commands = contributes.commands.map(({ id }) => id).filter((id) => id.startsWith("savannah.reload."));
   assert.deepEqual(intervals.map(([id]) => "savannah.reload." + id).sort(), commands.sort());
+  const linux = readFileSync(new URL("../plugin/savannah/ext/menu.js", import.meta.url), "utf8").match(/for \(const id of (\[.*?\])/)[1];
+  assert.deepEqual(JSON.parse(linux).sort(), intervals.map(([id]) => id).sort());
   const { reloads } = reloading();
   reloads.set("a", 15);
   reloads.set("b", 30);

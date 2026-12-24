@@ -26,7 +26,8 @@ await withTab("https://a.example", async (t) => await t.read())         // a tab
 await listTabs(); const q = await attachTab("part of a title or address");
 ```
 
-- To read, start with `p.read()`. To act, take a snapshot, then use its refs. Actions wait for the page by themselves, so don't sleep or poll.
+- To read, start with `p.read()`. To act, take a snapshot, then use its refs. Actions wait for the page by themselves, so don't sleep or poll. If you must wait, say for what: `await p.waitForSelector(".results")`.
+- Refs like @e5 are of one snapshot. After a click that changes the page, take a new one before you use refs again.
 - `browser_act` runs one command of the browser's own command line instead, such as `here`, `read`, `snapshot -i` or `screenshot`. It is what `savannardia browse ...` is in the user's own terminal, where `savannardia --help` has the rest.
 - Look things up in a tab of your own (`withTab`). Leave the user's tab where it is unless they ask you to go somewhere, and close what you opened.
 

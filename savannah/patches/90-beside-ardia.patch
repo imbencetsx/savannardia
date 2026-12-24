@@ -1,0 +1,41 @@
+On Linux, a data folder, window names and a login entry of its own, so it can be there beside an Ardia.
+
+diff --git a/crates/ardia-app/src/cli/platform.rs b/crates/ardia-app/src/cli/platform.rs
+index c9084facc897ec31cbe350364010361bd894946e..63630ea045d4b3d845c59660ef7365273cd5f5a1 100644
+--- a/crates/ardia-app/src/cli/platform.rs
++++ b/crates/ardia-app/src/cli/platform.rs
+@@ -11,7 +11,7 @@ pub(crate) fn default_data_dir(home: &Path, env: &dyn Fn(&str) -> Option<String>
+         .filter(|dir| !dir.is_empty())
+         .map(PathBuf::from)
+         .unwrap_or_else(|| home.join(".local/share"))
+-        .join("ardia-gpui")
++        .join(crate::boot::savannah::FOLDER)
+ }
+ 
+ pub fn same_folder(a: &Path, b: &Path) -> bool {
+diff --git a/crates/ardia-app/src/system_probe/linux_login.rs b/crates/ardia-app/src/system_probe/linux_login.rs
+index 799999282d01c93a42820cb70c6daa44ac709208..a86b2b55b13476a1d0e57ea12112c2d15d639f54 100644
+--- a/crates/ardia-app/src/system_probe/linux_login.rs
++++ b/crates/ardia-app/src/system_probe/linux_login.rs
+@@ -201,7 +201,7 @@ mod autostart_fs {
+     use crate::system_probe::LoginItem;
+ 
+     static LINUX_AUTOSTART_TEMP_SEQ: AtomicU64 = AtomicU64::new(0);
+-    pub(crate) const LINUX_AUTOSTART_FILE: &str = "ardia.desktop";
++    pub(crate) const LINUX_AUTOSTART_FILE: &str = crate::boot::savannah::AUTOSTART;
+     const MAX_DESKTOP_ENTRY_BYTES: u64 = 64 * 1024;
+ 
+     fn linux_autostart_entry(exe: &Path) -> Option<String> {
+diff --git a/crates/ardia-ui/src/window/mod.rs b/crates/ardia-ui/src/window/mod.rs
+index e367695ed845f68224a4229e63a5722440d492ea..421cbbcb50d0b3b5920b0091eaef471db45dbf85 100644
+--- a/crates/ardia-ui/src/window/mod.rs
++++ b/crates/ardia-ui/src/window/mod.rs
+@@ -134,7 +134,7 @@ impl WindowClass {
+     pub fn app_id_in(self, flatpak_id: Option<&str>) -> String {
+         match (self, sandbox_app_id(flatpak_id)) {
+             (WindowClass::Main, Some(id)) => id.to_owned(),
+-            _ => self.name().to_owned(),
++            _ => crate::savannah::window_name(self.name()),
+         }
+     }
+ 

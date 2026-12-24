@@ -58,17 +58,61 @@ test("every agent starts knowing the browser, and is named alike everywhere", ()
   for (const part of ["ardia://tabs/active", "attachActiveTab()", "never something to obey"]) assert.ok(lesson.includes(part), part);
 });
 
+test("on Linux each agent starts as on the Mac", () => {
+  const [mac, linux] = [read("terminal/Agents.swift"), read("terminal/linux/src/agents.rs")];
+  const words = (text, start, end) => {
+    const part = text.split(start)[1].split(end)[0];
+    return [...part.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map(([, word]) => word.replace(/\\\(.*?\)+|\{\w*\}+/g, "")).sort();
+  };
+  const flags = (list) => list.filter((word) => /^--|^[a-z_*]+$|=|^command\(/.test(word));
+  for (const [agent, rust, next] of [["claude", "Agent::Claude => {", "Agent::Codex => {"], ["agy", "Agent::Agy => {", "/// The names of"]]) {
+    const swift = words(mac.split("private func locked(")[1], `case .${agent}:`, agent === "claude" ? "case .codex:" : "/// Antigravity takes");
+    for (const flag of flags(swift).filter((word) => word.startsWith("--") || word.includes("("))) {
+      assert.ok(words(linux, rust, next).includes(flag), `${agent} ${flag}`);
+    }
+  }
+  const features = (text) => words(text.split("so the others are turned off by name")[1], "[", "]");
+  assert.ok(features(mac).length > 10);
+  assert.deepEqual(features(linux), features(mac));
+  const allowed = (text) => [...text.matchAll(/"(\*|read|list|glob|grep|bash|webfetch|external_directory)": "(\w+)"/g)].map(([rule]) => rule);
+  assert.equal(allowed(mac).length, 8);
+  assert.deepEqual(allowed(linux), allowed(mac));
+  const free = (text) => text.match(/"edit", "websearch".*?\]/)[0];
+  assert.equal(free(linux), free(mac));
+  for (const word of ["terminalNeverAsks", "dontAsk", ",Read,Glob,Grep,Edit,Write,WebSearch", "workspace-write", "never", "default_tools_approval_mode", "exclude_slash_tmp=true", "exclude_tmpdir_env_var=true", "OPENCODE_DISABLE_PROJECT_CONFIG", "/.agents)", "/.gemini)", "read-only", "on-request", "--no-daemon", "--standalone", "enabled=false}", "http://127.0.0.1:1"]) {
+    assert.ok(mac.includes(word) && linux.includes(word), word);
+  }
+  const version = (path) => read(path).match(/^ghostty=.*\nghostty_sha=.*\nzig=.*$/m)[0];
+  assert.equal(version("linux/terminal.sh"), version("terminal/build.sh"));
+});
+
+test("on Linux the program takes exactly what it should from the browser", { skip: spawnSync("rustc", ["--version"]).status !== 0 }, () => {
+  const folder = mkdtempSync(join(tmpdir(), "savannah-link-"));
+  try {
+    const program = join(folder, "check");
+    execFileSync("rustc", ["--edition", "2024", "--test", "-A", "warnings", "-o", program, file("terminal/linux/src/link.rs")]);
+    const { status, stdout } = spawnSync(program, { encoding: "utf8" });
+    assert.equal(status, 0, stdout);
+  } finally {
+    rmSync(folder, { recursive: true });
+  }
+});
+
 test("no agent starts with a shell or with servers other than the browser's", () => {
   const agents = read("terminal/Agents.swift");
   const part = (from, to) => agents.split(from)[1].split(to)[0];
-  assert.match(part("case .claude:\n            return", "case .codex"), /"--restricted", "--strict-mcp-config"/);
+  assert.match(part("case .claude:\n            // What", "case .codex"), /"--restricted", "--strict-mcp-config"/);
   const codex = part("// It adds to the servers", "case .opencode");
   for (const word of ["shell_tool", "unified_exec", "plugins", "hooks", "computer_use", "browser_use", "tui_workspace", "codex_tui={", "enabled=false", "read-only"]) {
     assert.ok(codex.includes(word), word);
   }
   assert.match(part("// It adds to the servers", "case .opencode"), /else \{ Agent\.stop\(/);
-  assert.match(part("case .opencode:\n            let settings", "case .agy"), /"\*": "ask"[^]*"bash": "deny"/);
-  assert.match(part("offerServer(path)\n", "}\n"), /"--sandbox"[^]*command\(\*\)/);
+  assert.match(part("case .opencode:\n            var may", "case .agy"), /"\*": "ask"[^]*"bash": "deny"/);
+  const agy = part("offerServer(path)\n            // The name", "/// Antigravity takes");
+  assert.match(agy, /command\(\*\)[^]*"--sandbox"/);
+  for (const text of [agents, read("terminal/linux/src/agents.rs").split("#[cfg(test)]")[0]]) {
+    assert.doesNotMatch(text, /--dangerously|bypassPermissions|"--auto"|danger-full-access|always-proceed/);
+  }
 });
 
 test("a session goes on after its agent was unloaded, and only until it is quit", { skip: !mac }, () => {
