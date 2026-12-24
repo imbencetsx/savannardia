@@ -1,6 +1,7 @@
-// On Linux the page's right-click menu is Chromium's own, which shows none of Ardia's plugins: this
+// On Linux and Windows the page's right-click menu is Chromium's own, which shows none of Ardia's plugins: this
 // puts Reload Every in it. The choices are those of src/reloads.ts.
-if (savannahModel.normalize().features.onLinux) {
+const hostFeatures = savannahModel.normalize().features;
+if (hostFeatures.onLinux || hostFeatures.onWindows) {
   const reload = "reload";
   const choices = { off: "Off", 1: "Every Minute", 5: "Every 5 Minutes", 15: "Every 15 Minutes", 30: "Every 30 Minutes", 60: "Every Hour" };
   chrome.contextMenus.removeAll(() => {

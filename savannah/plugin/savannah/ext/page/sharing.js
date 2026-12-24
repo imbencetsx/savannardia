@@ -146,7 +146,7 @@ globalThis.savannahPage.sharing = ({ w, d, opt, patch, capture, refresh, cleanup
     marker.style.background = "";
   }
   // Says of a track what the share window was told to say. `report` and
-  // `itself` come from there (`savannah/src/ui/share.rs`), but not on Linux:
+  // `itself` come from there (`savannah/src/ui/share.rs`), but not on Linux or Windows:
   // the window is Chromium's own there, and Spoof Mode's settings say it.
   function disguise(track, ownTab) {
     const surface = capture.report ?? (opt.shareAsTab ? "browser" : "monitor");
@@ -165,8 +165,9 @@ globalThis.savannahPage.sharing = ({ w, d, opt, patch, capture, refresh, cleanup
   const share = devices?.getDisplayMedia;
   if (!share) return;
   // Whether the tab shared is this one: it then has the mark this page was just given.
+  const chromiumPicker = opt.onLinux || opt.onWindows;
   async function sharesItself(track, mark) {
-    if (!opt.onLinux) return capture.itself;
+    if (!chromiumPicker) return capture.itself;
     for (let tries = 0; tries < 5; tries++) {
       const handle = track?.getCaptureHandle?.()?.handle;
       if (handle) return handle === mark;
@@ -179,12 +180,12 @@ globalThis.savannahPage.sharing = ({ w, d, opt, patch, capture, refresh, cleanup
     value: async function (options = {}) {
       if (!w.isSecureContext) throw new DOMException("Sharing requires HTTPS.", "NotAllowedError");
       const mark = String(Math.random());
-      const marked = opt.onLinux;
+      const marked = chromiumPicker;
       if (marked) this.setCaptureHandleConfig?.({ handle: mark, permittedOrigins: [w.location.origin] });
       let stream, ownTab;
       try {
         // Chromium's own window offers nothing but this tab where that is preferred.
-        stream = await share.call(this, { ...options, preferCurrentTab: !opt.onLinux, selfBrowserSurface: "include" });
+        stream = await share.call(this, { ...options, preferCurrentTab: !chromiumPicker, selfBrowserSurface: "include" });
         const [picture] = stream.getVideoTracks();
         ownTab = picture?.getSettings().displaySurface === "browser" && (await sharesItself(picture, mark));
       } finally {

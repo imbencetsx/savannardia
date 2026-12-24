@@ -142,11 +142,10 @@ the user. With no marked branch, find the commit before the `Ardia vX` merge in 
 
 ## The daily check failed
 
-`.github/workflows/savannah.yml` merges the newest release into its own copy every day and on pushes that
-touch our files. So a failure usually means the *next* update needs a repair; the installed app is fine.
+`.github/workflows/savannah.yml` previews the newest release daily. Pushes to main and savannah/ branches and manual runs test the exact checkout. So a failure usually means the *next* update needs a repair; the installed app is fine.
 
 - **patches**: the log names the patch. Merge with `./savannah.sh sync`, then repair it as above.
-- **compile**: same, then `./savannah.sh compile`.
+- **desktop**: inspect the failed platform’s build and launch log. See `savannah/release/README.md` for verification and installation. Only a successful combined candidate run qualifies for internal distribution.
 - **"And so does the Ardia after that"**: an early warning about unreleased Ardia. Nothing to do yet.
 - **quiet** switches Ardia's own workflows off, because they need paid runners. Leave them off.
 

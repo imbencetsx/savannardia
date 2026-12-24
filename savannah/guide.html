@@ -49,7 +49,7 @@ dd{margin:0 0 .85rem}
 </nav>
 <main>
 <section id="start">
-<small>macOS · Owner’s guide</small>
+<small>Desktop · Owner’s guide</small>
 <h1>savannardia</h1>
 <p>Ardia supplies the browser. Savannah adds a few controls and changes how parts of the window look. The trick to keeping up with Ardia is to leave its files untouched on <code>main</code>, the fork’s working branch.</p>
 <p>A patch is a saved edit. At build time the script applies these edits to a separate copy of Ardia. Most just call a function in our folder.</p>
@@ -225,9 +225,9 @@ savannardia mcp uninstall</code></pre>
 </section>
 <section id="ci">
 <h2>What GitHub checks</h2>
-<p><a href="../.github/workflows/savannah.yml">.github/workflows/savannah.yml</a> runs automatically at 05:23 UTC daily, manually from Actions, and on pushes to main touching <code>savannah/</code>, <code>savannah.sh</code>, the workflow or <code>version.env</code>.</p>
-<p>Linux merges the latest release in its own copy, checks patches and runs plugin and script tests. A separate check against <code>upstream/main</code> is an early warning and can fail without blocking the run. After Linux passes, macOS checks compilation. Scheduled runs skip that job when there was no new merge. Nothing gets installed on your Mac.</p>
-<p>GitHub’s standard runners are free for public repositories. Ardia’s own workflows depend on paid runners. The <code>quiet</code> job disables other workflows, including ones imported by future merges.</p>
+<p>The <a href="../.github/workflows/savannah.yml">Savannah workflow</a> tests the exact commit on pushes to main and savannah/ branches and on manual runs. The daily run at 05:23 UTC previews the newest stable Ardia and checks all three desktop builds when it merges a new release.</p>
+<p>The Mac job tests a signed local build. Ubuntu x64 and Windows x64 install and launch their packages on disposable runners. Windows has no AI terminal. The combined candidate download appears only after all three pass. <a href="release/README.md">Verify the packages and install on Linux from a Mac</a>.</p>
+<p>Publication is manual. Windows candidates are unsigned. The daily preview never publishes artifacts.</p>
 </section>
 <section id="limits">
 <h2>Limits worth knowing</h2>
