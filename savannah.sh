@@ -248,8 +248,13 @@ cmd_build() {
   if [[ "${1:-}" == --fast ]]; then flags=(--dev-fast); kind=fast; fi
   if running "$app" >/dev/null; then fail "the last build is still open: ./savannah.sh stop"; fi
   if edited; then say "building build/tree as it stands, with edits that aren't in a patch yet"; else cmd_tree; fi
-  say "building ($kind); the whole log is build/build.log"
-  if ! (cd "$tree" && ARDIACORE_ENGINE_COMMIT="$(upstream_base)" scripts/build-gpui-macos.sh "${flags[@]}" --out "$out") >"$root/build/build.log" 2>&1; then
+  # Ardia's local build uses the Cargo version. Follow its release archive for both the binary and the Mac bundle.
+  local version build_number
+  version="$(sed -n 's/^ARDIA_VERSION=//p' "$tree/version.env")"
+  build_number="$(sed -n 's/^ARDIA_BUILD=//p' "$tree/version.env")"
+  [[ -n "$version" && -n "$build_number" ]] || fail "missing Ardia version or build number in version.env"
+  say "building $version ($kind); the whole log is build/build.log"
+  if ! (cd "$tree" && ARDIA_RELEASE_VERSION="$version" ARDIACORE_ENGINE_COMMIT="$(upstream_base)" scripts/build-gpui-macos.sh "${flags[@]}" --out "$out") >"$root/build/build.log" 2>&1; then
     grep -E -A6 '^(error|build-gpui-macos: )' "$root/build/build.log" | head -60 >&2 || tail -20 "$root/build/build.log" >&2
     fail "the build failed (above). savannah/src is ours; Ardia's side is build/tree"
   fi
@@ -261,6 +266,8 @@ cmd_build() {
   plutil -replace CFBundleIdentifier -string "$bundle_id" "$plist"
   plutil -replace CFBundleName -string "$app_name" "$plist"
   plutil -replace CFBundleDisplayName -string "$app_name" "$plist"
+  plutil -replace CFBundleShortVersionString -string "$version" "$plist"
+  plutil -replace CFBundleVersion -string "$build_number" "$plist"
   # Ardia's updater would put Ardia back over this app. Without a feed it stays off.
   local key
   for key in SUFeedURL SUPublicEDKey SUEnableAutomaticChecks SUAutomaticallyUpdate; do
