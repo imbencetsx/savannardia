@@ -13,13 +13,14 @@ cmd_build() {
   say "building; the whole log is build/build.log"
   cd "$tree"
   : >"$log"
-  library="$(CARGO_INCREMENTAL=0 scripts/linux/build-gpui.sh app-lib --native --profile release 2>>"$log")" || {
+  version="$(sed -n 's/^ARDIA_VERSION=//p' version.env)"
+  [[ -n "$version" ]] || fail "missing Ardia version in version.env"
+  library="$(ARDIA_RELEASE_VERSION="$version" CARGO_INCREMENTAL=0 scripts/linux/build-gpui.sh app-lib --native --profile release 2>>"$log")" || {
     grep -E -A8 '^error' "$log" | head -60 >&2
     fail "the build failed (above, or in build/build.log). savannah/linux/README.md has what it needs"
   }
   engine="$(scripts/linux/fetch-engine.sh --nearest 2>>"$log")" || fail "there is no engine: build/build.log"
   blocker="$(scripts/linux/fetch-ubo.sh 2>>"$log")" || fail "the content blocker couldn't be fetched: build/build.log"
-  version="$(sed -n 's/^ARDIA_VERSION=//p' version.env)"
   rm -rf "$stage"
   mkdir -p "$(dirname "$stage")"
   python3 -I scripts/linux/package.py --out "$engine" --app-lib "$library" --content-blocker "$blocker" \
