@@ -5,6 +5,13 @@ This repo is Ardia (`ardia-browser/ardia`) with our work laid over it. Everythin
 merging without conflicts. Ardia's own process (issues first, videos, CI gates, Kani, parity
 matrix) is for its contributors. Skip it here.
 
+## Pull requests
+
+Use a topic branch and open a pull request against `imbencetsx/savannardia` on `main`.
+Check the target before publishing. `origin` is our fork and `upstream` is Ardia.
+Keep unrelated local commits out of the PR. Include the checks you ran and link the PR
+in your reply. Leave merging to the user unless they ask you to merge.
+
 ## Where a change goes, first that fits
 
 1. **The plugin**, `savannah/plugin/savannah/`: page behaviour, shortcuts, settings, any of Ardia's
