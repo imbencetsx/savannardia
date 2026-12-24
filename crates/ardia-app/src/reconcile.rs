@@ -43,7 +43,7 @@ const BLOCKED_RESTORE_CHROME_HOSTS: &[&str] = &[
     "webuijserror",
 ];
 
-fn engine_restore_url(url: &str) -> String {
+pub(crate) fn engine_restore_url(url: &str) -> String {
     let target = ardia_state::omnibox::url::to_engine_url(url);
     let lower = target.to_ascii_lowercase();
     if let Some(rest) = lower.strip_prefix("chrome://") {
@@ -2224,6 +2224,9 @@ impl AppCoordinator {
         }
         let listed = state.tab(tab.as_str())?;
         let profile = self.resolve_profile(&listed.profile_id)?;
+        if !self.blocker_ready_for_page(&listed.profile_id) {
+            return None;
+        }
         let restore = listed
             .page
             .pending_restore()
@@ -2262,6 +2265,7 @@ impl AppCoordinator {
         ) {
             Ok(engine_tab) => {
                 self.bind_tab_in(tab, engine_tab, window, Some(profile));
+                self.note_page_opened_here(tab, engine_tab);
                 self.note_page_opened(listed);
                 self.tag_for_restore(tab, engine_tab, &listed.profile_id, engine);
                 if let Some(page) = internal {
@@ -2372,6 +2376,9 @@ impl AppCoordinator {
             self.mark_dirty();
             return false;
         };
+        if !self.blocker_ready_for_page(&listed.profile_id) {
+            return false;
+        }
         let state_text = saved
             .as_ref()
             .and_then(|value| value.get("state"))
@@ -2457,6 +2464,7 @@ impl AppCoordinator {
         };
         if let Some(engine_tab) = engine_tab {
             self.bind_tab(tab, engine_tab, &listed.window_id);
+            self.note_page_opened_here(tab, engine_tab);
             if hidden {
                 let _ = engine.note_shown(engine_tab, false);
                 self.park_hidden_page(
@@ -2758,11 +2766,12 @@ impl AppCoordinator {
     pub(crate) fn unbind_tab(&self, tab: &TabId) {
         crate::scroll_zoom::forget_tab(tab);
         let closed = self.store().snapshot().tab(tab.as_str()).is_none();
-        let (engine_tab, share_idle) = {
+        let (engine_tab, share_idle, left_profile) = {
             let mut bridge = self.bridge.lock();
             let engine_tab = bridge.tabs.remove_left(tab);
             bridge.chromium_groups.sessions.remove_left(tab);
-            bridge.tab_bindings.remove(tab);
+            let left_profile =
+                (bridge.tab_bindings.remove(tab)).and_then(|binding| binding.engine_profile());
             if let Some(runtime) = bridge.tab_runtime.get_mut(tab) {
                 runtime.engine = Default::default();
             }
@@ -2792,8 +2801,11 @@ impl AppCoordinator {
                 bridge.lifecycle.forget_tab(tab);
                 share_idle = bridge.share.forget_tab(tab);
             }
-            (engine_tab, share_idle)
+            (engine_tab, share_idle, left_profile)
         };
+        if let Some(left_profile) = left_profile {
+            self.note_profile_without_pages(left_profile);
+        }
         if share_idle {
             crate::screen_capture::clear_thumbs();
         }
@@ -6457,6 +6469,65 @@ mod tests {
     }
 
     #[test]
+    fn a_clicked_new_tab_link_peeks_on_windows_only_when_the_engine_saw_the_click() {
+        const ELSEWHERE: &str = "https://elsewhere.example/";
+        for (opens_in, pinned, clicked, peeks) in [
+            ("peek", false, true, true),
+            ("tab", true, true, true),
+            ("tab", false, true, false),
+            ("peek", true, false, false),
+        ] {
+            let case = format!("opens in {opens_in}, pinned {pinned}, clicked {clicked}");
+            let _scope = crate::control_scope::ControlScope::isolated();
+            let h = SlotApp::build(EngineBackend::Windows, false);
+            h.slots(Vec::new());
+            h.app
+                .dispatch_action(ardia_state::Action::UpdateSettings {
+                    patch: ardia_state::settings::SettingsPatch::new()
+                        .set("newTabLinksOpenIn", opens_in),
+                    from_sync: false,
+                })
+                .expect("the setting is saved");
+            if pinned {
+                h.app
+                    .dispatch_action(ardia_state::Action::SetPin {
+                        tab: h.tab.clone(),
+                        pin: Some(ardia_state::model::TabPin::Row),
+                    })
+                    .expect("the tab is pinned");
+            }
+            let page = h.calls_of("tab.create")[0]["key"]
+                .as_str()
+                .expect("the first tab has a key")
+                .to_owned();
+            let peek = |h: &SlotApp| {
+                let state = h.app.store().snapshot();
+                state
+                    .shown_peek(h.window.as_str())
+                    .and_then(|peek| peek.source_tab_id.clone())
+            };
+            let listed = |h: &SlotApp| {
+                let state = h.app.store().snapshot();
+                state
+                    .window(h.window.as_str())
+                    .map_or(0, |window| window.tab_ids.len())
+            };
+            let before = listed(&h);
+            crate::peek_links::note_mouse_up(0, Instant::now());
+            h.engine_sends(
+                "tab.opened",
+                json!({
+                    "adopt": "ardiacore:81", "url": ELSEWHERE, "foreground": true,
+                    "window": false, "profile": "", "opener": page, "parent": "0",
+                    "fromClick": clicked
+                }),
+            );
+            h.wait_until(|h| peek(h).is_some() || listed(h) > before);
+            assert_eq!(peek(&h), peeks.then(|| h.tab.clone()), "{case}");
+        }
+    }
+
+    #[test]
     fn a_tab_chromium_opens_on_its_own_joins_ardias_tabs_on_linux() {
         let _scope = crate::control_scope::ControlScope::isolated();
         let h = SlotApp::build(EngineBackend::Linux, false);
@@ -8859,6 +8930,10 @@ mod tests {
                     over_new_tab: Some(crate::coordinator::HomeOverNewTab::Committed(1)),
                 },
                 first_page: crate::coordinator::FirstPage::Committed,
+                opened_here: Some(crate::stopped_loads::OpenedHere {
+                    page: ardia_engine::EngineTabId::from_raw(1).unwrap(),
+                    stopped_at: None,
+                }),
             };
             runtime.media_access = Some(ardia_engine::MediaAccess {
                 camera: true,
