@@ -54,13 +54,19 @@ $installed = "$work/installed"
 $setup = Start-Process "$out/savannardia-windows-x64.exe" -Wait -PassThru -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$installed`""
 if ($setup.ExitCode) { throw "Install failed: $($setup.ExitCode)" }
 if (Test-Path "$installed/ardia-update-verify.exe") { throw 'Unexpected stock updater' }
+$smokeData = Join-Path $work 'smoke/scratch-data'
+$fakeLocal = Join-Path $work 'localappdata'
+$me = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+foreach ($privateDir in @($smokeData, $fakeLocal)) {
+    New-Item -ItemType Directory -Path $privateDir -Force | Out-Null
+    & icacls $privateDir /inheritance:r /grant:r "*${me}:(OI)(CI)F" '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
+    if ($LASTEXITCODE) { throw "Could not restrict access to $privateDir" }
+}
 pwsh -NoProfile -File scripts/windows/smoke-gpui.ps1 -App $installed -Out "$work/smoke" -ExpectedVersion $release.ARDIA_VERSION -NoFeatures
 if ($LASTEXITCODE) { throw 'Windows smoke test failed' }
-$grants = Get-Content "$work/smoke/scratch-data/PluginsV3/grants.json" -Raw | ConvertFrom-Json
+$grants = Get-Content "$smokeData/PluginsV3/grants.json" -Raw | ConvertFrom-Json
 if (!$grants.plugins.savannah.enabled) { throw 'Savannah plugin did not start' }
 
-$fakeLocal = Join-Path $work 'localappdata'
-New-Item -ItemType Directory -Path $fakeLocal -Force | Out-Null
 $launchPsi = New-Object System.Diagnostics.ProcessStartInfo
 $launchPsi.FileName = "$installed/Savannardia.exe"
 $launchPsi.UseShellExecute = $false
