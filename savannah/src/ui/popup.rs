@@ -334,7 +334,7 @@ pub(crate) fn place(c: &Chrome, page: Rect, ardia: Placement) -> Placement {
     let tab = c.active.map(|tab| tab.id.clone());
     let under: f32 = [
         tab.clone().map(StageKey::Find),
-        Some(StageKey::Zoom),
+        tab.clone().map(StageKey::Zoom),
         tab.map(StageKey::Handoff),
         Some(StageKey::MeetingAlert),
     ]
