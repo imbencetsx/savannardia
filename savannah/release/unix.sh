@@ -8,7 +8,25 @@ export SAVANNAH_DATA="$work/profile" ARDIA_DATA_DIR="$work/profile"
 mkdir -p dist
 started=false
 cleanup() {
-  if $started; then ./savannah.sh stop; fi
+  if $started; then
+    # Shutdown flushes session files asynchronously. Wait before removing the profile.
+    local pid
+    if [[ "$(uname)" == Linux ]]; then
+      pid=$(cat build/linux/pid)
+    else
+      pid=$(ps -axo pid=,command= | awk -v app="$(pwd -P)/$app/Contents/MacOS/" '
+        { pid = $1; sub(/^ *[0-9]+ +/, "") }
+        index(tolower($0), tolower(app)) == 1 { print pid }')
+    fi
+    ./savannah.sh stop
+    if [[ -n "$pid" ]]; then
+      for _ in {1..100}; do
+        kill -0 "$pid" 2>/dev/null || break
+        sleep 0.2
+      done
+      if kill -0 "$pid" 2>/dev/null; then echo "Scratch browser still running" >&2; exit 1; fi
+    fi
+  fi
   rm -rf "$work"
 }
 trap cleanup EXIT
