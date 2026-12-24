@@ -25,6 +25,8 @@ pwsh -NoProfile -File scripts/windows/dependency-check.ps1 -App $stage
 if ($LASTEXITCODE) { throw 'Missing runtime dependencies' }
 # Stock Ardia's feed must never replace the fork.
 Remove-Item "$stage/ardia-update-verify.exe", "$stage/windows-update.pem"
+rustc -O --edition=2024 --target x86_64-pc-windows-msvc "$root/savannah/windows/launch.rs" -o "$stage/Savannardia.exe"
+if ($LASTEXITCODE) { throw 'Windows launcher compilation failed' }
 $plugin = "$stage/Resources/Savannah/plugin"
 New-Item -ItemType Directory -Path "$stage/Resources/Savannah" -Force | Out-Null
 Copy-Item savannah/plugin/savannah $plugin -Recurse
@@ -56,6 +58,28 @@ pwsh -NoProfile -File scripts/windows/smoke-gpui.ps1 -App $installed -Out "$work
 if ($LASTEXITCODE) { throw 'Windows smoke test failed' }
 $grants = Get-Content "$work/smoke/scratch-data/PluginsV3/grants.json" -Raw | ConvertFrom-Json
 if (!$grants.plugins.savannah.enabled) { throw 'Savannah plugin did not start' }
+
+$fakeLocal = Join-Path $work 'localappdata'
+New-Item -ItemType Directory -Path $fakeLocal -Force | Out-Null
+$launchPsi = New-Object System.Diagnostics.ProcessStartInfo
+$launchPsi.FileName = "$installed/Savannardia.exe"
+$launchPsi.UseShellExecute = $false
+$launchPsi.EnvironmentVariables.Remove('ARDIA_DATA_DIR') | Out-Null
+$launchPsi.EnvironmentVariables['LOCALAPPDATA'] = $fakeLocal
+$launchPsi.EnvironmentVariables['ARDIA_BACKGROUND'] = '1'
+$launched = [System.Diagnostics.Process]::Start($launchPsi)
+$forkProfile = Join-Path $fakeLocal 'savannardia'
+$deadline = (Get-Date).AddSeconds(60)
+while ((Get-Date) -lt $deadline) {
+    if ((Test-Path "$forkProfile/Chromium") -and (Test-Path "$forkProfile/PluginsV3/grants.json")) { break }
+    Start-Sleep -Milliseconds 500
+}
+if (!(Test-Path "$forkProfile/Chromium")) { throw 'Windows shortcut launch did not open savannardia/Chromium' }
+if (!(Test-Path "$forkProfile/PluginsV3/grants.json")) { throw 'Windows shortcut launch did not start Savannah plugin' }
+$forkGrants = Get-Content "$forkProfile/PluginsV3/grants.json" -Raw | ConvertFrom-Json
+if (!$forkGrants.plugins.savannah.enabled) { throw 'Savannah plugin did not start on shortcut launch' }
+Get-Process -Name Ardia -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq (Join-Path $installed 'Ardia.exe') } | Stop-Process -Force
+Start-Sleep -Seconds 2
 
 $uninstall = Start-Process "$installed/Uninstall/unins000.exe" -Wait -PassThru -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
 if ($uninstall.ExitCode -or (Test-Path "$installed/Ardia.exe")) { throw 'Windows uninstall failed' }

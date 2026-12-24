@@ -15,4 +15,4 @@ DisableProgramGroupPage=yes
 [Files]
 Source: "{#Stage}\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 [Icons]
-Name: "{userprograms}\Savannardia"; Filename: "{app}\Ardia.exe"
+Name: "{userprograms}\Savannardia"; Filename: "{app}\Savannardia.exe"; IconFilename: "{app}\Ardia.exe"

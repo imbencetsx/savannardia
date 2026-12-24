@@ -77,3 +77,42 @@ for command in toggleSpoof typeClipboard reload.1; do
   grep -F "savannah.$command " "$work/commands"
 done
 cmp "$resources/plugin/.savannah-build" "$ARDIA_DATA_DIR/Plugins/savannah/.savannah-build"
+if [[ "$(uname)" == Linux ]]; then
+  pid=$(cat build/linux/pid)
+  ./savannah.sh stop
+  for _ in {1..100}; do
+    kill -0 "$pid" 2>/dev/null || break
+    sleep 0.2
+  done
+  if kill -0 "$pid" 2>/dev/null; then echo "Scratch browser still running" >&2; exit 1; fi
+  started=false
+  legacy_home="$work/home"
+  legacy_data="$legacy_home/.local/share/savannardia"
+  mkdir -p "$legacy_home/.config/ardia" "$legacy_home/.local/share"
+  touch "$legacy_home/.config/ardia/Local State"
+  env -u ARDIA_DATA_DIR HOME="$legacy_home" XDG_CONFIG_HOME="$legacy_home/.config" \
+    XDG_DATA_HOME="$legacy_home/.local/share" ARDIA_BACKGROUND=1 \
+    setsid /opt/savannardia/lib/ardia/ardia-launch >"$work/legacy.log" 2>&1 </dev/null &
+  legacy_pid=$!
+  stop_legacy() {
+    kill "$legacy_pid" 2>/dev/null || true
+    for _ in {1..100}; do
+      kill -0 "$legacy_pid" 2>/dev/null || break
+      sleep 0.2
+    done
+    rm -rf "$work"
+  }
+  trap stop_legacy EXIT
+  for _ in {1..60}; do
+    if [[ -S "$legacy_data/ArdiaControl.sock" ]] && [[ -d "$legacy_data/Chromium" ]]; then break; fi
+    sleep 1
+  done
+  test -S "$legacy_data/ArdiaControl.sock"
+  test -d "$legacy_data/Chromium"
+  kill "$legacy_pid" 2>/dev/null || true
+  for _ in {1..100}; do
+    kill -0 "$legacy_pid" 2>/dev/null || break
+    sleep 0.2
+  done
+  if kill -0 "$legacy_pid" 2>/dev/null; then echo "Legacy-profile check browser still running" >&2; exit 1; fi
+fi
