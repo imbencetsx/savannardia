@@ -1,0 +1,74 @@
+# What ./savannah.sh does differently on Linux. It goes to /opt/savannardia, beside an Ardia and never over it.
+
+app=/opt/savannardia
+stage="$root/build/linux/app"
+pid_file="$root/build/linux/pid"
+
+running() { pgrep -f "^$1/lib/ardia/ardia( |\$)"; }
+installed_commit() { cat "$app/COMMIT" 2>/dev/null || true; }
+
+cmd_build() {
+  local version library engine blocker log="$root/build/build.log" ours entry name
+  if edited; then say "building build/tree as it stands, with edits that aren't in a patch yet"; else cmd_tree; fi
+  say "building; the whole log is build/build.log"
+  cd "$tree"
+  : >"$log"
+  library="$(CARGO_INCREMENTAL=0 scripts/linux/build-gpui.sh app-lib --native --profile release 2>>"$log")" || {
+    grep -E -A8 '^error' "$log" | head -60 >&2
+    fail "the build failed (above, or in build/build.log). savannah/linux/README.md has what it needs"
+  }
+  engine="$(scripts/linux/fetch-engine.sh --nearest 2>>"$log")" || fail "there is no engine: build/build.log"
+  blocker="$(scripts/linux/fetch-ubo.sh 2>>"$log")" || fail "the content blocker couldn't be fetched: build/build.log"
+  version="$(sed -n 's/^ARDIA_VERSION=//p' version.env)"
+  rm -rf "$stage"
+  mkdir -p "$(dirname "$stage")"
+  python3 -I scripts/linux/package.py --out "$engine" --app-lib "$library" --content-blocker "$blocker" \
+    --version "$version" --allow-host-glibc --stage-only "$stage" >>"$log" 2>&1 || { tail -5 "$log" >&2; fail "it couldn't be put together: build/build.log"; }
+  cd "$root"
+
+  mv "$stage/lib/ardia/ardia-launch" "$stage/lib/ardia/ardia-launch-base"
+  install -m 0755 savannah/linux/launch "$stage/lib/ardia/ardia-launch"
+  ours="$stage/lib/ardia/Resources/Savannah"
+  plugin_into "$ours/plugin"
+  install -m 0755 savannah/cli/savannardia "$ours/savannardia"
+  savannah/cli/build.sh "$tree" "$root/build/cli" "$ours/command"
+  savannah/linux/terminal.sh "$ours/terminal"
+  for entry in "$stage"/share/applications/ardia*.desktop; do
+    name="$(basename "$entry")"
+    sed -e "s|^Exec=ardia |Exec=$app/lib/ardia/ardia-launch |" -e 's/^Icon=ardia$/Icon=savannardia/' \
+      -e 's/^StartupWMClass=ardia/StartupWMClass=savannardia/' -e "s/^\(Name=.*\)Ardia/\1$app_name/" "$entry" >"$stage/share/applications/savannardia${name#ardia}"
+    rm "$entry"
+  done
+  git rev-parse --short HEAD >"$stage/COMMIT"
+  say "built build/linux/app"
+}
+
+cmd_install() {
+  [[ -f "$stage/COMMIT" ]] || fail "nothing built yet: ./savannah.sh build"
+  if running "$app" >/dev/null; then fail "quit $app_name first, then ./savannah.sh install"; fi
+  sudo savannah/linux/install.sh "$stage"
+  say "installed $app, and its command: savannardia --help"
+}
+
+# From where it is installed: Ubuntu lets Chromium's sandbox start only from there.
+cmd_run() {
+  [[ -x "$app/lib/ardia/ardia-launch" ]] || fail "not installed yet: ./savannah.sh install"
+  local data="${SAVANNAH_DATA:-$HOME/.savannardia-scratch}"
+  mkdir -p "$data" "$(dirname "$pid_file")"
+  [[ -e "$data/onboarding.json" ]] || printf '{"version":1,"startedAt":1,"completedAt":1}' >"$data/onboarding.json"
+  [[ -e "$data/telemetry.json" ]] || printf '{"sharing":false,"installId":null,"decidedAt":1,"askDoneAt":1}' >"$data/telemetry.json"
+  ARDIA_BACKGROUND=1 ARDIA_DATA_DIR="$data" setsid "$app/lib/ardia/ardia-launch" >"$data/run.log" 2>&1 </dev/null &
+  echo $! >"$pid_file"
+  say "running hidden on $data"
+}
+
+cmd_stop() {
+  if [[ -s "$pid_file" ]] && kill "$(cat "$pid_file")" 2>/dev/null; then say "stopped"; else say "it isn't running"; fi
+  rm -f "$pid_file"
+}
+
+cmd_compile() {
+  edited || cmd_tree
+  (cd "$tree" && cargo check -p ardia-app-host --profile dev-fast) || fail "it doesn't compile (above). In savannah/src, follow what Ardia renamed"
+  say "it compiles"
+}

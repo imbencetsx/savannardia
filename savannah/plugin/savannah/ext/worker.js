@@ -1,4 +1,4 @@
-importScripts("model.js", "rules.js");
+importScripts("model.js", "rules.js", "menu.js");
 
 const { normalize, options, matches } = savannahModel;
 const major =

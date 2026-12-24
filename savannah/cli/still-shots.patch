@@ -1,0 +1,32 @@
+Scaled, marked and cropped screenshots copy what is on screen, as plain ones do.
+Ardia's command asks Chromium for them, which squeezes the page on screen into a
+corner for a moment, each time. Drop this once Ardia's own no longer flickers.
+
+--- a/plugins/cli/ts/src/browse/media/commands.ts
++++ b/plugins/cli/ts/src/browse/media/commands.ts
+@@ -508,12 +508,22 @@
+   let clip: Clip = { x: rawFloat(area.x + layout.scrollX), y: rawFloat(area.y + layout.scrollY), width: area.width, height: area.height, scale: scaleForClip };
+   let rows: Annotation[] | null = null;
+   const fast = want.marks || want.annotate;
+-  const captureShot = (fullClip: Clip | null = null) =>
+-    want.full
++  const copied = async (): Promise<Buffer | null> => {
++    const { width, height } = layout.viewport;
++    const onScreen = area.x >= 0 && area.y >= 0 && area.x + area.width <= width && area.y + area.height <= height;
++    const plain = want.fmt === "png" || (want.fmt === "jpeg" && (want.quality === null || (want.quality >= 1 && want.quality <= 100)));
++    const emulated = page.overrides.has("Emulation.setDeviceMetricsOverride") || ctx.state.leases.has("emulation");
++    if (!onScreen || !plain || emulated) return null;
++    const shot = await nativeScreenshot(ctx.state, page, { format: want.fmt === "jpeg" ? "jpeg" : "png", quality: want.fmt === "jpeg" ? want.quality : null, clip: area, scale: scaleForClip });
++    return shot !== null && "bytes" in shot ? Buffer.from(shot.bytes) : null;
++  };
++  const captureShot = async (fullClip: Clip | null = null) =>
++    (want.full ? null : await copied()) ??
++    (want.full
+       ? fullClip !== null
+         ? capturePng(page, false, fullClip, want.fmt, want.quality, 1, true, fast)
+         : capturePng(page, true, null, want.fmt, want.quality, scaleForClip, true, fast)
+-      : capturePng(page, false, clip, want.fmt, want.quality, 1, want.region !== null || want.selector !== null, fast);
++      : capturePng(page, false, clip, want.fmt, want.quality, 1, want.region !== null || want.selector !== null, fast));
+   let fullClip: Clip | null = null;
+   if (fast) {
+     let fullArea: Region | null = null;

@@ -1,0 +1,42 @@
+# savannardia on Linux
+
+It goes to `/opt/savannardia`, beside an installed Ardia. Its data is in `~/.local/share/savannardia`.
+
+| File | What it is |
+| --- | --- |
+| `commands.sh` | what `./savannah.sh` does differently here: build, install, run, stop, compile |
+| `install.sh` | puts a build in `/opt/savannardia`; with `--remove` it takes it out again |
+| `launch` | starts the app on its own data folder |
+| `terminal.sh` | builds the terminal's program, and once Ghostty's library for it (about five minutes) |
+
+## What a build needs
+
+Made on Ubuntu 24.04 (x64), with about 15 GB of free disk space.
+
+- From Ubuntu: `build-essential libxcb1-dev libx11-dev libx11-xcb-dev libxkbcommon-dev
+  libxkbcommon-x11-dev libwayland-dev libfontconfig-dev libfreetype-dev libasound2-dev libssl-dev
+  lld mold binutils zstd xvfb`
+- Rust through `rustup` (the version is in `rust-toolchain.toml`), Node 24, and bun 1.3.14. Newer
+  buns fail on Ardia's command.
+
+apt may update libraries that running services use, and then restarts those services, a remote
+desktop among them. On a machine in use, install these at a quiet moment.
+
+Then: `./savannah.sh build`, `./savannah.sh install`. Later: `./savannah.sh update`.
+
+## What is different from the Mac
+
+- The AI terminal (Ctrl+Super+T) has the same agents, locks, sessions and "Never ask" switch, but the browser draws its
+  words. `terminal/linux/` is its program: it runs the agents, and Ghostty's library in it reads what
+  they write. Only cells and colours come to the browser, and only keys and clicks go back.
+- Find in a page, the page's right-click menu and the window that asks what to share are Chromium's
+  own, as in Ardia here. Our helper extension puts Reload Every in that menu (`ext/menu.js`), and
+  what a share is reported as is chosen in Spoof Mode's settings.
+- The options menu and the agents' right-click menu are drawn by the window, since Liquid Glass is a part of macOS.
+- No updates by itself. Ardia's updater is left out, as on the Mac.
+- The window's buttons stand in the sidebar's first row (`src/ui/lights.rs`), and the app menu at its
+  foot. Settings, Appearance, window buttons "Native" brings back Ardia's own two rows.
+- Shortcuts with ⌃⌘ are Ctrl+Super.
+- Icons are drawn a fifth larger (`src/ui/marks.rs`), since Ardia's drawings have room round them.
+- Over remote desktop from a Mac, everything is soft unless the connection is a dense one:
+  `forcehidpioptimizations:i:1` in the `.rdp` file, "Optimize for Retina displays" in Windows App.

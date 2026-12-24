@@ -1,9 +1,11 @@
 import { call } from "ardia/browser";
 import { command, notify } from "ardia/chrome";
+import { message } from "ardia/extensions";
 import { active, activeChanged, closed, list, updated } from "ardia/tabs";
 import { openPage } from "./page.ts";
-import { createReloads } from "./reloads.ts";
+import { createReloads, intervals } from "./reloads.ts";
 import type { TabState } from "./reloads.ts";
+import { spoofClients } from "./spoof.ts";
 
 /** Whether anything in the frame was changed by the person and not sent. Nothing can be before their first click or key. */
 const TYPED = `(() => {
@@ -68,9 +70,8 @@ export function startReload(): void {
   const say = (title: string, body: string) => void notify(title, body).catch(() => {});
 
   closed.on((tab: { id: string }) => reloads.set(tab.id, null));
-  command.on((event: { command: string }) => {
-    const choice = /^savannah\.reload\.(\w+)$/.exec(event.command)?.[1];
-    if (!choice) return;
+  const choose = (choice: unknown) => {
+    if (!intervals.some(([known]) => known === choice)) return;
     const tab = active();
     if (!tab || !/^(https?|file):/.test(tab.url)) return say("This page can't reload by itself", "Open a website first.");
     const minutes = choice === "off" ? null : Number(choice);
@@ -81,5 +82,10 @@ export function startReload(): void {
       const often = minutes === 1 ? "minute" : minutes === 60 ? "hour" : `${minutes} minutes`;
       say(`Reloading every ${often}`, "Not while the tab is asleep or has unsaved text.");
     } else if (before) say("Reloading stopped", "This tab no longer reloads by itself.");
+  };
+  command.on((event: { command: string }) => choose(/^savannah\.reload\.(\w+)$/.exec(event.command)?.[1]));
+  // The page's menu on Linux (ext/menu.js).
+  message.on(({ client, source, topic, payload }) => {
+    if (topic === "reload-every" && source === "background" && spoofClients().some((ours) => ours.client === client)) choose(payload);
   });
 }

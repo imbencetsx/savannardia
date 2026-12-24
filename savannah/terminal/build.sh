@@ -4,6 +4,7 @@
 # It is drawn by Ghostty's library, which is built from Ghostty's own release
 # once and kept in build/ghostty. To move to a newer Ghostty, change the four
 # lines below: `zig` is what its build.zig.zon asks for (minimum_zig_version).
+# savannah/linux/terminal.sh has the same versions; change both together.
 set -euo pipefail
 
 ghostty=1.4.0

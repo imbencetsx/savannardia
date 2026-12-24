@@ -46,15 +46,15 @@ index ce81fd05d248cb7608fc3fa51545358477d2e66d..2cab57f41dad03459dde3a6f7656b9ef
                          .fills(bar.ink.hover, bar.ink.pressed)
                          .observed_control(crate::press_telemetry::dead_click::SIDEBAR_TOGGLE)
 diff --git a/crates/ardia-ui/src/sidebar/header.rs b/crates/ardia-ui/src/sidebar/header.rs
-index 6b00df596d715789f4242df992c1e1294db471b0..fadb0b9212843cd70ce602f553dcb243a7ca24ca 100644
+index 6b00df596d715789f4242df992c1e1294db471b0..60556ebcdfa79e58c012eae8cccfdd9d63d0ab77 100644
 --- a/crates/ardia-ui/src/sidebar/header.rs
 +++ b/crates/ardia-ui/src/sidebar/header.rs
 @@ -713,6 +713,8 @@ fn header_tools(c: &Chrome, nav: ArcNav) -> Vec<AnyElement> {
      } = nav;
      let right = c.layout.trailing;
      let last = nav_last_center(nav_width(c));
-+    let crate::savannah::nav::Row { toggle: at, last, step } =
-+        crate::savannah::nav::row(c, crate::savannah::nav::Row { toggle: at, last, step }, buttons.len(), plate);
++    let crate::savannah::nav::Row { shown: toggle, toggle: at, last, step, plate, buttons } =
++        crate::savannah::nav::row(c, crate::savannah::nav::Row { shown: toggle, toggle: at, last, step, plate, buttons });
      let y = arc_row_y(c);
      let place = |center, plate| NavPlace {
          left: center - plate / 2.0,

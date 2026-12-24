@@ -4,11 +4,16 @@ import { call } from "ardia/browser";
 import { command, notify } from "ardia/chrome";
 import { active, open, list, updated, closed } from "ardia/tabs";
 import { hostOf, inheritedSite, setSite, spoofChanged, spoofs } from "./schema.ts";
+import { onMac } from "./platform.ts";
+import type { SavannahSettings } from "./schema.ts";
 import type { Settings } from "./settings.ts";
 
 type Tab = { id: string; url?: string | null };
 type Metrics = { width: number; height: number; viewportWidth: number; viewportHeight: number };
 type Lock = { session: number; url: string };
+
+// The Mac's share window tells the page itself, in the middle of a share, so it's no news there.
+const told = ({ spoof }: SavannahSettings) => (onMac ? { ...spoof, shareAs: undefined } : spoof);
 
 // The WebKit bridge also connects, but only the bundled worker applies rules.
 export function spoofClients() {
@@ -113,13 +118,13 @@ export async function startSpoof(settings: Settings): Promise<() => void> {
     }
     waiting.clear();
     for (const { client } of spoofClients()) waiting.add(client);
-    broadcast("spoof", { spoof: settings.get().spoof, revision: ++revision });
+    broadcast("spoof", { spoof: told(settings.get()), revision: ++revision });
   };
   const offConnect = connected.on(publish);
   const offDisconnect = disconnected.on(publish);
-  let last = JSON.stringify(settings.get().spoof);
+  let last = JSON.stringify(told(settings.get()));
   const unsubscribe = settings.onChange((s) => {
-    const next = JSON.stringify(s.spoof);
+    const next = JSON.stringify(told(s));
     if (next === last) return;
     last = next;
     publish();

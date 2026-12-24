@@ -1,0 +1,82 @@
+On Linux, Mac-like lights by default, in the sidebar's own row and not in one above it, and the menu at the sidebar's foot.
+
+diff --git a/crates/ardia-state/src/settings.rs b/crates/ardia-state/src/settings.rs
+index e14056bde60b3d56ff1f958f54cad3a27c45d10f..277f4fd168699237efb6b52214915e03171ad156 100644
+--- a/crates/ardia-state/src/settings.rs
++++ b/crates/ardia-state/src/settings.rs
+@@ -460,7 +460,7 @@ settings! {
+     selected_top_app: "selectedTopApp" => SelectedTopApp = SelectedTopApp::Ring, any, true;
+     element_outlines: "elementOutlines" => bool = true, any, true;
+     interface_style: "interfaceStyle" => InterfaceStyle = InterfaceStyle::Glass, any, true;
+-    window_buttons: "windowButtons" => WindowButtons = WindowButtons::Native, any, false;
++    window_buttons: "windowButtons" => WindowButtons = if cfg!(target_os = "linux") { WindowButtons::TrafficLights } else { WindowButtons::Native }, any, false;
+     glass_tint_with_theme: "glassTintWithTheme" => bool = false, any, true;
+     glass_tint_amount: "glassTintAmount" => f64 = 0.8, fraction, true;
+     app_icon_tint_with_theme: "appIconTintWithTheme" => bool = true, any, false;
+diff --git a/crates/ardia-ui/src/sidebar/footer.rs b/crates/ardia-ui/src/sidebar/footer.rs
+index 5c6e11c48fd9e88cc95c3a56dee0e2cd0aa2222b..3bf00afc9daf4cdb46d7780f1832ed3dedcae09e 100644
+--- a/crates/ardia-ui/src/sidebar/footer.rs
++++ b/crates/ardia-ui/src/sidebar/footer.rs
+@@ -355,6 +355,7 @@ fn footer_side_room_for(c: &Chrome, fit: update_button::Fit) -> f32 {
+         0.0
+     };
+     match (downloads, update > 0.0) {
++        (false, false) if crate::savannah::lights::menu_below(c) => side_room_beside_downloads(),
+         (false, false) => sidebar::INSET,
+         (true, false) => side_room_beside_downloads(),
+         (false, true) => footer_downloads_inset() + update,
+@@ -690,7 +691,7 @@ fn bottom_field_band(c: &Chrome) -> f32 {
+ }
+ 
+ fn dots_band(c: &Chrome) -> f32 {
+-    if dots_shown(c) || (has_downloads(c) && downloads_in_footer(c)) || in_footer_update(c) {
++    if crate::savannah::lights::menu_below(c) || dots_shown(c) || (has_downloads(c) && downloads_in_footer(c)) || in_footer_update(c) {
+         sidebar::FOOTER_HEIGHT
+     } else {
+         0.0
+@@ -803,6 +804,7 @@ fn stock_footer(c: &Chrome, position: f32) -> Option<AnyElement> {
+                         }),
+                 )
+             })
++            .children(crate::savannah::lights::menu(c))
+             .into_any_element(),
+     )
+ }
+diff --git a/crates/ardia-ui/src/sidebar/header.rs b/crates/ardia-ui/src/sidebar/header.rs
+index 60556ebcdfa79e58c012eae8cccfdd9d63d0ab77..76b2334efcce5f6766b72b15d499784a13a8256b 100644
+--- a/crates/ardia-ui/src/sidebar/header.rs
++++ b/crates/ardia-ui/src/sidebar/header.rs
+@@ -670,7 +670,7 @@ fn arc_nav_layout(c: &Chrome, show_incognito: bool) -> ArcNav {
+     let width = nav_width(c);
+     let toggle = shows_arc_toggle(c);
+     let clear = arc_lights_hidden(c);
+-    let native = !clear && crate::window::caption_buttons::platform() == Platform::Mac;
++    let native = !clear && crate::savannah::lights::like_mac();
+     let at = toggle_x(clear);
+     let indicator_left = arc_incognito_left(toggle, at, native);
+     let (buttons, step, plate) = if show_incognito {
+diff --git a/crates/ardia-ui/src/window/caption_buttons.rs b/crates/ardia-ui/src/window/caption_buttons.rs
+index 4cbda924fcadb55a1094ae22aea9e04cb132e351..6287ecfa16fb21daf83ef6f660f4d3577a04301f 100644
+--- a/crates/ardia-ui/src/window/caption_buttons.rs
++++ b/crates/ardia-ui/src/window/caption_buttons.rs
+@@ -375,8 +375,8 @@ fn trailing_placement(shown: Vec<Control>, spot: Spot) -> Placement {
+             } else {
+                 Vec::new()
+             },
+-            header_menu: header,
+-            caption_row: spot == Spot::ArcSidebar,
++            header_menu: header && !crate::savannah::lights::one_row(spot),
++            caption_row: spot == Spot::ArcSidebar && !crate::savannah::lights::one_row(spot),
+             ..Placement::default()
+         };
+     }
+@@ -679,6 +679,9 @@ pub fn traffic_light(
+     dark: bool,
+     close_with: CloseWith,
+ ) -> AnyElement {
++    if crate::savannah::lights::on() {
++        return crate::savannah::lights::light(control, center, dark, close_with);
++    }
+     let selector = control.selector();
+     let art = light_art(control, dark);
+     let pressed_with = std::rc::Rc::clone(&close_with);

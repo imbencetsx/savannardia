@@ -89,6 +89,14 @@ test("independent identity switches preserve native defaults", () => {
   input.features.browserIdentity = false;
   assert.equal(options(normalize(input), "152").identity, null);
   assert.equal(navigationRules([{ host: "example.com" }], null).length, 0);
+  const linux = vm.createContext({ URL, navigator: { platform: "Linux x86_64" } });
+  vm.runInContext(source("model.js"), linux);
+  const { identity } = linux.savannahModel.options(linux.savannahModel.normalize({ browser: "edge", features: { osPlatform: false } }), "152");
+  assert.equal(identity.platform, "Linux x86_64");
+  assert.match(identity.userAgent, /X11; Linux/);
+  const spoof = linux.savannahModel.normalize({ shareAs: "tab" });
+  assert.deepEqual([spoof.features.onLinux, spoof.features.shareAsTab, normalize({ shareAs: "tab" }).features.shareAsTab], [true, true, false]);
+  assert.ok(files(spoof).includes("flags/onLinux.js") && files(spoof).includes("flags/shareAsTab.js"));
 });
 
 test("document-start files reconstruct switches without asynchronous storage", () => {
@@ -172,6 +180,21 @@ test("a shared tab passes for a screen, or for a tab, and its real source stays 
   assert.deepEqual([tab.constructor, tab.getSettings().displaySurface], [BrowserCaptureMediaStreamTrack, "browser"]);
   for (const track of [video, audio, tab])
     assert.equal(JSON.stringify([track.getSettings(), track.getCapabilities(), track.getConstraints()]).includes(real), false);
+  // On Linux the window is Chromium's: it offers everything, and the settings say what to report.
+  let asked, handle;
+  MediaDevices.prototype.setCaptureHandleConfig = (config) => (handle = config.handle ?? handle);
+  BrowserCaptureMediaStreamTrack.prototype.getCaptureHandle = () => ({ handle });
+  delete MediaDevices.prototype.getDisplayMedia;
+  MediaDevices.prototype.getDisplayMedia = async (options) => ((asked = options), new MediaStream());
+  const linux = { tracks: new WeakMap(), active: new Set() };
+  const opt = { screenshare: true, shareAsTab: true, onLinux: true };
+  const there = { ...w, location: { origin: "https://a.example" } };
+  there.top = there;
+  page.savannahPage.sharing({ w: there, opt, patch, capture: linux, refresh() {}, cleanups: new Set() });
+  const [picked] = (await new MediaDevices().getDisplayMedia()).getTracks();
+  assert.equal(asked.preferCurrentTab, false);
+  assert.equal(picked.getSettings().displaySurface, "browser");
+  assert.ok(linux.tracks.get(picked).ownTab);
   const untouched = new MediaStreamTrack("video");
   assert.deepEqual([untouched.label, untouched.getConstraints().deviceId.exact], ["own", real]);
 
