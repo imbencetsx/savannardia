@@ -1,0 +1,28 @@
+Keep Windows profiles separate from stock Ardia, as on Linux.
+
+diff --git a/crates/ardia-app/src/cli/windows.rs b/crates/ardia-app/src/cli/windows.rs
+index 7e1e8963bd98d7f8f883fbf0311edd31ec02a92d..b8c3c66765418cfdd91d119c5ab0c35b80629d33 100644
+--- a/crates/ardia-app/src/cli/windows.rs
++++ b/crates/ardia-app/src/cli/windows.rs
+@@ -15,7 +15,7 @@ pub(crate) fn default_data_dir(home: &Path, env: &dyn Fn(&str) -> Option<String>
+         .filter(|dir| !dir.is_empty())
+         .map(PathBuf::from)
+         .unwrap_or_else(|| home.join("AppData/Local"))
+-        .join("Ardia")
++        .join(crate::boot::savannah::FOLDER)
+ }
+ 
+ pub fn same_folder(a: &Path, b: &Path) -> bool {
+diff --git a/crates/ardia-app/src/system_probe/windows.rs b/crates/ardia-app/src/system_probe/windows.rs
+index ed9628648dd9f0b6001e2925eaee224bd6c4cac9..5dfe1a450738e8bd4adb3612109dc271e252ab30 100644
+--- a/crates/ardia-app/src/system_probe/windows.rs
++++ b/crates/ardia-app/src/system_probe/windows.rs
+@@ -16,7 +16,7 @@ pub use crate::platform::browser_settings::{
+ const WINDOWS_RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+ const WINDOWS_STARTUP_APPROVED_KEY: &str =
+     r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+-const WINDOWS_RUN_VALUE: &str = "Ardia";
++const WINDOWS_RUN_VALUE: &str = crate::boot::savannah::FOLDER;
+ 
+ pub fn login_item_supported() -> bool {
+     true

@@ -1,6 +1,6 @@
 # savannardia
 
-A personal fork of Ardia for macOS and [Linux](linux/README.md). This folder holds the plugin, native views
+A personal fork of Ardia for macOS, [Linux](linux/README.md) and [experimental Windows](release/README.md). This folder holds the plugin, native views
 and small patches that connect them to Ardia at build time.
 
 From the repository root, with your changes committed, run

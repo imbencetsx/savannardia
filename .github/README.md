@@ -1,11 +1,24 @@
 # savannardia
 
-A personal macOS fork of [Ardia](https://github.com/ardia-browser/ardia).
+A desktop fork of [Ardia](https://github.com/ardia-browser/ardia).
 The Ardia team built the browser, including its Rust interface and Chromium engine.
 
 This fork adds adjustable navigation icons, a loading glow, a color wheel
 for profile themes, a compact site panel, Spoof Mode, Type Clipboard and
 timed tab reloads. The changes live in [savannah](../savannah/).
+
+## Desktop builds
+
+| Platform | Package | Status |
+| --- | --- | --- |
+| macOS on Apple silicon | Local app | Build and test on Mac |
+| Ubuntu 24.04 x64 | Installable tarball | Candidate builds on GitHub Actions |
+| Windows x64 | Per-user setup EXE | Experimental, without the AI terminal |
+
+[Check the workflow](https://github.com/imbencetsx/savannardia/actions/workflows/savannah.yml) and [verify both installers](../savannah/release/README.md) before installing.
+Windows candidates are unsigned. The fork has no automatic updater.
+
+**Agent permissions**. The optional Mac and Linux terminal starts agents with **Never ask** enabled by default. They can act in logged-in tabs and browser tools may save files outside the agent folder. Turn this off in Settings → Automations before using untrusted sites. Restart existing agents to apply the change.
 
 ## Build on macOS
 

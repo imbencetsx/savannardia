@@ -99,6 +99,16 @@ test("independent identity switches preserve native defaults", () => {
   assert.ok(files(spoof).includes("flags/onLinux.js") && files(spoof).includes("flags/shareAsTab.js"));
 });
 
+test("Windows preserves its native identity and uses the Chromium share picker", () => {
+  const host = vm.createContext({ URL, navigator: { platform: "Win32" } });
+  vm.runInContext(source("model.js"), host);
+  const spoof = host.savannahModel.normalize({ platform: "macos64", browser: "edge", features: { osPlatform: false }, shareAs: "tab" });
+  const { identity } = host.savannahModel.options(spoof, "152");
+  assert.equal(identity.platform, "Win32");
+  assert.match(identity.userAgent, /Windows NT/);
+  assert.ok(files(spoof).includes("flags/onWindows.js") && files(spoof).includes("flags/shareAsTab.js"));
+});
+
 test("document-start files reconstruct switches without asynchronous storage", () => {
   for (const browser of ["chrome", "firefox", "safari", "edge"]) {
     const config = normalize({

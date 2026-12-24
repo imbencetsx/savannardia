@@ -22,6 +22,7 @@ globalThis.savannahModel = (() => {
   };
   // True in the worker only: a page learns it as a flag, since its own answer may be changed already.
   const onLinux = !!globalThis.navigator?.platform?.startsWith("Linux");
+  const onWindows = !!globalThis.navigator?.platform?.startsWith("Win");
   function normalize(input = {}) {
     const features = {};
     for (const [name, fallback] of Object.entries(defaults)) {
@@ -29,7 +30,8 @@ globalThis.savannahModel = (() => {
       features[name] = typeof value === "boolean" ? value : fallback;
     }
     features.onLinux = onLinux;
-    features.shareAsTab = onLinux && input.shareAs === "tab";
+    features.onWindows = onWindows;
+    features.shareAsTab = (onLinux || onWindows) && input.shareAs === "tab";
     const sites = [];
     for (const site of Array.isArray(input.sites) ? input.sites : []) {
       const host = String(site?.host ?? "")
@@ -72,7 +74,7 @@ globalThis.savannahModel = (() => {
     }
   }
   function options({ features, platform, browser }, major) {
-    if (!features.osPlatform) platform = features.onLinux ? "linux64" : "macos64";
+    if (!features.osPlatform) platform = features.onLinux ? "linux64" : features.onWindows ? "win64" : "macos64";
     if (!features.browserIdentity) browser = "chrome";
     const [token, nav, uadPlatform, platformVersion, os] = platforms[platform];
     const fullVersion = major + ".0.0.0";
