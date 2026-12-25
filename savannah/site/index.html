@@ -71,6 +71,20 @@
       <p class="platform-note for-windows">Experimental · x64</p>
       <p class="platform-note for-linux">Experimental · Ubuntu 24.04, x64</p>
     </div>
+    <details id="build">
+      <summary>How to install</summary>
+      <p data-until><b>Mac.</b> There’s no ready-made download yet. On Apple silicon, with Xcode 26, rustup, Node 24 and pnpm 12, run:</p>
+      <div class="code" data-until>
+<pre><code id="commands">git clone https://github.com/imbencetsx/savannardia.git
+cd savannardia
+pnpm install
+./savannah.sh build
+./savannah.sh install</code></pre>
+        <button type="button" class="btn small" data-from="commands">Copy</button>
+      </div>
+      <p data-tests><b>Windows and Linux.</b> Sign in to GitHub, open the test build and download the <code>savannardia-…</code> file under Artifacts. It holds both, about 500 MB.</p>
+      <p>Windows needs an x64 PC and will warn you, because the build is unsigned. Linux is for Ubuntu 24.04 on x64.</p>
+    </details>
   </div>
   <img class="shot" src="assets/mac-light.webp" width="1920" height="1200" alt="savannardia on a Mac: tabs in an orange sidebar on the left, Wikipedia’s Savanna article on the right" fetchpriority="high">
 </section>
@@ -125,23 +139,6 @@
     <li>Tabs that reload themselves</li>
     <li>uBlock Origin, built in</li>
   </ul>
-</section>
-
-<section class="install" data-t="4" aria-label="Installation help">
-  <details id="build">
-    <summary>How to install</summary>
-    <p data-until><b>Mac.</b> There’s no ready-made download yet. On Apple silicon, with Xcode 26, rustup, Node 24 and pnpm 12, run:</p>
-    <div class="code" data-until>
-<pre><code id="commands">git clone https://github.com/imbencetsx/savannardia.git
-cd savannardia
-pnpm install
-./savannah.sh build
-./savannah.sh install</code></pre>
-      <button type="button" class="btn small" data-from="commands">Copy</button>
-    </div>
-    <p data-tests><b>Windows and Linux.</b> Sign in to GitHub, open the test build and download the <code>savannardia-…</code> file under Artifacts. It holds both, about 500 MB.</p>
-    <p>Windows needs an x64 PC and will warn you, because the build is unsigned. Linux is for Ubuntu 24.04 on x64.</p>
-  </details>
 </section>
 </main>
 

@@ -87,7 +87,6 @@ const hour = (y) => {
   if (p.t === 'sunset') return mix(1, 3, clamp((y - p.top + H * .3) / (p.high - H * 1.1)));
   const next = parts[i + 1], own = +p.t, end = p.top + p.high;
   if (next && next.t === 'sunset') return own;
-  if (own === 4) return mix(3, 4, clamp((eye - p.top) / (H * .7)));
   if (next && +next.t !== own && own < 3) return mix(own, +next.t, clamp((eye - end) / (H * .5) + 1));
   return own;
 };
@@ -101,7 +100,8 @@ const night = $('#night'), front = dunes[3];
 let queued = false;
 const draw = () => {
   queued = false;
-  const y = scrollY, t = hour(y), now = at(t), day = clamp(1 - Math.abs(t - 1) * 2);
+  const y = scrollY, end = clamp(1 - (root.scrollHeight - H - y) / (H * .45));
+  const t = mix(hour(y), 4, end), now = at(t), day = clamp(1 - Math.abs(t - 1) * 2);
   now.sky = blend(now.sky, blend(picks[0], [255, 255, 255], .62), day);
   now.low = blend(now.low, blend(picks[1], [255, 255, 255], .62), day);
   const style = root.style;
@@ -113,7 +113,7 @@ const draw = () => {
   const scene = parts.find((p) => p.t === 'sunset'), left = Math.max(0, y - scene.top - scene.high + H);
   $('#moon').style.transform = `translate(${now.moon[0] * W}px, ${now.moon[1] * H - left}px)`;
   $('#stars').style.opacity = clamp((t - 2.2) * 2) * clamp((3.4 - t) * 4);
-  const hero = parts[0].high, end = clamp(1 - (root.scrollHeight - H - y) / (H * .45)), gone = t < 1 ? clamp(y / (hero * .62)) : t > 2.9 ? 0 : 1;
+  const hero = parts[0].high, gone = t < 1 ? clamp(y / (hero * .62)) : t > 2.9 ? 0 : 1;
   now.up = Math.max(now.up, end);
   for (const d of dunes) {
     const up = now.up * (d === front ? 1 - gone : 1);

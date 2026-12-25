@@ -104,7 +104,7 @@ code, pre { font: 500 .92em/1.7 ui-monospace, "SF Mono", Menlo, Consolas, monosp
 .downloads:has([value="windows"]:checked) .btn.for-windows,
 .downloads:has([value="linux"]:checked) .btn.for-linux { display: inline-flex; }
 
-.color, .tabbar, .rest, .install { text-align: center; }
+.color, .tabbar, .rest { text-align: center; }
 .color p { margin-top: 30px; }
 .wheel { position: relative; width: min(300px, 74vw); margin: 52px auto 0; aspect-ratio: 1; border-radius: 50%; touch-action: none; cursor: crosshair; background: radial-gradient(closest-side, #aaa, transparent), conic-gradient(from 90deg, hsl(0 95% 60%), hsl(60 95% 60%), hsl(120 95% 60%), hsl(180 95% 60%), hsl(240 95% 60%), hsl(300 95% 60%), hsl(360 95% 60%)); box-shadow: 0 0 0 6px rgb(255 255 255 / .6), 0 22px 40px -16px rgb(60 20 0 / .5); }
 .wheel button { position: absolute; width: 40px; height: 40px; margin: -20px; padding: 0; border-radius: 50%; border: 4px solid #fff; background: var(--c); box-shadow: 0 2px 8px rgb(0 0 0 / .35); cursor: grab; touch-action: none; transition: scale .3s var(--spring); }
@@ -140,15 +140,14 @@ code, pre { font: 500 .92em/1.7 ui-monospace, "SF Mono", Menlo, Consolas, monosp
 
 .rest ul { list-style: none; max-width: 760px; margin: 44px auto 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 20px 40px; font-size: 21px; }
 
-.install { padding-top: 45vh; }
-details { max-width: 720px; margin: 0 auto; scroll-margin-top: 12px; }
-summary { width: fit-content; margin: 0 auto; padding: 10px 0; font-size: 18px; cursor: pointer; }
+details { max-width: 720px; margin-top: 6px; scroll-margin-top: 12px; }
+summary { width: fit-content; padding: 8px 0; font-size: 15px; cursor: pointer; }
 details p { margin-top: 18px; font-size: 18px; text-align: left; }
 .code { position: relative; text-align: left; margin-top: 18px; border-radius: 24px; background: #2A1206; color: #FFF1DC; }
 .code pre { padding: 26px 28px; overflow-x: auto; font-size: 17px; }
 .code .btn { position: absolute; right: 14px; bottom: 14px; background: #FFF1DC; color: #2A1206; }
 
-footer { position: relative; z-index: 3; margin-top: 46vh; padding: 0 var(--edge) 26px; text-align: center; color: #FFF1DC; font-size: 16px; }
+footer { position: relative; z-index: 3; margin-top: clamp(140px, 30vh, 300px); padding: 0 var(--edge) 26px; text-align: center; color: #FFF1DC; font-size: 16px; }
 footer p + p { margin-top: 10px; }
 .who { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 32px; font-size: 19px; font-weight: 650; }
 .who a { display: flex; align-items: center; gap: 9px; min-height: 44px; }
