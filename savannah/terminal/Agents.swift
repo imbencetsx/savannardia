@@ -91,6 +91,12 @@ enum Agent: String, CaseIterable {
 
     // MARK: How each is started
 
+    /// How Ghostty starts this program again, to become an agent.
+    static func command(for program: String) -> String {
+        guard program.contains(" ") else { return "direct:\(program) --agent" }
+        return "shell:'\(program.replacingOccurrences(of: "'", with: "'\\''"))' --agent"
+    }
+
     private static let server = "savannardia"
 
     /// Becomes the agent that `SAVANNAH_AGENT` names, in the terminal it is in.
