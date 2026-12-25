@@ -229,8 +229,8 @@ savannardia mcp uninstall</code></pre>
 </section>
 <section id="ci">
 <h2>What GitHub checks</h2>
-<p>The <a href="../.github/workflows/savannah.yml">Savannah workflow</a> tests the exact commit on pushes to main and savannah/ branches and on manual runs. The daily run at 05:23 UTC previews the newest stable Ardia and checks all three desktop builds when it merges a new release.</p>
-<p>The Mac job tests a signed local build. Ubuntu x64 and Windows x64 install and launch their packages on disposable runners. The combined candidate download appears only after all three pass. <a href="release/README.md">Verify the packages and install on Linux from a Mac</a>.</p>
+<p>The <a href="../.github/workflows/savannah.yml">Savannah workflow</a> tests the exact commit on pushes to main and savannah/ branches and on manual runs. The daily run at 05:23 UTC previews the newest stable Ardia and checks the Linux and Windows builds when it merges a new release.</p>
+<p>The Mac is checked here, in minutes: <code>./savannah.sh mac</code> tests it, builds it and opens the app out of its DMG. GitHub builds the Mac app for a release only. Ubuntu x64 and Windows x64 install and launch their packages on disposable runners. The combined candidate download appears for a release or a dry run of one, after all three pass. <a href="release/README.md">Verify the packages and install on Linux from a Mac</a>.</p>
 <p>Publication is manual. Windows candidates are unsigned. The daily preview never publishes artifacts.</p>
 </section>
 <section id="limits">

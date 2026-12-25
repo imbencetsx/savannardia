@@ -1,12 +1,12 @@
 # Release savannardia
 
-The [Savannah workflow](https://github.com/imbencetsx/savannardia/actions/workflows/savannah.yml) builds, tests and packages all three systems. A `savannardia-v…` tag on main makes it put a **draft** release together. You read the draft and publish it.
+The [Savannah workflow](https://github.com/imbencetsx/savannardia/actions/workflows/savannah.yml) builds, tests and packages Linux and Windows on every push. The Mac is checked on your Mac, with `./savannah.sh mac`. A `savannardia-v…` tag on main makes it put a **draft** release together. You read the draft and publish it.
 
 The Mac app is the main one. Windows and Linux ship as **experimental**: they have to install, start, load pages, keep their data apart from a stock Ardia's and uninstall cleanly. Smaller gaps don't hold a release up, but belong under Known limits in the notes.
 
 ## Make a release
 
-1. Change "What's new" in [notes.md](notes.md), merge everything to main, and wait for its green run.
+1. Change "What's new" in [notes.md](notes.md), merge everything to main, wait for its green run, and run `./savannah.sh mac` on it.
 2. On an up to date main:
 
    ```sh
@@ -15,8 +15,8 @@ The Mac app is the main one. Windows and Linux ship as **experimental**: they ha
    ./savannah.sh release --yes   # tags the commit on GitHub
    ```
 
-   It refuses uncommitted files, another branch, a main that differs from GitHub's, a commit without a green run, and one that is released already. The tag is Ardia's version and our own counter, such as `savannardia-v0.2.53-1`, then `-2`.
-3. The tag builds and tests that commit again. Then open [Releases](https://github.com/imbencetsx/savannardia/releases), read the draft, and click **Publish release**, or:
+   It refuses uncommitted files, another branch, a main that differs from GitHub's, a commit without a green run or one that wasn't checked on the Mac, and one that is released already. The tag is Ardia's version and our own counter, such as `savannardia-v0.2.53-1`, then `-2`.
+3. The tag builds and tests that commit again, for all three systems. Then open [Releases](https://github.com/imbencetsx/savannardia/releases), read the draft, and click **Publish release**, or:
 
    ```sh
    gh release edit savannardia-v0.2.53-1 --repo imbencetsx/savannardia --draft=false
@@ -61,12 +61,12 @@ A push to main or a savannah/ branch, or **Run workflow** on that branch, tests 
 | Check | Evidence in the run |
 | --- | --- |
 | Source | The Ardia tag is an ancestor, all patches apply, and the plugin, release and maintenance tests pass. A release's tag fits Ardia's version and is on main. |
-| macOS | Rust and Swift tests, optimized build, exact engine, and the app out of the DMG answering the Savannah commands. |
+| macOS, for a release (and always by `./savannah.sh mac`) | Rust and Swift tests, optimized build, exact engine, and the app out of the DMG answering the Savannah commands. |
 | Ubuntu 24.04 x64 | Exact engine, terminal tests, and both packages installed, opened and removed. |
 | Windows x64 | AI terminal shell smoke test, pinned engine hash, host DLL build, dependency scan, Inno Setup install, version handshake, local page load and enabled Savannah plugin. |
-| Verify release candidates | All four packages and their SHA-256 digests tied to the same Git commit and Ardia version. |
+| Verify release candidates, for a release | All four packages and their SHA-256 digests tied to the same Git commit and Ardia version. |
 
-The combined **savannardia-COMMIT** artifact of a successful run holds the tested packages for 30 days. The separate tested-* uploads are intermediate files. What the compiler makes of unchanged crates is kept between runs (`sccache.sh`), also when a later test fails; a new Ardia starts that again and takes longer. A branch starts from its own last run, or else from main's. A push that only changes the docs builds nothing.
+The **tested-*** artifacts of a run hold its packages for 30 days. A release, or a dry run of one (`gh workflow run savannah.yml -f dry_run=true --ref main`), also gives the combined **savannardia-COMMIT**. A push that changes nothing the app is made of, such as the plugin, a test or an installer, gets the app an earlier run of any branch compiled and tests that ([kept.sh](kept.sh)). Otherwise, what the compiler makes of unchanged crates is kept between runs (`sccache.sh`), also when a later test fails; a new Ardia starts that again and takes longer. A branch starts from its own last run, or else from main's. A push that only changes the docs builds nothing.
 
 ## Use it from your Mac
 

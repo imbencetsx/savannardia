@@ -47,7 +47,8 @@ plugin writes it. Unknown keys are kept by both.
 
 - **Smallest check that can fail first.** Plugin: `node --test savannah/test/plugin.test.mjs`. Our Rust:
   `./savannah.sh compile`, then `test --rust`. Only to look at it: `build --fast`. The full `build` runs once, at
-  the end, for something that will be installed. All the tests still run before a PR.
+  the end, for something that will be installed. All the tests still run before a PR,
+  the Mac's by `./savannah.sh mac` on the commit you push: GitHub builds Windows and Linux only, and the Mac for a release.
 - **Never sleep or poll for a build.** Run it in the background and act when it exits, or wait on its own PID.
   Searching the process list for its name finds the search too. For GitHub, watch the PR instead of asking again.
 - **After two failed guesses, stop building.** Get a trace, a log or a failing test that shows the cause first.
