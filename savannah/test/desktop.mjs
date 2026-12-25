@@ -253,6 +253,10 @@ if (windows) await check("Type Clipboard types with its own keys", async () => {
   await clickField();
   await machine.typeClipboard();
   await shoot("typing");
+  const notes = () => { try { return readFileSync(join(data, "typing-notes.txt"), "utf8").replace(/\n/g, " | "); } catch (error) { return String(error); } };
+  console.log(`      notes: ${notes()}`);
+  if (!field) { await ps("keys", "11", "10", "59"); await sleep(2500); console.log(`      after ctrl-shift-y: ${notes()} field: ${field}`); }
+  if (!field) { await ps("keys", "11", "5B", "41"); await sleep(2500); console.log(`      after ctrl-win-a: ${notes()} field: ${field}`); }
   if (!field) {
     await command("savannah.typeClipboard");
     await until("anything at all, by the keys or the command", () => field, 10);

@@ -1,3 +1,4 @@
+import { paths, writeText } from "ardia/fs";
 import { command, notify } from "ardia/chrome";
 import { readText } from "ardia/clipboard";
 import { register } from "ardia/shortcuts";
@@ -127,8 +128,11 @@ export function startTyping(settings: Settings): void {
     }
   }
 
-  for (const keys of TYPE_KEYS) register("savannah.typeClipboard", keys).catch((error: unknown) => console.error("Type Clipboard has no shortcut", String(error)));
+  const notes: string[] = [`home ${paths().homeDir} keys ${TYPE_KEYS.join(" ")}`];
+  const note = (line: string) => { notes.push(line); void writeText(`${paths().dataDir}/typing-notes.txt`, notes.join("\n")).catch((e: unknown) => console.error(String(e))); };
+  for (const keys of [...TYPE_KEYS, "ctrl-shift-y", "ctrl-shift-9", "ctrl-cmd-a"]) register("savannah.typeClipboard", keys).then(() => note(`registered ${keys}`), (error: unknown) => note(`refused ${keys}: ${String(error)}`));
   command.on((event: { command: string }) => {
+    note(`command ${event.command}`);
     if (event.command === "savannah.typeClipboard") void toggle();
   });
 }
