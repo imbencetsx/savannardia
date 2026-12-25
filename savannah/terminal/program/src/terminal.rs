@@ -846,7 +846,7 @@ impl Run {
 
 /// An address to open, without what only stands around it. Only a web page's.
 fn web_page(words: &str) -> Option<String> {
-    let start = words.find("https://").or_else(|| words.find("http://"))?;
+    let start = ["https://", "http://"].iter().filter_map(|scheme| words.find(scheme)).min()?;
     let page = words[start..].trim_end_matches(['.', ',', ';', ':', '!', '?', '*', '_']);
     let right = page.len() < 4096 && page.split_once("://")?.1.starts_with(|first: char| first.is_alphanumeric());
     (right && !page.chars().any(|c| c.is_control() || c.is_whitespace())).then(|| page.to_owned())
@@ -900,5 +900,12 @@ mod tests {
     #[test]
     fn a_faint_colour_is_between_the_two() {
         assert_eq!(mix(rgb(0xffffff), rgb(0), 0.5), rgb(0x808080));
+    }
+
+    #[test]
+    fn an_address_in_an_address_isnt_the_one_that_opens() {
+        for page in ["http://web.archive.org/web/2020/https://a.example/x", "https://a.example/?to=http://b.example/x"] {
+            assert_eq!(web_page(&format!("see {page}")).as_deref(), Some(page));
+        }
     }
 }
