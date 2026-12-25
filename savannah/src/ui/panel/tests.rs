@@ -128,6 +128,13 @@ fn pressing_the_masks_saves_spoof_mode_and_shows_it(cx: &mut TestAppContext) {
     assert_eq!(native(&browser)["body"]["actions"][1]["on"], false);
     assert_eq!(popover(&browser), Some(Popover::SiteControls));
 
+    // The page is on `www.`, so that is the site saved: the plugin covers no other by it.
+    let browser = open(cx, "https://www.spoofed.example/", true);
+    press(&browser, cx, SPOOF);
+    assert_eq!(native(&browser)["body"]["actions"][1]["on"], true);
+    let sites = crate::savannah::get().spoof_sites.clone();
+    assert_eq!(sites, [("www.spoofed.example".to_owned(), false)]);
+
     let parent = r#"{"spoof":{"sites":[{"host":"spoofed.example","subdomains":true}]}}"#;
     std::fs::write(&file, parent).expect("the settings file");
     ardia_theme::savannah::reload();

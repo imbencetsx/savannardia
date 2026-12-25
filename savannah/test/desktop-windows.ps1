@@ -10,14 +10,17 @@ $classes = 'HKCU:\Software\Classes'
 $clients = 'HKCU:\Software\Clients\StartMenuInternet'
 $login = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $script:failed = $false
+$script:setups = 0
 function Note($line) { Write-Host $line; Add-Content "$Out/installer.txt" $line }
-function Is($what, [scriptblock]$true) {
-    try { $said = & $true } catch { $said = $null; $what += ": $_" }
+function Is($what, [scriptblock]$holds) {
+    try { $said = & $holds } catch { $said = $null; $what += ": $_" }
     if ($said) { Note "ok    $what" } else { Note "FAIL  $what"; $script:failed = $true }
 }
 function Default($key) { (Get-Item -LiteralPath $key).GetValue('') }
 function Run-Setup($program) {
-    $run = Start-Process $program -Wait -PassThru -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=`"$Out\setup.log`""
+    $log = "$Out\setup-$((++$script:setups)).log"
+    $run = Start-Process $program -Wait -PassThru -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=`"$log`""
+    if ($run.ExitCode) { Get-Content $log -Tail 12 | ForEach-Object { Write-Host "      $_" } }
     $run.ExitCode
 }
 function Ours { Get-Process Ardia -ErrorAction SilentlyContinue | Where-Object Path -eq "$app\Ardia.exe" }
@@ -77,10 +80,12 @@ Is 'an upgrade closes it and installs' { (Run-Setup $Setup) -eq 0 -and !(Ours) }
 Is 'and leaves nothing old in our folder' { !(Test-Path "$app\Resources\Savannah\of-an-older-one") -and (Test-Path "$app\Resources\Savannah\plugin\plugin.json") }
 Is 'and is there once' { @(Entry).Count -eq 1 }
 Is 'it is taken out' { (Run-Setup "$app\Uninstall\unins000.exe") -eq 0 }
-foreach ($i in 1..30) { if (!(Test-Path $app)) { break }; Start-Sleep 1 }
+foreach ($i in 1..30) { if (!(Get-ChildItem $app -Recurse -Force -ErrorAction SilentlyContinue)) { break }; Start-Sleep 1 }
 Is 'with all it put here' {
+    # The folder itself may stay behind, empty.
+    if ((Test-Path $app) -and !(Get-ChildItem $app -Recurse -Force)) { Remove-Item $app -Recurse }
     $left = @($app, "$classes\SavannardiaHTM", "$clients\Savannardia", "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Savannardia.lnk") | Where-Object { Test-Path $_ }
-    foreach ($path in $left) { Note "      left: $path $(if ($path -eq $app) { (Get-ChildItem $app -Recurse -File | Select-Object -First 5).FullName })" }
+    foreach ($path in $left) { Note "      left: $path $(if ($path -eq $app) { (Get-ChildItem $app -Recurse -Force | Select-Object -Last 5).FullName })" }
     !$left -and !(Get-ItemProperty $login).savannardia -and !(Get-ItemProperty 'HKCU:\Software\RegisteredApplications').Savannardia -and !(Entry)
 }
 Is 'the profile stays' { Test-Path "$work\savannardia\savannah.json" }

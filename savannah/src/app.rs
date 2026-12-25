@@ -1,6 +1,8 @@
 //! What Savannah does as the app starts: opens its settings, watches them for
 //! changes, and puts its own plugin where Ardia looks for plugins.
 
+#![deny(unsafe_code, unused_must_use, unreachable_patterns)]
+
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -23,8 +25,8 @@ pub(crate) mod icon_stays;
 #[cfg(target_os = "macos")]
 #[path = "terminal.rs"]
 mod terminal;
-#[cfg(target_os = "linux")]
-#[path = "terminal_linux.rs"]
+#[cfg(not(target_os = "macos"))]
+#[path = "terminal_drawn.rs"]
 mod terminal;
 
 /// Beside an Ardia on Linux, where nothing else tells the two apart: its data, and its entry
@@ -57,7 +59,6 @@ pub fn prepare(data_dir: &Path) {
     let watcher = FolderWatcher::new(Box::new(|_| settings::reload()));
     watcher.watch(vec![file.to_string_lossy().into_owned()]);
     std::mem::forget(watcher);
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
     terminal::prepare(data_dir);
     if let Some(bundled) = bundled_plugin()
         && let Err(problem) = install(&bundled, data_dir)
@@ -83,7 +84,7 @@ pub(crate) fn share_starts(
 }
 
 /// Where `savannah.sh build` puts it: in `Contents/Resources` on a Mac, in
-/// `Resources` beside the program on Linux.
+/// `Resources` beside the program on Linux and Windows.
 fn bundled_plugin() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
     exe.ancestors()

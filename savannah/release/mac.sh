@@ -79,11 +79,14 @@ fi
 
 python3 -m venv "$work/venv"
 "$work/venv/bin/pip" install --quiet --disable-pip-version-check dmgbuild==1.6.7 >&2
+# SIGN is there for a release, or trying one. For a look at the app, a quarter larger and six times as fast will do.
+squeeze=ULFO
+[[ -z "${SIGN:-}$certificate" ]] || squeeze=ULMO
 cat >"$work/settings.py" <<'SETTINGS'
 app = defines["app"]
 files = [app]
 symlinks = {"Applications": "/Applications"}
-format = "ULMO"
+format = defines["format"]
 window_rect = ((200, 160), (640, 360))
 default_view = "icon-view"
 show_status_bar = show_tab_view = show_toolbar = show_pathbar = show_sidebar = False
@@ -94,7 +97,7 @@ SETTINGS
 # hdiutil now and then finds its own disk busy.
 for attempt in 1 2 3; do
   rm -f "$dmg"
-  if "$work/venv/bin/dmgbuild" -s "$work/settings.py" -D app="$app" savannardia "$dmg" >&2; then break; fi
+  if "$work/venv/bin/dmgbuild" -s "$work/settings.py" -D app="$app" -D format="$squeeze" savannardia "$dmg" >&2; then break; fi
   [[ $attempt -lt 3 ]] || exit 1
   sleep 10
 done

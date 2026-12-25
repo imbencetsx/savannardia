@@ -3,8 +3,8 @@
 //! while it is closed.
 //!
 //! What runs in it runs in a program of its own (`savannah/terminal`), started the
-//! first time it is opened. On a Mac that draws it too (`native.rs`), on Linux the
-//! browser does (`grid.rs`). This draws the card and the buttons over it.
+//! first time it is opened. On a Mac that draws it too (`native.rs`), elsewhere
+//! the browser does (`grid.rs`). This draws the card and the buttons over it.
 
 use std::cell::RefCell;
 use std::sync::OnceLock;
@@ -28,25 +28,31 @@ use crate::scale::px;
 use crate::window::chrome::Chrome;
 use crate::window::layout::{ChromeLayout, Rect};
 
-#[cfg(any(target_os = "linux", test))]
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+#[cfg(any(not(target_os = "macos"), test))]
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 mod boxes;
-#[cfg(any(target_os = "linux", test))]
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+#[cfg(any(not(target_os = "macos"), test))]
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 mod grid;
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "macos")]
 mod native;
 
-#[cfg(target_os = "linux")]
+#[cfg(not(target_os = "macos"))]
 use grid as place;
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "macos")]
 use native as place;
 pub use place::{Terminal, View};
 #[cfg(target_os = "macos")]
 pub use native::{Act, Make};
 
 /// The key that opens it.
-const KEY: &str = if cfg!(target_os = "macos") { "⌃⌘T" } else { "Ctrl+Super+T" };
+const KEY: &str = if cfg!(target_os = "macos") {
+    "⌃⌘T"
+} else if cfg!(target_os = "windows") {
+    "Ctrl+Win+A"
+} else {
+    "Ctrl+Super+T"
+};
 
 /// As in `savannah/terminal/Agents.swift`, in its order, and by its names, which
 /// `terminalAgents` in the settings has too.
@@ -87,6 +93,10 @@ static KEPT: AtomicI32 = AtomicI32::new(0);
 static PICKED: AtomicI32 = AtomicI32::new(-1);
 /// Whether the terminal was right-clicked, for the next frame to open the menu.
 static ASKED: AtomicBool = AtomicBool::new(false);
+
+/// Whether agents have no way to the browser, as on Windows until Ardia's command is there.
+static BLIND: AtomicBool = AtomicBool::new(false);
+const BLIND_NOTE: &str = "Agents can’t see or use the browser on Windows yet";
 
 #[derive(Default)]
 struct Shown {
@@ -131,6 +141,8 @@ fn toggle(window: isize) {
         shown.opening = open;
         shown.menu = None;
         shown.profile.clear();
+        // Its edge goes with the card, and nothing hears of the drag's end.
+        shown.dragged = None;
     });
     wake();
 }
@@ -202,7 +214,10 @@ pub fn reserve(layout: &mut ChromeLayout, page_full: bool, window: &Window, cx: 
 
 fn here(terminal: &Terminal, window: &Window) -> bool {
     match OPEN_IN.load(Ordering::Relaxed) {
-        0 => false,
+        0 => {
+            SHOWN.with_borrow_mut(|shown| shown.dragged = None);
+            false
+        }
         open => terminal.number(window) == open,
     }
 }
@@ -344,6 +359,10 @@ pub fn card(c: &Chrome, room: Rect, window: &mut Window, cx: &mut App) -> Option
             .flex()
             .flex_col()
             .child(header(c, &mine, picked))
+            .children(BLIND.load(Ordering::Relaxed).then(|| {
+                let note = TextRole::Supporting.apply(div()).flex_none().px(px(14.0)).pb(px(6.0));
+                note.text_color(p.text_secondary).child(BLIND_NOTE)
+            }))
             .child(body)
             .child(edge(c, room))
             .children(drawn_menu(c, room))
@@ -434,7 +453,7 @@ fn menu(host: &dyn UiHost, agent: usize, at: Point<Pixels>, cx: &mut App) {
     .detach();
 }
 
-/// The same menu where the system has none, as on Linux.
+/// The same menu where the system has none.
 fn drawn_menu(c: &Chrome, room: Rect) -> Option<AnyElement> {
     let (agent, at) = SHOWN.with_borrow(|shown| shown.menu)?;
     let p = c.p;
@@ -608,7 +627,7 @@ fn keep_width() {
 
 #[cfg(test)]
 mod tests {
-    use super::Mine;
+    use super::{Mine, SHOWN, toggle, width};
 
     fn mine(chosen: &[&str], installed: i32) -> Mine {
         let chosen: Vec<_> = chosen.iter().map(|name| (*name).to_owned()).collect();
@@ -622,6 +641,14 @@ mod tests {
         assert!(mine(&["agy"], 0b0111).agents.is_empty());
         assert!(mine(&[], 0b1111).agents.is_empty());
         assert!(mine(&["claude"], -1).agents.is_empty());
+    }
+
+    #[test]
+    fn closed_while_its_edge_is_dragged_it_has_the_width_in_the_settings_again() {
+        SHOWN.with_borrow_mut(|shown| shown.dragged = Some(1.0));
+        assert_eq!(width(), 1.0);
+        toggle(0);
+        assert_eq!(width(), crate::savannah::get().terminal_width);
     }
 
     #[test]

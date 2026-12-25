@@ -32,7 +32,10 @@ extension Agent {
         let set = { (name: String) in getenv(name).map { String(cString: $0) } }
         switch self {
         case .claude:
-            let name = String(Agent.folder.map { $0.isASCII && ($0.isLetter || $0.isNumber) ? $0 : "-" })
+            // As it is named in JavaScript, by UTF-16.
+            let name = String(Agent.folder.utf16.map { unit in
+                Unicode.Scalar(unit).map(Character.init).flatMap { $0.isASCII && ($0.isLetter || $0.isNumber) ? $0 : nil } ?? "-"
+            })
             return newest(in: (set("CLAUDE_CONFIG_DIR") ?? home + "/.claude") + "/projects/" + name, "jsonl", since: began)
         case .codex:
             return newest(in: (set("CODEX_HOME") ?? home + "/.codex") + "/sessions", "jsonl", since: began) { file in

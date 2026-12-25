@@ -3,7 +3,7 @@
 //! share window asks, with a row of ours, and the answer goes to the page's
 //! script (`ext/page/sharing.js`) just ahead of the stream.
 
-use ardia_theme::savannah::set_share_as_tab;
+use ardia_theme::savannah::{set_share_as_tab, site_of};
 use ardia_theme::tokens::{TypeSize, space};
 use gpui::{AnyElement, IntoElement, ParentElement, Styled, div};
 
@@ -18,10 +18,8 @@ const WIDTH: f32 = 200.0;
 
 fn spoofed(origin: &str) -> bool {
     let settings = super::get();
-    settings.spoof_shares
-        && settings
-            .spoof_rule(&ardia_state::omnibox::url::host_of(origin))
-            .is_some()
+    let on = |site: String| settings.spoof_rule(&site).is_some();
+    settings.spoof_shares && site_of(origin).is_some_and(on)
 }
 
 /// The row in the share window, for a site Spoof Mode is on for.

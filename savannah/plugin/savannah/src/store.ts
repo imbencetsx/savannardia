@@ -16,8 +16,8 @@ export type SettingsFile = {
   write(text: string): Promise<void>;
 };
 
-export function createStore(file: SettingsFile): Settings & { reload(): Promise<void> } {
-  let current = readSettings({});
+export function createStore(file: SettingsFile, onWindows = false): Settings & { reload(): Promise<void> } {
+  let current = readSettings({}, onWindows);
   let turn: Promise<unknown> = Promise.resolve();
   const listeners = new Set<(settings: SavannahSettings) => void>();
 
@@ -27,7 +27,7 @@ export function createStore(file: SettingsFile): Settings & { reload(): Promise<
     return next;
   };
   const show = (doc: Document) => {
-    const next = readSettings(doc);
+    const next = readSettings(doc, onWindows);
     if (JSON.stringify(next) === JSON.stringify(current)) return;
     current = next;
     for (const listener of [...listeners]) {

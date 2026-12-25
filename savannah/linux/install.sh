@@ -30,14 +30,16 @@ fi
 from="${1:-$(cd "$(dirname "$0")" && pwd)}"
 [[ -f "$from/COMMIT" && -x "$from/lib/ardia/ardia" ]] || { echo "install.sh: $from isn't a built savannardia" >&2; exit 1; }
 
-rm -rf "$app.new" "$app.old"
+# Set aside by one that was stopped between the two moves below.
+[[ -e "$app" || ! -e "$app.old" ]] || mv "$app.old" "$app"
+rm -rf "${app:?}.new" "${app:?}.old"
 mkdir -p "$app.new"
 cp -R --preserve=mode,timestamps,links "$from/lib" "$from/COMMIT" "$app.new/"
 chown -R 0:0 "$app.new"
 chmod -R go-w "$app.new"
 [[ ! -e "$app" ]] || mv "$app" "$app.old"
-mv "$app.new" "$app"
-rm -rf "$app.old"
+mv "$app.new" "$app" || { [[ ! -e "$app.old" ]] || mv "$app.old" "$app"; echo "install.sh: $app couldn't be put in place; the one before is still there" >&2; exit 1; }
+rm -rf "${app:?}.old"
 
 mkdir -p "$(dirname "$command")"
 ln -sfn "$app/lib/ardia/Resources/Savannah/savannardia" "$command"

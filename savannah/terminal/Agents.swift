@@ -7,7 +7,7 @@
 // Within that they work without asking, unless `terminalNeverAsks` is off:
 // with the browser, and with files in their own folder. Never pass a flag that
 // skips every question: those also allow what isn't named here.
-// Linux has the same in linux/src/agents.rs; change both together.
+// Linux and Windows have the same in program/src/agents.rs; change both together.
 
 import Foundation
 
@@ -43,15 +43,19 @@ enum Agent: String, CaseIterable {
 
     /// "Never ask" in the settings. Settings that can't be read count as off.
     private static var neverAsks: Bool {
-        guard let text = FileManager.default.contents(atPath: data + "/savannah.json") else { return true }
+        let file = data + "/savannah.json"
+        guard let text = FileManager.default.contents(atPath: file) else { return access(file, F_OK) != 0 && errno == ENOENT }
         guard let settings = try? JSONSerialization.jsonObject(with: text) as? [String: Any] else { return false }
-        return settings["terminalNeverAsks"] as? Bool ?? true
+        guard let never = settings["terminalNeverAsks"] else { return true }
+        return never as? NSNumber === kCFBooleanTrue
     }
 
     var path: String? {
         for folder in (getenv("PATH").map { String(cString: $0) } ?? "").split(separator: ":") {
             let file = "\(folder)/\(rawValue)"
-            if file.hasPrefix("/"), access(file, X_OK) == 0 { return file }
+            var isFolder: ObjCBool = false
+            if file.hasPrefix("/"), access(file, X_OK) == 0,
+               FileManager.default.fileExists(atPath: file, isDirectory: &isFolder), !isFolder.boolValue { return file }
         }
         return nil
     }
@@ -86,6 +90,12 @@ enum Agent: String, CaseIterable {
     }
 
     // MARK: How each is started
+
+    /// How Ghostty starts this program again, to become an agent.
+    static func command(for program: String) -> String {
+        guard program.contains(" ") else { return "direct:\(program) --agent" }
+        return "shell:'\(program.replacingOccurrences(of: "'", with: "'\\''"))' --agent"
+    }
 
     private static let server = "savannardia"
 
@@ -199,7 +209,10 @@ enum Agent: String, CaseIterable {
         return String(decoding: data ?? Data(), as: UTF8.self)
     }
 
-    /// What a program prints in the time it is given. `end` comes twice, and nothing is waited for after
+    /// The most of what a program prints that is kept.
+    private static let mostSaid = 16 << 20
+
+    /// What a program prints in the time it is given, however much there is still to read. `end` comes twice, and nothing is waited for after
     /// it: what a shell starts in the background may keep its output open for good.
     static func run(_ path: String, _ arguments: [String], patience: Double, until end: String? = nil) -> Data {
         let process = Process(), pipe = Pipe()
@@ -209,15 +222,23 @@ enum Agent: String, CaseIterable {
         process.standardOutput = pipe
         process.standardError = FileHandle.nullDevice
         guard (try? process.run()) != nil else { return Data() }
-        let late = DispatchWorkItem { process.terminate() }
-        DispatchQueue.global().asyncAfter(deadline: .now() + patience, execute: late)
+        let late = Date() + patience
         var output = Data()
-        while case let more = pipe.fileHandleForReading.availableData, !more.isEmpty {
+        while true {
+            // The end of the program isn't the end of what it started, which may hold the pipe for good.
+            var ready = pollfd(fd: pipe.fileHandleForReading.fileDescriptor, events: Int16(POLLIN), revents: 0)
+            let some = poll(&ready, 1, Int32(max(0, late.timeIntervalSinceNow) * 1000))
+            if some < 0, errno == EINTR { continue }
+            guard some > 0, late.timeIntervalSinceNow > 0, output.count < mostSaid else {
+                process.terminate()
+                break
+            }
+            let more = pipe.fileHandleForReading.availableData
+            if more.isEmpty { break }
             output.append(more)
             if let end = end.map({ Data($0.utf8) }), let first = output.range(of: end),
                output.range(of: end, in: first.upperBound..<output.endIndex) != nil { break }
         }
-        late.cancel()
         return output
     }
 }

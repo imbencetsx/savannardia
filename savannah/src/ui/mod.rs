@@ -1,6 +1,8 @@
 //! Savannah's native views. Each patch in `savannah/patches` calls into one
 //! file here and does as little else as it can.
 
+#![deny(unsafe_code, unused_must_use, unreachable_patterns)]
+
 pub mod address;
 pub mod bar;
 pub mod glow;
@@ -11,7 +13,6 @@ pub mod panel;
 pub mod pop;
 pub mod popup;
 pub mod share;
-#[cfg_attr(target_os = "windows", path = "terminal_windows.rs")]
 pub mod terminal;
 
 use ardia_state::extension_rules::ExtensionInstallSource;

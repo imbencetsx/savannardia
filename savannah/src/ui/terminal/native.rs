@@ -1,6 +1,8 @@
 //! The terminal as macOS draws it: a view of its own (`ui/terminal.swift`), which
 //! shows what the terminal program draws and hands it what the user does there.
 
+#![allow(unsafe_code)]
+
 use std::ffi::c_void;
 use std::ptr::NonNull;
 

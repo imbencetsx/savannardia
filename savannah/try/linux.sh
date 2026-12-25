@@ -3,6 +3,8 @@
 set -euo pipefail
 work=${TRY_WORK:?}
 sudo apt-get update -qq
+# The log is ours, not root's.
+# shellcheck disable=SC2024
 sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
   tigervnc-standalone-server xfce4 xfce4-terminal x11-utils dbus-x11 adwaita-icon-theme-full fonts-liberation fonts-noto-color-emoji \
   libvulkan1 mesa-vulkan-drivers libgtk-3-0t64 libnss3 libgbm1 libxss1 libasound2t64 libxkbcommon-x11-0 libx11-xcb1 libfontconfig1 >"$work/apt.log" 2>&1 || { tail -20 "$work/apt.log"; exit 1; }

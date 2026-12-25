@@ -7,6 +7,8 @@ on:
   push:
     branches: [main, "savannah/**"]
     tags: ["savannardia-v*"]
+    # Nothing here is built or tested. A tag always runs.
+    paths-ignore: ["savannah/AGENTS.md", "savannah/README.md", "savannah/guide.html", "savannah/skills/**"]
   schedule:
     - cron: "23 5 * * *"
   workflow_dispatch:
@@ -22,8 +24,9 @@ on:
 permissions:
   contents: read
 
+# A push and a manual run of one branch build the same thing, so the newer takes the older's place.
 concurrency:
-  group: savannah-${{ github.ref }}-${{ github.event_name }}-${{ inputs.try }}
+  group: savannah-${{ github.ref }}-${{ github.event_name == 'schedule' && 'daily' || inputs.dry_run && 'dry' || inputs.try || 'build' }}
   cancel-in-progress: true
 
 env:
@@ -79,8 +82,9 @@ jobs:
       - name: Stay open
         run: node -e "setTimeout(() => {}, Math.min(120, Math.max(5, Number(process.env.TRY_MINUTES) || 30)) * 60000)"
 
-  patches:
-    if: ${{ !inputs.try }}
+  # What has to be known before anything is built. A push has nothing to wait for.
+  first:
+    if: github.event_name == 'schedule' || github.ref_type == 'tag' || inputs.dry_run
     runs-on: ubuntu-latest
     timeout-minutes: 20
     outputs:
@@ -91,16 +95,32 @@ jobs:
           fetch-depth: 0
           filter: blob:none
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
-        with:
-          node-version: 24
       - if: github.ref_type == 'tag'
         name: Refuse a tag for another Ardia, or off main
         run: ./savannah.sh release --check-tag "$GITHUB_REF_NAME"
-      - name: Check the Ardia tag and every patch
+      - if: github.event_name == 'schedule'
+        name: Is there a new Ardia, and does every patch fit it
         id: sync
         run: |
           before="$(git rev-parse HEAD)"
+          ./savannah.sh sync
+          [[ "$(git rev-parse HEAD)" == "$before" ]] || echo merged=yes >>"$GITHUB_OUTPUT"
+
+  patches:
+    if: ${{ !inputs.try }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+      - name: Check the Ardia tag and every patch
+        run: |
           if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
             ./savannah.sh sync
           else
@@ -110,7 +130,6 @@ jobs:
             git merge-base --is-ancestor "v$version" HEAD
           fi
           ./savannah.sh check
-          [[ "$(git rev-parse HEAD)" == "$before" ]] || echo merged=yes >>"$GITHUB_OUTPUT"
       - run: ./savannah.sh test
       - name: And so does the Ardia after that (only to know)
         if: always()
@@ -118,29 +137,34 @@ jobs:
         run: ./savannah.sh check upstream/main
 
   desktop:
-    needs: patches
-    if: github.event_name != 'schedule' || needs.patches.outputs.merged == 'yes'
+    needs: first
+    permissions:
+      contents: read
+      actions: read
+    if: ${{ !cancelled() && !inputs.try && needs.first.result != 'failure' && (github.event_name != 'schedule' || needs.first.outputs.merged == 'yes') }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-24.04
-            platform: linux
-          - os: windows-2025
-            platform: windows
-          - os: macos-26
-            platform: macos
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 180
+        # The Mac's part takes GitHub an hour and a Mac minutes: ./savannah.sh mac. A release is still built here.
+        platform: ${{ fromJSON((github.ref_type == 'tag' || inputs.dry_run) && '["linux", "windows", "macos"]' || '["linux", "windows"]') }}
+    runs-on: ${{ matrix.platform == 'linux' && 'ubuntu-24.04' || matrix.platform == 'windows' && 'windows-2025' || 'macos-26' }}
+    timeout-minutes: 120
     env:
       CARGO_INCREMENTAL: 0
       SCCACHE_DIR: ${{ github.workspace }}/build/sccache
       SCCACHE_CACHE_SIZE: 1500M
-      # It would stop after ten minutes without Rust to compile, which Ghostty's library can take.
+      # Or it stops after ten quiet minutes, and its count with it.
       SCCACHE_IDLE_TIMEOUT: 0
       # Only a release, or trying one, gets to see the signing secrets. There are none yet, see savannah/release/README.md.
       SIGN: ${{ (github.ref_type == 'tag' || inputs.dry_run) && 'yes' || '' }}
     steps:
+      - if: runner.os == 'Linux'
+        name: Start installing Linux build and runtime dependencies
+        run: |
+          nohup bash -c 'sudo apt-get update && sudo apt-get install -y build-essential libxcb1-dev libx11-dev libx11-xcb-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libfontconfig-dev libfreetype-dev libasound2-dev libssl-dev lld mold zstd xvfb xauth dbus-x11 libgtk-3-0t64 libnss3 libgbm1 libxss1 \
+            mesa-vulkan-drivers openbox xdotool xclip imagemagick xdg-utils desktop-file-utils fonts-noto-color-emoji
+            echo $? >"$RUNNER_TEMP/apt.done"' >"$RUNNER_TEMP/apt.log" 2>&1 </dev/null &
+          echo $! >"$RUNNER_TEMP/apt.pid"
       - name: Keep source files byte-identical on Windows
         if: runner.os == 'Windows'
         run: |
@@ -155,35 +179,71 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: 24
-      - name: Prepare the patch stack
+      - if: runner.os != 'macOS' && !env.SIGN
+        name: Was the terminal's library built before
+        id: terminal
         shell: bash
+        env: &ask { GH_TOKEN: "${{ github.token }}" }
+        run: savannah/release/kept.sh get terminal
+      # And with the library there, compile Windows' terminal too: it needs none of the patches, only a compiler no
+      # merge changes. Its test counts processes, so it has the machine to itself, below.
+      - name: Prepare the patch stack, and get the compiler meanwhile
+        shell: bash
+        env:
+          TERMINAL: ${{ runner.os == 'Windows' && github.event_name != 'schedule' && steps.terminal.outputs.found }}
         run: |
           set -euo pipefail
+          { rustc --version; if [[ "$TERMINAL" == yes ]]; then savannah/terminal/program/build.sh build/windows-terminal --compile; fi; } >"$RUNNER_TEMP/terminal.log" 2>&1 & rust=$!
+          [[ "$RUNNER_OS" == Windows ]] || npm install --global bun@1.3.14 & bun=$!
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then ./savannah.sh sync; fi
           ./savannah.sh tree
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+          wait $rust || { cat "$RUNNER_TEMP/terminal.log"; exit 1; }
+          cat "$RUNNER_TEMP/terminal.log"
+          wait $bun
+      - if: runner.os == 'Linux'
+        name: Wait for the Linux dependencies
+        run: |
+          timeout 600 tail --pid="$(cat "$RUNNER_TEMP/apt.pid")" -f /dev/null
+          cat "$RUNNER_TEMP/apt.log"
+          test "$(cat "$RUNNER_TEMP/apt.done")" = 0
+      # A push that changes nothing the app is made of gets the one that was compiled before, and tests that.
+      - if: runner.os != 'macOS' && !env.SIGN
+        name: Was this very app compiled before
+        id: app
+        shell: bash
+        env: *ask
+        run: |
+          savannah/release/kept.sh get app
+          # Every file of Ardia's, in one line, and the rest to compare with another run's.
+          grep -E ' blob ' "$RUNNER_TEMP/kept-app.txt" | sha256sum
+          grep -vE ' blob ' "$RUNNER_TEMP/kept-app.txt" | sed '/^#!/,$d'
+      - if: runner.os != 'macOS' && !env.SIGN
+        name: And the content blocker's lists
+        id: blocker
+        shell: bash
+        env: *ask
+        run: savannah/release/kept.sh get blocker
+      # The newest of this branch, or else of main. Saved at the end, also after a failed test.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        id: kept
+        if: ${{ !steps.app.outputs.found }}
         with:
-          path: |
+          path: &kept |
             ~/.cargo/registry
             ~/.cargo/git
             build/ghostty/library-*
             build/sccache
             build/tree/apps/browser/build-ardiacore/prebuilt-linux-x86_64
             ~/Library/Caches/ardia-engines
-          key: savannah-2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'savannah/linux/terminal.sh', 'savannah/terminal/build.sh', 'version.env') }}
-          restore-keys: savannah-2-${{ runner.os }}-${{ runner.arch }}-
+          key: savannah-3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'savannah/terminal/program/build.sh', 'savannah/terminal/build.sh', 'version.env') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            savannah-3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'savannah/terminal/program/build.sh', 'savannah/terminal/build.sh', 'version.env') }}-
+            savannah-3-${{ runner.os }}-${{ runner.arch }}-
       - name: Keep what the compiler makes of unchanged code
+        if: ${{ !steps.app.outputs.found }}
         shell: bash
         run: savannah/release/sccache.sh
-      - if: runner.os != 'Windows'
-        run: npm install --global bun@1.3.14
-      - if: runner.os == 'Linux'
-        name: Install Linux build and runtime dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential libxcb1-dev libx11-dev libx11-xcb-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libfontconfig-dev libfreetype-dev libasound2-dev libssl-dev lld mold zstd xvfb xauth dbus-x11 libgtk-3-0t64 libnss3 libgbm1 libxss1 \
-            mesa-vulkan-drivers openbox xdotool xclip imagemagick xdg-utils desktop-file-utils fonts-noto-color-emoji
       - if: runner.os == 'Linux'
         name: Build, test the terminal, install, launch and remove the archive and the .deb on X11
         run: dbus-run-session -- xvfb-run -a bash savannah/release/unix.sh
@@ -200,6 +260,12 @@ jobs:
           NOTARY_ISSUER: ${{ env.SIGN && secrets.NOTARY_ISSUER }}
         run: bash savannah/release/unix.sh
       - if: runner.os == 'Windows'
+        name: Build the AI terminal, if it isn't yet, and run a shell in it
+        # It takes a few. A test that waits for good would have the machine for six hours.
+        timeout-minutes: 20
+        shell: bash
+        run: savannah/terminal/program/build.sh build/windows-terminal --test
+      - if: runner.os == 'Windows'
         uses: ./.github/actions/ubo
         with:
           out_dir: ${{ runner.temp }}/gpui-ubo
@@ -213,16 +279,12 @@ jobs:
       - if: runner.os == 'Linux'
         name: Drive the installed app, upgrade it and take it out
         timeout-minutes: 15
-        # New: it only reports until it has passed once on both systems.
-        continue-on-error: true
         run: |
           mkdir -p dist/try && tar -C dist/try -xzf dist/savannardia-linux-x64.tar.gz
           dbus-run-session -- xvfb-run -a -s '-screen 0 1440x900x24' bash savannah/test/desktop-linux.sh dist/try/app dist/screenshots
       - if: runner.os == 'Windows'
         name: Drive the installed app, upgrade it and take it out
         timeout-minutes: 20
-        # New: it only reports until it has passed once on both systems.
-        continue-on-error: true
         run: ./savannah/test/desktop-windows.ps1 dist/savannardia-windows-x64.exe dist/screenshots
       - if: always() && runner.os != 'macOS'
         name: Save the pictures
@@ -232,13 +294,48 @@ jobs:
           path: dist/screenshots
           if-no-files-found: ignore
           retention-days: 30
+      - if: always() && runner.os == 'Windows'
+        name: Save the picture of the terminal in the browser
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: terminal-picture
+          path: ${{ runner.temp }}/savannah/terminal/*.png
+          if-no-files-found: ignore
+          retention-days: 7
+      - if: failure() && runner.os == 'Windows'
+        name: Save the package that failed, to look at
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: failed-windows
+          path: dist/savannardia-*
+          if-no-files-found: ignore
+          retention-days: 3
       - if: failure() && runner.os != 'Windows'
         run: tail -100 build/build.log || true
+      # Also when a test failed on it: the same files would only give the same again.
+      - if: ${{ !cancelled() && steps.app.outputs.name && !steps.app.outputs.found && hashFiles('build/kept/*app_host*') }}
+        name: Keep the app for the next run
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: { name: "${{ steps.app.outputs.name }}", path: "${{ steps.app.outputs.folder }}", retention-days: 14, compression-level: 1, overwrite: true }
+      - if: ${{ !cancelled() && steps.terminal.outputs.name && !steps.terminal.outputs.found && hashFiles('build/ghostty/library-vt-*/licences/ghostty-LICENSE') }}
+        name: Keep the terminal's library
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: { name: "${{ steps.terminal.outputs.name }}", path: "${{ steps.terminal.outputs.folder }}", retention-days: 90, overwrite: true }
+      - if: ${{ !cancelled() && steps.blocker.outputs.name && !steps.blocker.outputs.found && hashFiles('build/kept-blocker/storage.json') }}
+        name: Keep the content blocker's lists
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: { name: "${{ steps.blocker.outputs.name }}", path: "${{ steps.blocker.outputs.folder }}", retention-days: 90, overwrite: true }
       - name: How much of it was kept
+        id: made
         if: always()
         shell: bash
-        # Only to read: what was built and tested is judged above.
-        run: (sccache --show-stats && sccache --stop-server >/dev/null) || true
+        run: savannah/release/sccache.sh --worth-saving
+      # Or when there was nothing to start from: the terminal's library alone takes minutes.
+      - if: always() && steps.kept.outputs.cache-primary-key && (steps.made.outputs.save == 'yes' || !steps.kept.outputs.cache-matched-key)
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: *kept
+          key: ${{ steps.kept.outputs.cache-primary-key }}
       - if: runner.os == 'macOS' && !cancelled()
         name: Save what macOS says about a downloaded copy
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -260,7 +357,7 @@ jobs:
   candidates:
     name: Verify release candidates
     needs: [patches, desktop]
-    if: github.event_name != 'schedule'
+    if: github.ref_type == 'tag' || inputs.dry_run
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -286,7 +383,6 @@ jobs:
   notes:
     name: Put the release together
     needs: candidates
-    if: github.ref_type == 'tag' || inputs.dry_run
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     outputs:
@@ -363,7 +459,8 @@ jobs:
           path: .
       - run: |
           (cd release-files && sha256sum --check SHA256SUMS)
-          if [[ -n "$(gh api --paginate "repos/$GH_REPO/releases" --jq ".[] | select(.tag_name == \"$TAG\") | .id")" ]]; then
+          there=$(gh api --paginate "repos/$GH_REPO/releases" --jq ".[] | select(.tag_name == \"$TAG\") | .id")
+          if [[ -n "$there" ]]; then
             echo "$TAG already has a release. Delete it first if this one should take its place." >&2
             exit 1
           fi
@@ -382,5 +479,10 @@ jobs:
       GH_REPO: ${{ github.repository }}
     steps:
       - run: |
-          gh workflow list --limit 200 --json id,path,name --jq '.[] | select(.path != ".github/workflows/savannah.yml" and (.path | startswith(".github/"))) | "\(.id) \(.name)"' |
-            while read -r id name; do gh workflow disable "$id" && echo "off: $name"; done
+          on=$(gh workflow list --limit 200 --json id,path,name --jq '.[] | select(.path != ".github/workflows/savannah.yml" and (.path | startswith(".github/"))) | "\(.id) \(.name)"')
+          status=0
+          while read -r id name; do
+            [[ -n "$id" ]] || continue
+            if gh workflow disable "$id"; then echo "off: $name"; else status=1; fi
+          done <<<"$on"
+          exit $status

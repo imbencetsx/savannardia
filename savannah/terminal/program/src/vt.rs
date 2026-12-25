@@ -233,8 +233,11 @@ pub const OPT_SCROLLBACK_LINES: c_int = 28;
 pub const OPT_CLIPBOARD_WRITE_MOST: c_int = 39;
 pub const OPT_HOLD: c_int = 41;
 
+pub const GET_COLUMNS: c_int = 1;
 pub const GET_SCREEN: c_int = 6;
 pub const GET_MOUSE_TRACKING: c_int = 11;
+#[cfg(test)]
+pub const GET_SCROLLBACK: c_int = 15;
 pub const GET_SELECTION: c_int = 31;
 pub const GET_MODE: c_int = 37;
 pub const GET_MOUSE_SHAPE: c_int = 41;
@@ -249,6 +252,7 @@ pub const CELL_STYLE: c_int = 2;
 pub const CELL_BG: c_int = 5;
 pub const CELL_FG: c_int = 6;
 pub const CELL_TEXT: c_int = 9;
+pub const RAW_LETTER: c_int = 1;
 pub const RAW_WIDE: c_int = 3;
 
 pub const GESTURE_PRESS: c_int = 0;

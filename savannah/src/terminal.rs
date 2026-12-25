@@ -1,6 +1,8 @@
 //! The app's half of Savannah's terminal: finds its program and the view that
 //! shows it (`ui/terminal.swift`) for the panel in `ui/terminal.rs`.
 
+#![allow(unsafe_code)]
+
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::path::Path;
 

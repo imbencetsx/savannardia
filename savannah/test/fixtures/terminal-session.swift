@@ -4,7 +4,7 @@ import SQLite3
 
 enum Agent: String, CaseIterable {
     case claude, codex, opencode, agy
-    static let home = CommandLine.arguments[1] + "/My data.x/terminal"
+    static let home = CommandLine.arguments[1] + "/My da\u{308}ta🦁.x/terminal"
     static let folder = home + "/files"
     nonisolated(unsafe) static var listed = ""
     func json(_ value: Any) -> String { "\"\(value)\"" }
@@ -36,7 +36,8 @@ enum Agent: String, CaseIterable {
             expect("\(agent) with nothing said", agent.session(""), nil)
         }
 
-        let project = root + "/claude/projects/" + String(Agent.folder.map { $0.isASCII && ($0.isLetter || $0.isNumber) ? $0 : "-" })
+        // As Claude Code names it, in JavaScript: 🦁 is two letters there, and an accent of its own is one.
+        let project = root + "/claude/projects/" + root.map { $0.isLetter || $0.isNumber ? String($0) : "-" }.joined() + "-My-da-ta---x-terminal-files"
         write("\(project)/\(id(1)).jsonl", "", -60, 90)
         write("\(project)/\(id(2)).jsonl", "", 10, 20)
         write("\(project)/\(id(3)).jsonl", "", 11, 30)

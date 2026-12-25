@@ -129,6 +129,8 @@ mod entries {
                 if !entry.contains("\nTryExec=")
                     && let Some(program) = entry.lines().find_map(|line| line.strip_prefix("Exec="))
                     && let Some(program) = program.split(' ').next()
+                    // A quoted one is a part of its path, which would hide the copy for good.
+                    && !program.contains(['"', '\\', '%'])
                 {
                     out += &format!("TryExec={program}\n");
                 }
@@ -140,6 +142,13 @@ mod entries {
     #[cfg(test)]
     mod tests {
         use super::*;
+
+        #[test]
+        fn a_program_with_a_space_in_its_path_doesnt_hide_the_copy() {
+            let copy = |exec: &str| with_icon(&format!("[Desktop Entry]\nExec={exec}\n"), "plum", Path::new("/p.png"));
+            assert!(copy("/opt/x %U").contains("\nTryExec=/opt/x\n"));
+            assert!(!copy("\"/opt/my x/x\" %U").contains("TryExec"));
+        }
 
         #[test]
         fn a_pick_goes_into_the_persons_own_entries_and_default_takes_it_out() {
