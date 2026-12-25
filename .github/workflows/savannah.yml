@@ -242,6 +242,14 @@ jobs:
           path: ${{ runner.temp }}/savannah/terminal/*.png
           if-no-files-found: ignore
           retention-days: 7
+      - if: failure() && runner.os == 'Windows'
+        name: Save the package that failed, to look at
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: failed-windows
+          path: dist/savannardia-*
+          if-no-files-found: ignore
+          retention-days: 3
       - if: failure() && runner.os != 'Windows'
         run: tail -100 build/build.log || true
       - name: How much of it was kept
