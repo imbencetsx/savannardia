@@ -195,6 +195,28 @@ part_save_emptied() {
   is "without an empty patch" "$(ls "$ours/savannah/patches")" "$(printf '10-glow.patch\nBASE')"
 }
 
+# A program that runs first for `tool` when it asks for $1. The body is on stdin; the real one is $real.
+instead() {
+  mkdir -p "$work/bin"
+  { printf '#!/usr/bin/env bash\nreal=%q\n' "$(command -v "$1" || echo false)"; cat; } >"$work/bin/$1"
+  chmod +x "$work/bin/$1"
+  PATH="$work/bin:$PATH"
+}
+
+part_save_unwritable() {
+  start_patched
+  local before; before="$(sums)"
+  swap "$ours/build/tree/src/side.rs" '^item 5$' 'item 5 a'
+  # Like a full disk: the second file it writes there doesn't arrive.
+  instead cp <<'CP'
+[[ "$*" != *patches* ]] || { for to; do :; done; [[ ! -d "$to" ]] || to="$to/$(basename "$1")"; printf half >"$to"; echo "no space left" >&2; exit 1; }
+exec "$real" "$@"
+CP
+  if tool save 15-new; then no "a save that can't write says so"; fi
+  is "and leaves every patch as it was" "$(sums)" "$before"
+  is "and the edit where it was" "$(grep -c '^item 5 a$' "$ours/build/tree/src/side.rs")" 1
+}
+
 parts() { declare -F | sed -n 's/^declare -f part_//p'; }
 
 if [[ $# -gt 0 ]]; then

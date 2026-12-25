@@ -40,7 +40,8 @@ say() { printf '%s\n' "$*"; }
 fail() { printf 'savannah: %s\n' "$*" >&2; exit 1; }
 
 scratch="$(mktemp -d "${TMPDIR:-/tmp}/savannah.XXXXXX")"
-trap 'rm -rf "$scratch"' EXIT
+staged=
+trap 'rm -rf "${scratch:?}" ${staged:+"$staged"}' EXIT
 
 names() { (cd "$patches" && ls ./*.patch 2>/dev/null | sed 's|^\./||; s|\.patch$||' | LC_ALL=C sort); }
 header() { [[ ! -f "$1" ]] || sed '/^diff --git /,$d' "$1"; }
@@ -233,8 +234,12 @@ $(cat "$scratch/marks")"
   done
   [[ "$at" == "$work" ]] || fail "the patches would not give back build/tree as it is; nothing was saved"
   git rev-parse HEAD >"$scratch/new/BASE"
-  cp "$scratch/new/"* "$patches/"
+  # Written beside the old ones first, so that a full disk or Ctrl-C can't leave some old and some new.
+  staged="$(mktemp -d "$patches/.new.XXXXXX")" && cp "$scratch/new/"* "$staged/" || fail "the patches couldn't be written; nothing was saved"
+  trap "" INT TERM HUP
+  mv -f "$staged/"* "$patches/"
   for each in ${gone[@]+"${gone[@]}"}; do rm -f "${patches:?}/${each:?}.patch"; done
+  trap - INT TERM HUP
   rm -f "$fixing"
   quiet=1 compose HEAD
   git -C "$tree" reset -q --mixed "$tip"
