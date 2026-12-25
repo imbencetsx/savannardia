@@ -212,3 +212,18 @@ fn the_cursor_isnt_drawn_over_what_is_above() {
     assert_eq!(shown.cursor, "at 1 2 1");
     close(terminal);
 }
+
+/// As far away as link.rs lets it be, where the smallest cells number more than Ghostty counts to.
+#[test]
+fn a_button_let_go_far_away_is_told_at_the_edge() {
+    let mut terminal = terminal("far", Size { cols: 20, rows: 5, width: 1, height: 1 });
+    terminal.hear(b"\x1b[?1003h\x1b[?1006h");
+    terminal.moved(3, 3, 0);
+    terminal.button(true, 1, 0);
+    terminal.moved(1_000_000, 1_000_000, 0);
+    terminal.moved(-1_000_000, -1_000_000, 0);
+    terminal.button(false, 1, 0);
+    let told = String::from_utf8(terminal.heard.out.take()).unwrap();
+    assert_eq!(told, "\x1b[<35;4;4M\x1b[<0;4;4M\x1b[<32;20;5M\x1b[<32;1;1M\x1b[<0;1;1m");
+    close(terminal);
+}

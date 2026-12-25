@@ -522,7 +522,10 @@ impl Terminal {
     }
 
     fn tell_mouse(&self, action: c_int, button: Option<c_int>, mods: u16, pressed: bool) {
-        let at = vt::MousePosition { x: self.at.0 as f32, y: self.at.1 as f32 };
+        // The encoder ends the program at a cell past the 65,535th, as far outside as that is.
+        let size = self.heard.size.get();
+        let near = |at: i32, cell: u32| i64::from(at).min(i64::from(cell) * 65_535) as f32;
+        let at = vt::MousePosition { x: near(self.at.0, size.width), y: near(self.at.1, size.height) };
         let bytes = encoded(|buf, cap, len| unsafe {
             vt::ghostty_mouse_encoder_setopt_from_terminal(self.mice, self.vt);
             vt::ghostty_mouse_encoder_setopt(self.mice, 3, pointer(&pressed));
