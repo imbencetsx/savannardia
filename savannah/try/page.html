@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>[savannardia] test machine</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; height: 100dvh; display: flex; flex-direction: column; background: #1b1c1e; color: #e8e8ea; font: 13px system-ui, sans-serif; }
+  header { display: flex; gap: 12px; align-items: center; padding: 6px 12px; }
+  #state { flex: 1; }
+  #left { font-variant-numeric: tabular-nums; }
+  button { font: inherit; color: inherit; background: #34363a; border: 0; border-radius: 6px; padding: 5px 10px; }
+  button:hover { background: #43464b; }
+  main { flex: 1; min-height: 0; }
+</style>
+<header>
+  <span id="state" role="status">Connecting…</span>
+  <span>Use Ctrl for shortcuts, and ⌘ for Alt</span>
+  <button id="paste">Send my clipboard</button>
+  <span id="left"></span>
+</header>
+<main id="screen"></main>
+<script type="module">
+  import RFB from "/core/rfb.js";
+  const until = {{until}}, token = location.hash.slice(1);
+  const state = document.querySelector("#state"), left = document.querySelector("#left");
+  let rfb;
+  function connect() {
+    rfb = new RFB(document.querySelector("#screen"), `wss://${location.host}/screen?token=${token}`, { wsProtocols: ["binary"] });
+    rfb.scaleViewport = rfb.resizeSession = true;
+    rfb.background = "#1b1c1e";
+    rfb.addEventListener("connect", () => { state.textContent = "Connected"; rfb.focus(); });
+    rfb.addEventListener("disconnect", () => {
+      if (Date.now() > until) { state.textContent = "This machine is closed"; return; }
+      state.textContent = "Connection lost, or the machine was closed. Trying again…";
+      setTimeout(connect, 2000);
+    });
+  }
+  document.querySelector("#paste").onclick = async () => {
+    try { rfb.clipboardPasteFrom(await navigator.clipboard.readText()); state.textContent = "Sent. Now press Ctrl+V"; } catch { state.textContent = "Your browser didn't allow it"; }
+    rfb.focus();
+  };
+  const tick = () => { left.textContent = `${Math.max(0, Math.ceil((until - Date.now()) / 60000))} min left`; };
+  tick(); setInterval(tick, 5000); connect();
+</script>
+</html>

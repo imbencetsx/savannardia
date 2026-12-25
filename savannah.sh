@@ -11,6 +11,7 @@
 #   ./savannah.sh build [--fast]  build the app into build/ (--fast: quick, unoptimised)
 #   ./savannah.sh install         put the built app in /Applications (Linux: /opt/savannardia)
 #   ./savannah.sh run             open the built app hidden, on a scratch profile (stop: quit it)
+#   ./savannah.sh try windows     use the Windows build from this Mac, on a free GitHub machine (or: linux, stop)
 #   ./savannah.sh compile         only see whether it all still compiles (what CI does)
 #   ./savannah.sh test [--rust]   the plugin's and the tool's own tests (--rust: our Rust's too)
 #
@@ -330,6 +331,8 @@ cmd_update() {
   cmd_install
 }
 
+cmd_try() { node "$root/savannah/try/open.mjs" "$@"; }
+
 # Without Apple's Metal compiler, the app would compile its shaders as it starts. For a check that's the same.
 cmd_compile() {
   local shaders=()
@@ -390,7 +393,7 @@ main() {
   local command="${1:-status}"
   [[ $# -eq 0 ]] || shift
   case "$command" in
-    tree | check | save | fix | sync | compile | build | install | run | stop | update | test | status | replay) "cmd_$command" "$@" ;;
+    tree | check | save | fix | sync | compile | build | install | run | stop | try | update | test | status | replay) "cmd_$command" "$@" ;;
     -h | --help | help) sed -n '2,/^set -euo/p' "$root/savannah.sh" | sed '$d; s/^# \{0,1\}//' ;;
     *) fail "no command '$command'. ./savannah.sh help lists them" ;;
   esac

@@ -1,5 +1,6 @@
 # Pushes and manual builds test the exact checkout. Daily builds preview the next merge.
 name: Savannah
+run-name: ${{ inputs.try && format('Try {0} ({1})', inputs.try, inputs.id) || '' }}
 
 on:
   push:
@@ -7,12 +8,19 @@ on:
   schedule:
     - cron: "23 5 * * *"
   workflow_dispatch:
+    # Leave these empty to build and test. ./savannah.sh try fills them in.
+    inputs:
+      try: { description: "Used by ./savannah.sh try", type: string }
+      build: { description: "Used by ./savannah.sh try", type: string }
+      minutes: { description: "Used by ./savannah.sh try", type: string }
+      key: { description: "Used by ./savannah.sh try", type: string }
+      id: { description: "Used by ./savannah.sh try", type: string }
 
 permissions:
   contents: read
 
 concurrency:
-  group: savannah-${{ github.ref }}-${{ github.event_name }}
+  group: savannah-${{ github.ref }}-${{ github.event_name }}-${{ inputs.try }}
   cancel-in-progress: true
 
 env:
@@ -22,7 +30,54 @@ env:
   GIT_COMMITTER_EMAIL: savannah@localhost
 
 jobs:
+  # Installs the build from an earlier run and shows its desktop to the Mac that asked. Builds nothing.
+  try:
+    if: inputs.try == 'windows' || inputs.try == 'linux'
+    runs-on: ${{ inputs.try == 'windows' && 'windows-2025' || 'ubuntu-24.04' }}
+    timeout-minutes: 150
+    permissions:
+      contents: read
+      actions: read
+    env:
+      TRY_WORK: ${{ github.workspace }}/try-work
+      TRY_KEY: ${{ inputs.key }}
+      TRY_MINUTES: ${{ inputs.minutes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          filter: blob:none
+          sparse-checkout: savannah/try
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: tested-${{ inputs.try }}
+          run-id: ${{ inputs.build }}
+          github-token: ${{ github.token }}
+          path: try-work/package
+      - run: npm install --prefix try-work --ignore-scripts --no-audit --no-fund @novnc/novnc@1.7.0 ws@8.18.3
+      - if: inputs.try == 'linux'
+        timeout-minutes: 10
+        run: bash savannah/try/linux.sh
+      - if: inputs.try == 'windows'
+        timeout-minutes: 10
+        run: ./savannah/try/windows.ps1
+      - name: Put the screen behind an address only that Mac can read
+        timeout-minutes: 5
+        run: node savannah/try/serve.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: address
+          path: try-work/address
+          if-no-files-found: error
+          retention-days: 1
+      - name: Stay open
+        run: node -e "setTimeout(() => {}, Math.min(120, Math.max(5, Number(process.env.TRY_MINUTES) || 30)) * 60000)"
+
   patches:
+    if: ${{ !inputs.try }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     outputs:
@@ -136,7 +191,8 @@ jobs:
           name: tested-${{ matrix.platform }}
           path: dist/savannardia-*
           if-no-files-found: error
-          retention-days: 7
+          # ./savannah.sh try opens these.
+          retention-days: 30
 
   candidates:
     name: Verify release candidates
@@ -165,7 +221,7 @@ jobs:
           retention-days: 30
 
   quiet:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && !inputs.try
     # Workflows that come in with a new Ardia start out on. This turns them off again.
     runs-on: ubuntu-latest
     timeout-minutes: 5
