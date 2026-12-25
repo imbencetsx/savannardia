@@ -7,6 +7,7 @@ From the repository root, with your changes committed, run
 
 ```sh
 ./savannah.sh update
+./savannah.sh try windows   # use the Windows or Linux build from the Mac
 ```
 
 This merges the latest stable Ardia release and installs the updated app.

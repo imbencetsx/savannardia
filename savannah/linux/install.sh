@@ -60,7 +60,7 @@ PROFILE
 fi
 
 # Without one of these the app starts and closes again without a word.
-missing=$(LD_LIBRARY_PATH="$app/lib/ardia" ldd "$app/lib/ardia/ardia" "$app/lib/ardia/libardia_app.so" 2>/dev/null | awk '/not found/ && !seen[$1]++ { print "  " $1 }')
+missing=$({ LD_LIBRARY_PATH="$app/lib/ardia" ldd "$app/lib/ardia/ardia" "$app/lib/ardia/libardia_app.so" 2>/dev/null || true; } | awk '/not found/ && !seen[$1]++ { print "  " $1 }')
 if [[ -n "$missing" ]]; then
   echo "install.sh: installed, but it can't open until this computer has:
 $missing
