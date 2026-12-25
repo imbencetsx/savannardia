@@ -126,6 +126,70 @@ fn written(chance: &mut Chance) -> Vec<u8> {
     out
 }
 
+fn any_size(chance: &mut Chance) -> Size {
+    let most = [2, 6, 30, 300][chance.below(4)];
+    let (width, height) = (1 + chance.below(30) as u32, 1 + chance.below(60) as u32);
+    Size { cols: 1 + chance.below(most) as u16, rows: 1 + chance.below(most.min(80)) as u16, width, height }
+}
+
+/// Anything the browser may tell of the user.
+fn used(terminal: &mut Terminal, chance: &mut Chance) {
+    let mods = [0, SHIFT, CTRL, ALT][chance.below(4)];
+    let mut far = || [0, 5, 40, 400, 100_000, -100_000, chance.below(2000) as i32][chance.below(7)];
+    let (x, y) = (far(), far());
+    let button = 1 + chance.below(3) as i32;
+    match chance.below(14) {
+        0 | 1 => terminal.fit(any_size(chance)),
+        2 | 3 => terminal.moved(x, y, mods),
+        4 | 5 => drop(terminal.button(true, button, mods)),
+        6 => drop(terminal.button(false, button, mods)),
+        7 => terminal.wheel(x, y, mods),
+        8 => {
+            let name = ["a", "enter", "up", "f5", "space", "nothing", "é"][chance.below(7)];
+            terminal.press(chance.below(3) as i32, mods, Some(name).filter(|_| mods != ALT), Some("é").filter(|_| y > 0));
+        }
+        9 => terminal.paste("a\u{1b}[201~b"),
+        10 => terminal.select_all(),
+        11 => terminal.clear(),
+        12 => terminal.tick(),
+        _ => {
+            terminal.focus(x > 0);
+            terminal.dress(Look::new(y > 0, chance.below(1 << 24) as u32));
+        }
+    }
+    terminal.selected();
+    terminal.copied();
+}
+
+fn walk(seed: u64, turns: usize) {
+    let mut chance = Chance(seed);
+    let (mut terminal, mut shown) = (terminal(&format!("walk-{seed}"), sized(80, 24)), Shown::default());
+    for turn in 0..turns {
+        let before = format!("{chance:?}");
+        let went = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            match chance.below(3) {
+                0 => used(&mut terminal, &mut chance),
+                _ => terminal.hear(&written(&mut chance)),
+            }
+            if chance.below(2) == 0 {
+                hold(&mut terminal, &mut shown);
+            }
+        }));
+        assert!(went.is_ok(), "seed {seed}, turn {turn}, from {before}");
+    }
+    close(terminal);
+}
+
+#[test]
+fn whatever_is_written_and_done_the_screen_keeps_its_laws() {
+    walk(1, 4_000);
+}
+
+#[test]
+fn and_does_so_for_another_beginning() {
+    walk(2, 4_000);
+}
+
 /// Every three of the words that move things, on the smallest screens there are.
 #[test]
 fn the_smallest_screens_keep_the_laws() {
