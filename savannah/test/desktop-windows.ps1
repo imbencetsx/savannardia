@@ -80,7 +80,7 @@ Is 'an upgrade closes it and installs' { (Run-Setup $Setup) -eq 0 -and !(Ours) }
 Is 'and leaves nothing old in our folder' { !(Test-Path "$app\Resources\Savannah\of-an-older-one") -and (Test-Path "$app\Resources\Savannah\plugin\plugin.json") }
 Is 'and is there once' { @(Entry).Count -eq 1 }
 Is 'it is taken out' { (Run-Setup "$app\Uninstall\unins000.exe") -eq 0 }
-foreach ($i in 1..30) { if (!(Test-Path $app)) { break }; Start-Sleep 1 }
+foreach ($i in 1..30) { if (!(Get-ChildItem $app -Recurse -Force -ErrorAction SilentlyContinue)) { break }; Start-Sleep 1 }
 Is 'with all it put here' {
     # The folder itself may stay behind, empty.
     if ((Test-Path $app) -and !(Get-ChildItem $app -Recurse -Force)) { Remove-Item $app -Recurse }
