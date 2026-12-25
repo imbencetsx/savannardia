@@ -41,42 +41,64 @@ disc($('#sun'), sun); disc($('#moon'), moon);
 const tree = ['....#######.....', '..############..', '################', '.####..##..####.', '....#..##..#....', '.....#.##.#.....', '......####......', '.......##.......', '.......##.......', '.......##.......', '.......##.......'];
 const ridge = (x, i) => { const s = i * 2.7 + .6; return Math.sin(x * .0031 + s) * .52 + Math.sin(x * .0069 + s * 2.1) * .31 + Math.sin(x * .0163 + s * 3.7) * .13; };
 const dunes = $$('.dune').map((canvas, i) => ({ canvas, i, c: canvas.getContext('2d'), cell: 8 + i * 2 }));
-let W = 0, H = 0, parts = [];
+const land = $('.land'), bar = $('.bar'), sunCanvas = $('#sun'), moonCanvas = $('#moon');
+const stars = $('#stars'), starContext = stars.getContext('2d');
+const sections = $$('section');
+const wipeOffsets = Array.from({ length: 40 }, (_, i) => Math.round(ridge(i * 27, 1) * .11 * 34) / 34);
+const wipeStart = -Math.max(...wipeOffsets), wipeEnd = 1 - Math.min(...wipeOffsets);
+let W = 0, H = 0, scrollLimit = 0, parts = [], scene;
 
-const measure = () => {
-  W = root.clientWidth; H = innerHeight;
+const sizeLandscape = () => {
   for (const d of dunes) {
-    d.high = Math.max(H * (.37 - d.i * .062), W < 700 && d.i === 3 ? 230 : 0);
-    d.canvas.width = Math.ceil(W / d.cell) + 1; d.canvas.height = Math.ceil(d.high / d.cell);
-    d.canvas.style.width = d.canvas.width * d.cell + 'px'; d.canvas.style.height = d.canvas.height * d.cell + 'px';
+    const high = Math.max(H * (.37 - d.i * .062), W < 700 && d.i === 3 ? 230 : 0);
+    const w = Math.ceil(W / d.cell) + 1, h = Math.ceil(high / d.cell);
+    d.canvas.width = w; d.canvas.height = h;
+    d.canvas.style.width = w * d.cell + 'px'; d.canvas.style.height = h * d.cell + 'px';
     d.drawn = '';
+    // The hills only change shape when the viewport changes. Batch each color into one fill.
+    const top = (x) => Math.round(h * (.34 - ridge((x + .5) * d.cell + d.i * 420, d.i) * .26));
+    d.ground = new Path2D(); d.rim = new Path2D(); d.shade = new Path2D(); d.tree = new Path2D();
+    for (let x = 0; x < w; x++) {
+      const y = top(x), shade = y + Math.round((h - y) * .45);
+      d.ground.rect(x, y, 1, h - y);
+      d.rim.rect(x, y, 1, 1);
+      d.shade.rect(x, shade, 1, h - shade);
+    }
+    if (d.i === 1 || d.i === 2) {
+      const x0 = Math.round(w * (d.i === 1 ? .1 : .7)), y0 = top(x0 + 8) - tree.length + 2;
+      tree.forEach((row, y) => [...row].forEach((v, x) => { if (v === '#') d.tree.rect(x0 + x, y0 + y, 1, 1); }));
+    }
   }
-  const stars = $('#stars'), c = stars.getContext('2d');
   stars.width = Math.ceil(W / 3); stars.height = Math.ceil(H / 3);
   for (let i = 0; i < W * H / 42000; i++) {
-    c.fillStyle = `rgb(255 236 200 / ${.25 + (i * 37 % 60) / 80})`;
-    c.fillRect(i * 7919 % stars.width, i * 6101 % 997 / 997 * stars.height, 1, 1);
+    starContext.fillStyle = `rgb(255 236 200 / ${.25 + (i * 37 % 60) / 80})`;
+    starContext.fillRect(i * 7919 % stars.width, i * 6101 % 997 / 997 * stars.height, 1, 1);
   }
-  parts = $$('section').map((el) => ({ t: el.dataset.t, top: el.offsetTop, high: el.offsetHeight }));
 };
+
+const measure = () => {
+  const width = root.clientWidth, height = innerHeight;
+  scrollLimit = root.scrollHeight - height;
+  parts = sections.map((el) => ({ t: el.dataset.t, top: el.offsetTop, high: el.offsetHeight }));
+  scene = parts.find((p) => p.t === 'sunset');
+  if (W === width && H === height) return;
+  W = width; H = height;
+  sizeLandscape();
+};
+
 const drawDune = (d, now) => {
-  const color = blend(now.far, now.near, d.i / 3), key = css(color) + css(now.rim);
+  const color = blend(now.far, now.near, d.i / 3);
+  const ground = css(color), rim = css(blend(color, now.rim, .75 - d.i * .13));
+  const shade = css(blend(color, now.near, .18)), branches = css(blend(color, now.near, .55));
+  const key = ground + rim + shade + branches;
   if (d.drawn === key) return;
   d.drawn = key;
-  const { c, canvas: { width: w, height: h }, i, cell } = d;
-  c.clearRect(0, 0, w, h);
-  const top = (x) => Math.round(h * (.34 - ridge((x + .5) * cell + i * 420, i) * .26));
-  if (i === 1 || i === 2) {
-    c.fillStyle = css(blend(color, now.near, .55));
-    const x0 = Math.round(w * (i === 1 ? .1 : .7)), y0 = top(x0 + 8) - tree.length + 2;
-    tree.forEach((row, y) => [...row].forEach((v, x) => v === '#' && c.fillRect(x0 + x, y0 + y, 1, 1)));
-  }
-  for (let x = 0; x < w; x++) {
-    const y = top(x);
-    c.fillStyle = css(color); c.fillRect(x, y, 1, h - y);
-    c.fillStyle = css(blend(color, now.rim, .75 - i * .13)); c.fillRect(x, y, 1, 1);
-    c.fillStyle = css(blend(color, now.near, .18)); c.fillRect(x, y + Math.round((h - y) * .45), 1, h);
-  }
+  const { c, canvas } = d;
+  c.clearRect(0, 0, canvas.width, canvas.height);
+  c.fillStyle = branches; c.fill(d.tree);
+  c.fillStyle = ground; c.fill(d.ground);
+  c.fillStyle = rim; c.fill(d.rim);
+  c.fillStyle = shade; c.fill(d.shade);
 };
 
 /* The hour for a place on the page: a section's own, changing across its edges. */
@@ -97,33 +119,55 @@ const dots = $$('.wheel button').map((el, i) => ({ el, h: [40, 9][i], s: [.92, .
 let picks = [rgb('#F7B733'), rgb('#FC5A3C')];
 
 const night = $('#night'), front = dunes[3];
-let queued = false;
+let queued = false, needsMeasure = true, lastSky, lastLow, lastFall, lastClip;
+const lastStyle = new WeakMap();
+const setStyle = (el, property, value) => {
+  if (lastStyle.get(el) === value) return;
+  el.style[property] = value;
+  lastStyle.set(el, value);
+};
 const draw = () => {
   queued = false;
-  const y = scrollY, end = clamp(1 - (root.scrollHeight - H - y) / (H * .45));
+  if (needsMeasure) { measure(); needsMeasure = false; }
+  const y = scrollY, end = clamp(1 - (scrollLimit - y) / (H * .45));
   const t = mix(hour(y), 4, end), now = at(t), day = clamp(1 - Math.abs(t - 1) * 2);
   now.sky = blend(now.sky, blend(picks[0], [255, 255, 255], .62), day);
   now.low = blend(now.low, blend(picks[1], [255, 255, 255], .62), day);
-  const style = root.style;
-  style.setProperty('--sky', css(now.sky)); style.setProperty('--low', css(now.low));
-  $('.bar').classList.toggle('on', y > 20);
+  const sky = css(now.sky), low = css(now.low);
+  if (sky !== lastSky) {
+    land.style.setProperty('--sky', sky);
+    bar.style.setProperty('--sky', sky);
+    lastSky = sky;
+  }
+  if (low !== lastLow) { land.style.setProperty('--low', low); lastLow = low; }
+  bar.classList.toggle('on', y > 20);
   const middle = blend(now.sky, now.low, .3), light = (middle[0] * .3 + middle[1] * .59 + middle[2] * .11) / 255;
   root.classList.toggle('dark', light < .43);
-  $('#sun').style.transform = `translate(${now.sun[0] * W}px, ${now.sun[1] * H}px)`;
-  const scene = parts.find((p) => p.t === 'sunset'), left = Math.max(0, y - scene.top - scene.high + H);
-  $('#moon').style.transform = `translate(${now.moon[0] * W}px, ${now.moon[1] * H - left}px)`;
-  $('#stars').style.opacity = clamp((t - 2.2) * 2) * clamp((3.4 - t) * 4);
+  setStyle(sunCanvas, 'transform', `translate(${now.sun[0] * W}px, ${now.sun[1] * H}px)`);
+  const left = Math.max(0, y - scene.top - scene.high + H);
+  setStyle(moonCanvas, 'transform', `translate(${now.moon[0] * W}px, ${now.moon[1] * H - left}px)`);
+  setStyle(stars, 'opacity', String(clamp((t - 2.2) * 2) * clamp((3.4 - t) * 4)));
   const hero = parts[0].high, gone = t < 1 ? clamp(y / (hero * .62)) : t > 2.9 ? 0 : 1;
   now.up = Math.max(now.up, end);
   for (const d of dunes) {
     const up = now.up * (d === front ? 1 - gone : 1);
-    d.canvas.style.transform = `translateY(${(1 - up) * 104}%)`;
+    setStyle(d.canvas, 'transform', `translateY(${(1 - up) * 104}%)`);
     if (up > 0) drawDune(d, now);
   }
   const p = clamp((y - scene.top) / (scene.high - H));
-  const fall = clamp((p - .3) / .45) * 1.25 - .14, stairs = ['0% 0%'];
-  for (let i = 0; i < 40; i++) { const e = (Math.round((fall + ridge(i * 27, 1) * .11) * 34) / 34 * 100).toFixed(2); stairs.push(`${i * 2.5}% ${e}%`, `${(i + 1) * 2.5}% ${e}%`); }
-  night.style.clipPath = `polygon(${stairs.join(',')},100% 0%)`;
+  const fall = clamp((p - .3) / .45) * 1.25 - .14;
+  if (fall === lastFall) return;
+  lastFall = fall;
+  let clip = 'none';
+  if (fall <= wipeStart) clip = 'inset(0 0 100% 0)';
+  if (fall > wipeStart && fall < wipeEnd) {
+    const stairs = wipeOffsets.flatMap((offset, i) => {
+      const edge = ((fall + offset) * 100).toFixed(2);
+      return [`${i * 2.5}% ${edge}%`, `${(i + 1) * 2.5}% ${edge}%`];
+    });
+    clip = `polygon(0% 0%,${stairs.join(',')},100% 0%)`;
+  }
+  if (clip !== lastClip) { night.style.clipPath = clip; lastClip = clip; }
 };
 const ask = () => { if (!queued) { queued = true; requestAnimationFrame(draw); } };
 
@@ -210,8 +254,9 @@ releases().catch(() => {});
 
 const come = new IntersectionObserver((all) => { for (const e of all) if (e.isIntersecting) { e.target.classList.add('in'); come.unobserve(e.target); } }, { rootMargin: '0px 0px -14% 0px' });
 for (const el of $$('h1, h2, .pop')) come.observe(el);
-new ResizeObserver(() => { measure(); ask(); }).observe(document.body);
-addEventListener('resize', () => { measure(); ask(); });
+const requestMeasure = () => { needsMeasure = true; ask(); };
+new ResizeObserver(requestMeasure).observe(document.body);
+addEventListener('resize', requestMeasure);
 addEventListener('scroll', ask, { passive: true });
-measure(); draw();
+draw();
 }

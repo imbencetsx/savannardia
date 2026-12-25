@@ -1,6 +1,6 @@
 @font-face { font-family: "DM Sans"; src: url(fonts/DMSans.woff2) format("woff2"); font-weight: 100 1000; font-display: swap; }
 
-/* page.js moves --sky, --low, --ink and the rest through the day. These are the morning's. */
+/* Morning colors. page.js sets the sky locally as the day progresses. */
 :root {
   --sky: #FFEC8E; --low: #FBB04A; --ink: #2A1206; --line: rgb(42 18 6 / .18);
   --a: #F7B733; --b: #FC5A3C;
@@ -42,12 +42,12 @@ p { text-wrap: pretty; }
 .land canvas, .front { position: absolute; image-rendering: pixelated; will-change: transform; }
 #sun { left: 0; top: 0; width: 392px; height: 392px; margin: -196px; }
 #moon { left: 0; top: 0; width: 180px; height: 180px; margin: -90px; }
-.land #stars { inset: 0; width: 100%; height: 100%; opacity: 0; }
+.land #stars { inset: 0; width: 100%; height: 100%; opacity: 0; will-change: opacity; }
 .dune { left: 0; bottom: 0; }
 .front { position: fixed; z-index: 2; pointer-events: none; }
 
-.bar { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 30px; height: 72px; padding: 0 max(var(--edge), (100% - 1080px) / 2); font-size: 17px; font-weight: 550; transition: background .2s; }
-.bar.on { background: color-mix(in srgb, var(--sky) 90%, transparent); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
+.bar { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 30px; height: 72px; padding: 0 max(var(--edge), (100% - 1080px) / 2); font-size: 17px; font-weight: 550; transition: background-color .18s; }
+.bar.on { background-color: var(--sky); transition: none; }
 .bar a { text-decoration: none; }
 .bar nav { display: flex; gap: 30px; margin-left: auto; }
 .bar :is(nav a, .hub) { display: flex; align-items: center; gap: 8px; min-height: 44px; }
@@ -127,7 +127,7 @@ code, pre { font: 500 .92em/1.7 ui-monospace, "SF Mono", Menlo, Consolas, monosp
 .spoof { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 460px); gap: 48px 80px; align-items: center; }
 .sees { padding: 12px 28px 14px; border-radius: 28px; background: rgb(20 7 6 / .5); box-shadow: inset 0 0 0 1px rgb(255 241 220 / .16), 0 40px 80px -40px #000; }
 .top { display: flex; align-items: center; justify-content: space-between; padding: 14px 0; }
-[role=switch] { width: 66px; height: 40px; padding: 4px; border-radius: 20px; background: rgb(255 241 220 / .24); transition: background .2s; }
+[role=switch] { width: 66px; height: 40px; padding: 4px; border-radius: 20px; background: rgb(255 241 220 / .24); transition: background-color .18s; }
 [role=switch] i { display: block; width: 36px; height: 32px; border-radius: 16px; background: #fff; transition: transform .35s var(--spring); }
 [aria-checked=true] { background: linear-gradient(90deg, var(--a), var(--b)); }
 [aria-checked=true] i { transform: translateX(22px); }
