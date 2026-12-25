@@ -52,7 +52,8 @@ p { text-wrap: pretty; }
 .bar nav { display: flex; gap: 30px; margin-left: auto; }
 .bar :is(nav a, .hub) { display: flex; align-items: center; gap: 8px; min-height: 44px; }
 .bar :is(nav a, .hub):hover { text-decoration: underline; }
-.name { display: flex; align-items: center; gap: 9px; font-size: 20px; font-weight: 700; }
+.name { font-size: 34px; line-height: 1; white-space: nowrap; }
+.name strong { font-weight: 400; }
 .dark .bar .btn { background: #FFF1DC; color: #2A1206; }
 
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 54px; padding: 0 24px; border-radius: 17px; font-weight: 650; font-size: 17.5px; text-decoration: none; white-space: nowrap; color: #FFF3DF; background: #2A1206; box-shadow: inset 0 1px 0 rgb(255 255 255 / .22), 0 10px 24px -10px rgb(60 20 0 / .6); transition: transform .25s var(--spring); }

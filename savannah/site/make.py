@@ -10,7 +10,7 @@ INFLATE = 0.059    # the round stroke, a share of the size (WelcomeSerif.inflate
 TRACKING = -0.006  # between letters (WelcomeSerif.looser)
 
 page = (HERE / "page.html").read_text()
-heads = re.findall(r"<(h[12])>(.+?)</\1>", page)
+heads = re.findall(r"<(h[12]|strong)>(.+?)</\1>", page)
 with tempfile.TemporaryDirectory() as tmp:
     tool = f"{tmp}/letters"
     subprocess.run(["swiftc", "-swift-version", "5", str(HERE / "letters.swift"), "-o", tool], check=True)
