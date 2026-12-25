@@ -1,0 +1,332 @@
+// Drives an installed savannardia on a Linux or Windows test machine, in a visible window: our settings from
+// outside and inside, our commands, our shortcut with real keys, and links from other programs. It saves a
+// picture of each step. The machine is thrown away afterwards; never run it on one in use.
+//   node savannah/test/desktop.mjs LAUNCHER HOME OUT     HOME takes the place of the person's data folders
+import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
+import { existsSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { join, resolve } from "node:path";
+import { createInterface } from "node:readline";
+import { setTimeout as sleep } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+import { connectFirst, controlEndpoints } from "../../scripts/verify-packaged-features.mjs";
+import { difference, picture } from "./picture.mjs";
+
+const windows = process.platform === "win32";
+const [launcher, home, out] = process.argv.slice(2).map((path) => resolve(path));
+const data = join(windows ? home : join(home, ".local/share"), "savannardia");
+for (const folder of [data, out]) mkdirSync(folder, { recursive: true });
+const file = join(data, "savannah.json");
+const TYPED = "Lions rest 20 hours a day; (really!) \"yes\" ~ é 🦁 ok";
+
+// MARK: The machine
+
+const env = windows
+  ? { ...process.env, LOCALAPPDATA: home }
+  : { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, ".config"), XDG_DATA_HOME: join(home, ".local/share"), XDG_CURRENT_DESKTOP: "" };
+Object.assign(env, { ARDIA_TEST_INPUT: "1" });
+for (const name of ["ARDIA_DATA_DIR", "ARDIA_BACKGROUND"]) delete env[name];
+
+/** One PowerShell for the screen, the clipboard and the keys: each new one takes a second to start. */
+function powershell() {
+  const shell = spawn("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", fileURLToPath(new URL("desktop.ps1", import.meta.url))], { stdio: ["pipe", "pipe", "inherit"] });
+  const lines = createInterface({ input: shell.stdout })[Symbol.asyncIterator]();
+  return async (...order) => {
+    shell.stdin.write(`${order.join("\t")}\n`);
+    const { value } = await lines.next();
+    assert.equal(value, "done", `${order[0]}: ${value}`);
+  };
+}
+const ps = windows ? powershell() : null;
+const run = (program, args, options = {}) => execFileSync(program, args, { env, timeout: 30_000, ...options });
+const machine = windows
+  ? {
+      click: (x, y) => ps("click", x, y),
+      copy: (text) => ps("copy", Buffer.from(text).toString("base64")),
+      shoot: (path) => ps("shoot", path),
+      typeClipboard: () => ps("keys", "11", "12", "10", "4B"), // Ctrl, Alt, Shift, K
+      rightClick: (x, y) => ps("rightclick", x, y),
+      escape: () => ps("keys", "1B"),
+    }
+  : {
+      click: async (x, y) => run("xdotool", ["mousemove", x, y, "click", "1"]),
+      copy: async (text) => {
+        const holder = spawn("xclip", ["-selection", "clipboard", "-i"], { env, stdio: ["pipe", "ignore", "inherit"] });
+        holder.stdin.end(text);
+        await sleep(300);
+      },
+      shoot: async (path) => run("import", ["-window", "root", path]),
+      typeClipboard: async () => run("xdotool", ["key", "--clearmodifiers", "ctrl+super+v"]),
+      rightClick: async (x, y) => run("xdotool", ["mousemove", x, y, "click", "3"]),
+      escape: async () => run("xdotool", ["key", "Escape"]),
+    };
+
+async function until(what, ask, seconds = 20) {
+  const end = Date.now() + seconds * 1000;
+  let last;
+  while (Date.now() < end) {
+    try {
+      const answer = await ask();
+      if (answer) return answer;
+      last = answer;
+    } catch (error) {
+      last = error.message;
+    }
+    await sleep(200);
+  }
+  throw new Error(`${what}: not after ${seconds} s (${last})`);
+}
+
+// MARK: The pages
+
+const visits = [];
+let field = "";
+const page = readFileSync(new URL("fixtures/desktop.html", import.meta.url));
+const server = createServer((request, response) => {
+  const { pathname, searchParams } = new URL(request.url, "http://127.0.0.1");
+  if (pathname === "/says") {
+    if (searchParams.has("field")) field = searchParams.get("field");
+    else visits.push({ path: searchParams.get("path"), platform: searchParams.get("platform"), agent: request.headers["user-agent"] });
+    return response.writeHead(204).end();
+  }
+  response.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
+  if (pathname !== "/slow") return response.end(page);
+  response.write(page.subarray(0, page.length / 2)); // stays loading, for the glow
+  setTimeout(() => response.end(page.subarray(page.length / 2)), 8000);
+});
+await new Promise((ready) => server.listen(0, "127.0.0.1", ready));
+const site = `http://127.0.0.1:${server.address().port}`;
+const seen = (path, since = 0) => visits.slice(since).filter((visit) => visit.path === path);
+
+// MARK: The browser
+
+writeFileSync(join(data, "onboarding.json"), '{"version":1,"startedAt":1,"completedAt":1}');
+writeFileSync(join(data, "telemetry.json"), '{"sharing":false,"installId":null,"decidedAt":1,"askDoneAt":1}');
+const profile = { id: "default", name: "Demo", color: "#2F8F6B", icon: null, createdAt: 1 };
+const frame = [0, 0, 1440, 900];
+writeFileSync(
+  join(data, "session.json"),
+  JSON.stringify({
+    version: 2,
+    profiles: { default: profile },
+    profileOrder: ["default"],
+    windows: [{ id: "w1", profileId: "default", incognito: false, sidebarOpen: true, frame, createdAt: 1, tabIds: [], activeTabIds: {} }],
+    windowOrder: ["w1"],
+    focusedWindowId: "w1",
+    tabs: [], groups: [], splits: [], closedTabs: [], closedWindows: [], closedGroups: [], cleanedTabs: [],
+    settings: { defaultProfileId: "default", onboardingCompleted: true, cliControl: true, warnBeforeQuitting: false, warnBeforeClosingWindow: false, appearance: "light" },
+  }),
+);
+const set = (doc) => {
+  writeFileSync(`${file}.test`, JSON.stringify(doc));
+  renameSync(`${file}.test`, file);
+};
+const settings = () => JSON.parse(readFileSync(file, "utf8"));
+const log = openSync(join(out, "browser.log"), "a");
+const started = spawn(launcher, [], { env, detached: true, stdio: ["ignore", log, log] });
+started.unref();
+
+const endpoints = () => controlEndpoints({ platform: windows ? "windows" : "linux", attachData: data });
+const control = await until("the control connection", () => connectFirst(endpoints()), 90);
+const ask = (method, params) => control.call(method, params);
+const command = (name) => ask("run", { command: name });
+
+// MARK: The checks
+
+const results = [];
+let only = 0;
+async function check(name, body) {
+  try {
+    const note = await body();
+    results.push(`ok    ${name}${note ? `: ${note}` : ""}`);
+  } catch (error) {
+    results.push(`FAIL  ${name}: ${error.message}`);
+    await machine.shoot(join(out, `failed-${++only}.png`)).catch(() => {});
+  }
+  console.log(results.at(-1));
+}
+async function shoot(name) {
+  await sleep(700);
+  const path = join(out, `${name}.png`);
+  await machine.shoot(path);
+  return picture(readFileSync(path));
+}
+/** That a setting shows: the window drawn with it differs from the one without. */
+async function shows(name, doc, base, settle = async () => {}) {
+  set(doc);
+  await settle();
+  const changed = difference(base, await shoot(name));
+  assert.ok(changed > 40, `only ${changed} pixels changed`);
+  return `${changed} pixels changed`;
+}
+
+await until("the window", async () => (await ask("status")).windows > 0, 60);
+await check("our commands are there", () =>
+  until("commands", async () => {
+    const names = JSON.stringify(await ask("commands"));
+    return ["toggleSpoof", "typeClipboard", "reload.1", "reload.off"].every((name) => names.includes(`savannah.${name}`));
+  }),
+);
+await check("the plugin is the one installed with the app", () => existsSync(join(data, "Plugins/savannah/.savannah-build")));
+
+const { tab } = await ask("new_tab", { url: `${site}/plains` });
+await check("a page opens, and is told the real system", async () => {
+  const [visit] = await until("the page", () => seen("/plains")[0] && seen("/plains"));
+  assert.match(visit.platform, windows ? /^Win/ : /^Linux/);
+  return visit.platform;
+});
+for (const path of ["/rivers", "/birds"]) await ask("new_tab", { url: site + path, background: true });
+await ask("activate_tab", { tab });
+await sleep(1500);
+const light = await shoot("window-light");
+
+await check("a link another program opens comes here", async () => {
+  const link = `${site}/from-outside?a=1&b=two%20words`;
+  if (windows) {
+    const key = "HKCU\\Software\\Classes\\SavannardiaHTM\\shell\\open\\command";
+    const line = String(run("reg", ["query", key, "/ve"])).match(/REG_SZ\s+(.*)/)[1].trim();
+    assert.match(line, /Savannardia\.exe" --single-argument %1$/);
+    const [, program, rest] = line.match(/^"([^"]+)" (.*)$/);
+    spawn(program, [rest.replace("%1", link)], { env, detached: true, windowsVerbatimArguments: true, stdio: "ignore" }).unref();
+  } else {
+    for (const scheme of ["http", "https"]) run("xdg-mime", ["default", "savannardia.desktop", `x-scheme-handler/${scheme}`]);
+    assert.equal(String(run("xdg-mime", ["query", "default", "x-scheme-handler/https"])).trim(), "savannardia.desktop");
+    spawn("xdg-open", [link], { env, detached: true, stdio: "ignore" }).unref();
+  }
+  await until("the link", () => seen("/from-outside").length);
+  const tabs = JSON.stringify(await ask("list_tabs"));
+  assert.ok(tabs.includes("two%20words"), "the whole address arrived");
+  await ask("activate_tab", { tab });
+});
+
+if (!windows)
+  await check("the savannardia command and its MCP server", async () => {
+    const [me, tools] = ["/usr/local/bin/savannardia", join(out, "../fake-bin")];
+    assert.match(String(run(me, ["tabs"])), /plains/i);
+    const mcp = spawn(me, ["mcp"], { env, stdio: ["pipe", "pipe", "inherit"] });
+    const answers = createInterface({ input: mcp.stdout })[Symbol.asyncIterator]();
+    const tell = (message) => mcp.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
+    tell({ id: 1, method: "initialize", params: { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "test", version: "1" } } });
+    await answers.next();
+    tell({ method: "notifications/initialized" });
+    tell({ id: 2, method: "tools/list" });
+    const { result } = JSON.parse((await answers.next()).value);
+    mcp.kill();
+    assert.ok(result.tools.length);
+    // A stand-in for Claude, to see what it would be told to add.
+    mkdirSync(tools, { recursive: true });
+    writeFileSync(join(tools, "claude"), `#!/bin/sh\necho "$@" >>"${tools}/told"\n`, { mode: 0o755 });
+    run(me, ["mcp", "install", "--client", "claude"], { env: { ...env, PATH: `${tools}:${env.PATH}` } });
+    assert.match(readFileSync(join(tools, "told"), "utf8"), /mcp add --scope user savannardia -- \/usr\/local\/bin\/savannardia mcp/);
+    return result.tools.map((tool) => tool.name).join(", ");
+  });
+
+const spoofed = { spoof: { sites: [{ host: "127.0.0.1" }], platform: "macos64", browser: "edge" }, typing: { speed: 10 } };
+await check("Spoof Mode, turned on in the settings file, reloads the page as the chosen browser", async () => {
+  const before = visits.length;
+  set(spoofed);
+  const visit = await until("the page again", () => seen("/plains", before).at(-1), 40);
+  assert.equal(visit.platform, "MacIntel");
+  assert.match(visit.agent, /Macintosh.* Edg\//);
+  return visit.agent;
+});
+await check("Spoof Mode's command turns it off and on, and the file keeps the rest", async () => {
+  await command("savannah.toggleSpoof");
+  await until("off", () => settings().spoof.sites.length === 0);
+  await sleep(800);
+  await command("savannah.toggleSpoof");
+  await until("on", () => settings().spoof.sites[0]?.host === "127.0.0.1");
+  assert.equal(settings().spoof.browser, "edge");
+});
+await check("Type Clipboard types with its own keys", async () => {
+  await sleep(2500);
+  await machine.copy(TYPED);
+  await until("the page to load again", () => seen("/plains").at(-1).platform === "MacIntel");
+  await clickField();
+  await machine.typeClipboard();
+  await until(`"${TYPED}"`, () => field === TYPED || (console.log(`      typed so far: ${field}`), false), 30);
+  return `${[...TYPED].length} characters`;
+});
+async function clickField() {
+  await ask("activate_tab", { tab });
+  await sleep(500);
+  await machine.click("900", "300");
+  await sleep(500);
+}
+await check("the page's menu has Reload Every", async () => {
+  await machine.rightClick("900", "640");
+  await shoot("page-menu");
+  await machine.escape();
+});
+
+const reloading = Date.now();
+let reloads = 0;
+await check("Reload Every starts", async () => {
+  reloads = seen("/plains").length;
+  await command("savannah.reload.1");
+  await shoot("toast");
+});
+
+await check("the settings show in the window", async () => {
+  await sleep(5500); // until the toast is gone
+  const base = await shoot("settings-standard");
+  const notes = [
+    await shows("nav-icons-large", { ...spoofed, navIconSize: 24 }, base),
+    await shows("nav-icons-ardia", { ...spoofed, navIconSize: null }, base),
+  ];
+  set(spoofed);
+  return notes.join("; ");
+});
+await check("the new tab bar", async () => {
+  await command("newTab");
+  const base = await shoot("new-tab-bar");
+  const notes = [];
+  for (const [name, change] of [
+    ["bar-lifted-wide", { barLift: 30, barWidth: 900 }],
+    ["bar-colorful", { glassColor: 200 }],
+    ["bar-untinted", { tintedGlass: false }],
+    ["bar-start-none", { startPages: "none" }],
+  ]) notes.push(`${name} ${await shows(name, { ...spoofed, ...change }, base)}`);
+  set(spoofed);
+  await machine.escape();
+  return notes.join("; ");
+});
+await check("the glow while a page loads", async () => {
+  await ask("new_tab", { url: `${site}/slow` });
+  await sleep(1200);
+  await shoot("glow");
+  await ask("activate_tab", { tab });
+});
+for (const pane of ["appearance", "advanced"]) {
+  await check(`our settings in ${pane}`, async () => {
+    await ask("open_url", { url: `ardia://settings/${pane}` });
+    await sleep(2000);
+    await shoot(`settings-${pane}`);
+  });
+}
+await check("dark", async () => {
+  await ask("settings.set", { values: { appearance: "dark" } });
+  await ask("activate_tab", { tab });
+  await sleep(1500);
+  const changed = difference(light, await shoot("window-dark"));
+  assert.ok(changed > 100_000, `only ${changed} pixels changed`);
+});
+await check("Reload Every reloads the page after a minute", async () => {
+  await until("a reload", () => seen("/plains").length > reloads, Math.max(5, 95 - (Date.now() - reloading) / 1000));
+  await command("savannah.reload.off");
+});
+await check("it quits", async () => {
+  await ask("quit").catch(() => {});
+  await until("the end", async () => {
+    try {
+      (await connectFirst(endpoints(), { connectTimeoutMs: 500 })).close?.();
+      return false;
+    } catch {
+      return true;
+    }
+  }, 30);
+});
+
+writeFileSync(join(out, "checks.txt"), `${results.join("\n")}\n`);
+process.exit(results.some((line) => line.startsWith("FAIL")) ? 1 : 0);
