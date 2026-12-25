@@ -72,4 +72,5 @@ PROFILE
 fi
 
 missing="$({ ldd "$app/lib/ardia/ardia"; ldd "$app/lib/ardia/libardia_app.so"; } 2>/dev/null | awk '/not found/ && !seen[$1]++ { printf " %s", $1 }')"
-[[ -z "$missing" ]] || echo "install.sh: it is installed, but this system lacks:$missing" >&2
+[[ -z "$missing" ]] || echo "install.sh: it is installed, but this system lacks:$missing
+On Ubuntu: sudo apt install libxkbcommon-x11-0 libgtk-3-0t64 libnss3 libgbm1 libxss1 libasound2t64" >&2
