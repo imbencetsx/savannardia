@@ -43,7 +43,8 @@ already=$(git ls-remote --tags --refs origin 'refs/tags/savannardia-v*' | awk -v
 run=$(gh api "repos/$repo/actions/workflows/savannah.yml/runs?head_sha=$commit&status=success&per_page=100" --jq '
   [.workflow_runs[] | select((.event == "push" or .event == "workflow_dispatch") and (.display_title | startswith("Try ") | not))][0].html_url // empty') ||
   fail "GitHub didn't say how this commit did: gh auth status"
-[[ -n "$run" ]] || fail "this commit has no green run yet: https://github.com/$repo/actions/workflows/savannah.yml"
+[[ -n "$run" ]] || fail "this commit has no green run yet: https://github.com/$repo/actions/workflows/savannah.yml
+A change to the docs alone starts none: gh workflow run savannah.yml -R $repo --ref main"
 tag=$(next_tag)
 
 cat <<SAY

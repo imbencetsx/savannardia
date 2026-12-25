@@ -7,6 +7,8 @@ on:
   push:
     branches: [main, "savannah/**"]
     tags: ["savannardia-v*"]
+    # Nothing here is built or tested. A tag always runs.
+    paths-ignore: ["savannah/AGENTS.md", "savannah/README.md", "savannah/guide.html", "savannah/skills/**"]
   schedule:
     - cron: "23 5 * * *"
   workflow_dispatch:
@@ -22,8 +24,9 @@ on:
 permissions:
   contents: read
 
+# A push and a manual run of one branch build the same thing, so the newer takes the older's place.
 concurrency:
-  group: savannah-${{ github.ref }}-${{ github.event_name }}-${{ inputs.try }}
+  group: savannah-${{ github.ref }}-${{ github.event_name == 'schedule' && 'daily' || inputs.dry_run && 'dry' || inputs.try || 'build' }}
   cancel-in-progress: true
 
 env:
@@ -130,13 +133,15 @@ jobs:
             platform: windows
           - os: macos-26
             platform: macos
+            cache: 2500M
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 180
+    timeout-minutes: 120
     env:
       CARGO_INCREMENTAL: 0
       SCCACHE_DIR: ${{ github.workspace }}/build/sccache
-      SCCACHE_CACHE_SIZE: 1500M
-      # It would stop after ten minutes without Rust to compile, which Ghostty's library can take.
+      # The Mac builds everything twice: for its tests and for the app.
+      SCCACHE_CACHE_SIZE: ${{ matrix.cache || '1500M' }}
+      # Or it stops after ten quiet minutes, and its count with it.
       SCCACHE_IDLE_TIMEOUT: 0
       # Only a release, or trying one, gets to see the signing secrets. There are none yet, see savannah/release/README.md.
       SIGN: ${{ (github.ref_type == 'tag' || inputs.dry_run) && 'yes' || '' }}
@@ -162,17 +167,21 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then ./savannah.sh sync; fi
           ./savannah.sh tree
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      # The newest of this branch, or else of main. Saved at the end, also after a failed test.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        id: kept
         with:
-          path: |
+          path: &kept |
             ~/.cargo/registry
             ~/.cargo/git
             build/ghostty/library-*
             build/sccache
             build/tree/apps/browser/build-ardiacore/prebuilt-linux-x86_64
             ~/Library/Caches/ardia-engines
-          key: savannah-2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'savannah/terminal/program/build.sh', 'savannah/terminal/build.sh', 'version.env') }}
-          restore-keys: savannah-2-${{ runner.os }}-${{ runner.arch }}-
+          key: savannah-3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'savannah/terminal/program/build.sh', 'savannah/terminal/build.sh', 'version.env') }}-${{ github.run_id }}
+          restore-keys: |
+            savannah-3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'savannah/terminal/program/build.sh', 'savannah/terminal/build.sh', 'version.env') }}-
+            savannah-3-${{ runner.os }}-${{ runner.arch }}-
       - name: Keep what the compiler makes of unchanged code
         shell: bash
         run: savannah/release/sccache.sh
@@ -251,10 +260,15 @@ jobs:
       - if: failure() && runner.os != 'Windows'
         run: tail -100 build/build.log || true
       - name: How much of it was kept
+        id: made
         if: always()
         shell: bash
-        # Only to read: what was built and tested is judged above.
-        run: (sccache --show-stats && sccache --stop-server >/dev/null) || true
+        run: savannah/release/sccache.sh --worth-saving
+      - if: always() && steps.made.outputs.save == 'yes'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: *kept
+          key: ${{ steps.kept.outputs.cache-primary-key }}
       - if: runner.os == 'macOS' && !cancelled()
         name: Save what macOS says about a downloaded copy
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

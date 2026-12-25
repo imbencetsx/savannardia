@@ -1,6 +1,18 @@
 #!/usr/bin/env bash
 # On GitHub's machines: a cache of compiled crates, kept between runs by the workflow in SCCACHE_DIR.
+#   sccache.sh                  get sccache, and have cargo use it
+#   sccache.sh --worth-saving   show how much was reused; save=yes when enough was new. GitHub keeps 10 GB in all,
+#                               so a copy that is nearly the same would only push another branch's out.
 set -euo pipefail
+if [[ "${1:-}" == --worth-saving ]]; then
+  command -v sccache >/dev/null || exit 0
+  sccache --show-stats
+  new=$(sccache --show-stats --stats-format json | node -p 'Object.values(JSON.parse(fs.readFileSync(0)).stats.cache_misses.counts).reduce((a, b) => a + b, 0)')
+  sccache --stop-server >/dev/null
+  [[ "$new" -lt 40 ]] || echo save=yes >>"$GITHUB_OUTPUT"
+  echo "$new compiled anew"
+  exit
+fi
 version=0.23.0
 case "$(uname -s)" in
   Linux) target=x86_64-unknown-linux-musl sha=14a7dbbc66390341a5107c442d01e2c79b384d9730eaa5e480c7fbb75133fecb ;;
