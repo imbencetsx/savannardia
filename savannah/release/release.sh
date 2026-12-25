@@ -45,12 +45,16 @@ run=$(gh api "repos/$repo/actions/workflows/savannah.yml/runs?head_sha=$commit&s
   fail "GitHub didn't say how this commit did: gh auth status"
 [[ -n "$run" ]] || fail "this commit has no green run yet: https://github.com/$repo/actions/workflows/savannah.yml
 A change to the docs alone starts none: gh workflow run savannah.yml -R $repo --ref main"
+# GitHub's Macs only build the release itself: a push is checked on this one.
+grep -qxF "$(git rev-parse 'HEAD^{tree}')" "$(git rev-parse --git-common-dir)/savannah-mac-checked" 2>/dev/null ||
+  fail "this commit hasn't been checked on a Mac yet: ./savannah.sh mac"
 tag=$(next_tag)
 
 cat <<SAY
 $tag
   commit  ${commit:0:10} $(git log -1 --format=%s)
   tests   green: $run
+          and on this Mac
   notes   savannah/release/notes.md, "What's new":
 $(sed -n "/^## What's new/,/^{{pictures}}/p" savannah/release/notes.md | sed '1d;$d;/^$/d;s/^/            /')
 

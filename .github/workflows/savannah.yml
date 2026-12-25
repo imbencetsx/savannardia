@@ -82,8 +82,9 @@ jobs:
       - name: Stay open
         run: node -e "setTimeout(() => {}, Math.min(120, Math.max(5, Number(process.env.TRY_MINUTES) || 30)) * 60000)"
 
-  patches:
-    if: ${{ !inputs.try }}
+  # What has to be known before anything is built. A push has nothing to wait for.
+  first:
+    if: github.event_name == 'schedule' || github.ref_type == 'tag' || inputs.dry_run
     runs-on: ubuntu-latest
     timeout-minutes: 20
     outputs:
@@ -94,16 +95,32 @@ jobs:
           fetch-depth: 0
           filter: blob:none
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
-        with:
-          node-version: 24
       - if: github.ref_type == 'tag'
         name: Refuse a tag for another Ardia, or off main
         run: ./savannah.sh release --check-tag "$GITHUB_REF_NAME"
-      - name: Check the Ardia tag and every patch
+      - if: github.event_name == 'schedule'
+        name: Is there a new Ardia, and does every patch fit it
         id: sync
         run: |
           before="$(git rev-parse HEAD)"
+          ./savannah.sh sync
+          [[ "$(git rev-parse HEAD)" == "$before" ]] || echo merged=yes >>"$GITHUB_OUTPUT"
+
+  patches:
+    if: ${{ !inputs.try }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+      - name: Check the Ardia tag and every patch
+        run: |
           if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
             ./savannah.sh sync
           else
@@ -113,7 +130,6 @@ jobs:
             git merge-base --is-ancestor "v$version" HEAD
           fi
           ./savannah.sh check
-          [[ "$(git rev-parse HEAD)" == "$before" ]] || echo merged=yes >>"$GITHUB_OUTPUT"
       - run: ./savannah.sh test
       - name: And so does the Ardia after that (only to know)
         if: always()
@@ -121,19 +137,14 @@ jobs:
         run: ./savannah.sh check upstream/main
 
   desktop:
-    needs: patches
-    if: github.event_name != 'schedule' || needs.patches.outputs.merged == 'yes'
+    needs: first
+    if: ${{ !cancelled() && !inputs.try && needs.first.result != 'failure' && (github.event_name != 'schedule' || needs.first.outputs.merged == 'yes') }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-24.04
-            platform: linux
-          - os: windows-2025
-            platform: windows
-          - os: macos-26
-            platform: macos
-    runs-on: ${{ matrix.os }}
+        # The Mac's part takes GitHub an hour and a Mac minutes: ./savannah.sh mac. A release is still built here.
+        platform: ${{ fromJSON((github.ref_type == 'tag' || inputs.dry_run) && '["linux", "windows", "macos"]' || '["linux", "windows"]') }}
+    runs-on: ${{ matrix.platform == 'linux' && 'ubuntu-24.04' || matrix.platform == 'windows' && 'windows-2025' || 'macos-26' }}
     timeout-minutes: 120
     env:
       CARGO_INCREMENTAL: 0
@@ -289,7 +300,7 @@ jobs:
   candidates:
     name: Verify release candidates
     needs: [patches, desktop]
-    if: github.event_name != 'schedule'
+    if: github.ref_type == 'tag' || inputs.dry_run
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -315,7 +326,6 @@ jobs:
   notes:
     name: Put the release together
     needs: candidates
-    if: github.ref_type == 'tag' || inputs.dry_run
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     outputs:

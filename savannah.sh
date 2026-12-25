@@ -14,6 +14,7 @@
 #   ./savannah.sh try windows     use the Windows build from this Mac, on a free GitHub machine (or: linux, stop)
 #   ./savannah.sh compile         only see whether it all still compiles (what CI does)
 #   ./savannah.sh test [--rust]   the plugin's and the tool's own tests (--rust: our Rust's too)
+#   ./savannah.sh mac             everything that is checked on a Mac, here: GitHub only does it for a release
 #   ./savannah.sh release         is this commit ready to be a release, and what would happen (--yes: start it)
 #
 #   ./savannah.sh tree            write the patched sources to build/tree, to edit there
@@ -435,6 +436,21 @@ cmd_test() {
   return $status
 }
 
+# Tests, optimised build, the DMG and the app out of it. A release asks for this, so what passed is written down
+# by its contents: a merge that changes nothing needs no second look.
+cmd_mac() {
+  local contents
+  [[ "$(uname)" == Darwin ]] || fail "this is for a Mac"
+  [[ -z "$(git status --porcelain)" ]] || fail "commit your changes first"
+  no_edits
+  contents="$(git rev-parse 'HEAD^{tree}')"
+  cmd_test --rust || fail "a test failed (above)"
+  savannah/release/unix.sh || fail "the app failed its check (above)"
+  [[ -z "$(git status --porcelain)" && "$(git rev-parse 'HEAD^{tree}')" == "$contents" ]] || fail "something was changed meanwhile, so this says nothing about it. Once more: ./savannah.sh mac"
+  echo "$contents" >>"$(git rev-parse --git-common-dir)/savannah-mac-checked"
+  say "$(git log -1 --format='%h %s') is fine on a Mac"
+}
+
 cmd_status() {
   ensure_upstream
   local base; base="$(upstream_base)"
@@ -475,7 +491,7 @@ main() {
   local command="${1:-status}"
   [[ $# -eq 0 ]] || shift
   case "$command" in
-    tree | check | save | fix | sync | compile | build | install | run | stop | try | release | update | test | status | replay) "cmd_$command" "$@" ;;
+    tree | check | save | fix | sync | compile | build | install | run | stop | try | mac | release | update | test | status | replay) "cmd_$command" "$@" ;;
     -h | --help | help) sed -n '2,/^set -euo/p' "$root/savannah.sh" | sed '$d; s/^# \{0,1\}//' ;;
     *) fail "no command '$command'. ./savannah.sh help lists them" ;;
   esac
