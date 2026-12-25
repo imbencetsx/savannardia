@@ -117,6 +117,41 @@ index 7b1abf63e56b78b8128367c03be050afe4dfd6cb..11be9556cf9ed13219728684d5889399
  }
  
  pub const fn floating_kind() -> gpui::WindowKind {
+diff --git a/third_party/gpui/gpui_windows/src/directx_renderer.rs b/third_party/gpui/gpui_windows/src/directx_renderer.rs
+index a169695a7647b6872f8af603c8e66a01f1426242..10b44652be5c46548aa48c39d9f2406a98a35e5e 100644
+--- a/third_party/gpui/gpui_windows/src/directx_renderer.rs
++++ b/third_party/gpui/gpui_windows/src/directx_renderer.rs
+@@ -1629,6 +1629,7 @@ pub(crate) struct NativeViewErase {
+     pub(crate) bounds: [f32; 4],
+     pub(crate) opacity: f32,
+     _pad: [f32; 3],
++    radii: [f32; 4],
+ }
+ 
+ pub(crate) fn native_view_erases(
+@@ -1646,6 +1647,7 @@ pub(crate) fn native_view_erases(
+                     bounds: placement.container.map(|value| value as f32),
+                     opacity: erased_opacity(native_view.opacity),
+                     _pad: [0.; 3],
++                    radii: crate::savannah::radii(native_view.id),
+                 },
+                 None => NativeViewErase::default(),
+             }
+diff --git a/third_party/gpui/gpui_windows/src/events.rs b/third_party/gpui/gpui_windows/src/events.rs
+index 5f4bc66bb15da70d7f3fe737ce2f22e46584ec5a..2eb8dbf72b2ce6db360913c1a45bc43ebe35ef74 100644
+--- a/third_party/gpui/gpui_windows/src/events.rs
++++ b/third_party/gpui/gpui_windows/src/events.rs
+@@ -125,6 +125,10 @@ impl WindowsWindowInner {
+             // So, let's eagerly activate the window.
+             WM_MOUSEACTIVATE => Some(MA_ACTIVATE as isize),
+             WM_ACTIVATE => self.handle_activate_msg(wparam),
++            // A page with the keyboard counts as another window, and Windows blurs only behind the active one.
++            WM_NCACTIVATE if self.state.background_appearance.get() == gpui::WindowBackgroundAppearance::Blurred => {
++                Some(unsafe { DefWindowProcW(handle, msg, WPARAM(1), LPARAM(-1)) }.0)
++            }
+             WM_CREATE => self.handle_create_msg(handle),
+             WM_MOVE => self.handle_move_msg(handle, lparam),
+             WM_SIZE => self.handle_size_msg(handle, wparam, lparam),
 diff --git a/third_party/gpui/gpui_windows/src/fast/backdrop.rs b/third_party/gpui/gpui_windows/src/fast/backdrop.rs
 index c335f85e61acafa776ac0da28ea17f613dc650a2..444d0214bd4580ca3b84632b87581f48e7af236e 100644
 --- a/third_party/gpui/gpui_windows/src/fast/backdrop.rs
@@ -140,8 +175,106 @@ index c335f85e61acafa776ac0da28ea17f613dc650a2..444d0214bd4580ca3b84632b87581f48
      static HAS: OnceLock<bool> = OnceLock::new();
      *HAS.get_or_init(|| {
          let mut version = unsafe { std::mem::zeroed() };
+diff --git a/third_party/gpui/gpui_windows/src/gpui_windows.rs b/third_party/gpui/gpui_windows/src/gpui_windows.rs
+index 967ac7e95c9a6f144045c3dc79bf5c69f84c3a5d..6d4c3b9d478ebebfd81693ab402d478acde3195e 100644
+--- a/third_party/gpui/gpui_windows/src/gpui_windows.rs
++++ b/third_party/gpui/gpui_windows/src/gpui_windows.rs
+@@ -16,6 +16,8 @@ mod foreign_window_shade;
+ mod keyboard;
+ mod native_views;
+ mod platform;
++#[path = "../../../../savannah/src/windows_page.rs"]
++mod savannah;
+ mod system_notifications;
+ mod system_settings;
+ mod taskbar_icon;
+diff --git a/third_party/gpui/gpui_windows/src/native_views.rs b/third_party/gpui/gpui_windows/src/native_views.rs
+index ee8040add317e3754ff6f85a2eb3a1f175e33680..74abd718e8b8439feba4915071ae81e6c152e2f5 100644
+--- a/third_party/gpui/gpui_windows/src/native_views.rs
++++ b/third_party/gpui/gpui_windows/src/native_views.rs
+@@ -198,6 +198,7 @@ impl NativeViews {
+             views.remove(index)
+         };
+         self.stacked.borrow_mut().retain(|stacked| *stacked != id);
++        crate::savannah::forget(id);
+         if self.focused.get() == Some(id) {
+             self.focused.set(None);
+         }
+@@ -267,12 +268,15 @@ impl NativeViews {
+                     .filter(|_| is_still_hosted(attached));
+                 if attached.placement != placement {
+                     attached.placement = placement;
+-                    changes.push((attached.container, attached.view, placement));
++                    changes.push((attached.id, attached.container, attached.view, placement));
+                 }
+             }
+         }
+-        for (container, view, placement) in changes {
++        for (id, container, view, placement) in changes {
+             apply_placement(container, view, placement);
++            if let Some(placement) = placement {
++                crate::savannah::cut(id, container, [placement.container[2], placement.container[3]]);
++            }
+         }
+         let restack = *self.stacked.borrow() != shown_order;
+         if restack {
+@@ -298,6 +302,13 @@ impl NativeViews {
+         }
+     }
+ 
++    pub(crate) fn round(&self, window: HWND, id: NativeViewId, corners: gpui::Corners<Pixels>) {
++        crate::savannah::set(id, corners, window);
++        if let (Some(container), Some(placement)) = (self.container_of(id), self.placement_of(id)) {
++            crate::savannah::cut(id, container, [placement.container[2], placement.container[3]]);
++        }
++    }
++
+     fn container_of(&self, id: NativeViewId) -> Option<HWND> {
+         self.views
+             .borrow()
+diff --git a/third_party/gpui/gpui_windows/src/shaders.hlsl b/third_party/gpui/gpui_windows/src/shaders.hlsl
+index be7a2854ac864a05c909cf9a5b8669b52d08a8f9..09e07cd1f32f438a15e0653e94b4176dd90976dc 100644
+--- a/third_party/gpui/gpui_windows/src/shaders.hlsl
++++ b/third_party/gpui/gpui_windows/src/shaders.hlsl
+@@ -1391,11 +1391,14 @@ struct NativeViewErase {
+     Bounds bounds;
+     float opacity;
+     float3 pad;
++    Corners radii;
+ };
+ 
+ struct NativeViewFragmentInput {
+     float4 position: SV_Position;
+     nointerpolation float opacity: COLOR;
++    nointerpolation float4 area: TEXCOORD0;
++    nointerpolation float4 radii: TEXCOORD1;
+ };
+ 
+ StructuredBuffer<NativeViewErase> native_view_erases: register(t1);
+@@ -1406,9 +1409,20 @@ NativeViewFragmentInput native_view_vertex(uint vertex_id: SV_VertexID, uint ins
+     NativeViewFragmentInput output;
+     output.position = to_device_position(unit_vertex, erase.bounds);
+     output.opacity = erase.opacity;
++    output.area = float4(erase.bounds.origin, erase.bounds.size);
++    output.radii = float4(erase.radii.top_left, erase.radii.top_right, erase.radii.bottom_right, erase.radii.bottom_left);
+     return output;
+ }
+ 
+ float4 native_view_fragment(NativeViewFragmentInput input): SV_Target {
+-    return float4(0., 0., 0., input.opacity);
++    Bounds area;
++    area.origin = input.area.xy;
++    area.size = input.area.zw;
++    Corners radii;
++    radii.top_left = input.radii.x;
++    radii.top_right = input.radii.y;
++    radii.bottom_right = input.radii.z;
++    radii.bottom_left = input.radii.w;
++    float inside = saturate(0.5 - quad_sdf(input.position.xy, area, radii));
++    return float4(0., 0., 0., input.opacity * inside);
+ }
 diff --git a/third_party/gpui/gpui_windows/src/window.rs b/third_party/gpui/gpui_windows/src/window.rs
-index bdd418ddd9c34609c0db7eee70f7a3b7e1e2f1f3..1b275088eba72b4fe7f964a35e1f790f3ef85907 100644
+index bdd418ddd9c34609c0db7eee70f7a3b7e1e2f1f3..a0ef290685e40a36010408291c1ab98246cd08e9 100644
 --- a/third_party/gpui/gpui_windows/src/window.rs
 +++ b/third_party/gpui/gpui_windows/src/window.rs
 @@ -996,6 +996,10 @@ impl PlatformWindow for WindowsWindow {
@@ -154,4 +287,15 @@ index bdd418ddd9c34609c0db7eee70f7a3b7e1e2f1f3..1b275088eba72b4fe7f964a35e1f790f
 +
      fn is_subpixel_rendering_supported(&self) -> bool {
          true
+     }
+@@ -1231,6 +1235,10 @@ impl PlatformWindow for WindowsWindow {
+         self.native_views.attach(&self.0, id, view)
+     }
+ 
++    fn set_native_view_corner_radius(&self, id: NativeViewId, radii: gpui::Corners<Pixels>) {
++        self.native_views.round(self.hwnd, id, radii);
++    }
++
+     fn set_focused_native_view(&self, id: Option<NativeViewId>) {
+         self.native_views.set_focused(self.hwnd, id);
      }

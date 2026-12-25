@@ -127,7 +127,9 @@ impl RenderOnce for Light {
         let Light { control, center, dark, close } = self;
         let id = window.window_handle().window_id();
         let near = NEAR.get().is_some_and(|(window, _)| window == id);
-        let [top, foot, rim] = colors(control, dark, near || window.is_window_active());
+        // On Windows a page with the keyboard counts as another window.
+        let lit = near || super::windows::ON || window.is_window_active();
+        let [top, foot, rim] = colors(control, dark, lit);
         let mark = match control {
             Control::CloseLight => CLOSE,
             Control::MinimizeLight => MINIMIZE,
