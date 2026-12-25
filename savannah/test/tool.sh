@@ -123,7 +123,7 @@ part_patches() {
   app="$(cd "$ours" && pwd)/build/app.noindex/[savannardia].app/Contents/MacOS/ardia"
   (exec -a "$app" sleep 60) &
   pid=$!
-  for _ in {1..100}; do ps -p "$pid" -o command= | grep -qF "$app" && break; sleep 0.1; done
+  for _ in {1..100}; do [[ "$(ps -p "$pid" -o command= || true)" != *"$app"* ]] || break; sleep 0.1; done
   works "the app is found by its name with brackets" stop
   said "^stopped" || no "it says it stopped it"
   if wait "$pid" 2>/dev/null; then no "and it is stopped"; else ok "and it is stopped"; fi
@@ -362,7 +362,7 @@ MV
 }
 
 part_build() {
-  local apps bin="$work/bin" step
+  local apps step
   start
   mkdir -p "$ardia/scripts" "$ardia/crates/ardia-app/resources" "$ours/savannah/"{icons/savannah.icon,cli,release,terminal,plugin/savannah}
   cat >"$ardia/scripts/build-gpui-macos.sh" <<'BUILD'
@@ -421,7 +421,7 @@ part_linux() {
   (exec -a "$work/opt/savannardia/lib/ardia/ardia" sleep 60) &
   pid=$!
   echo "$pid" >"$ours/build/linux/pid"
-  for _ in {1..100}; do ps -p "$pid" -o command= | grep -qF "$work/opt" && break; sleep 0.1; done
+  for _ in {1..100}; do [[ "$(ps -p "$pid" -o command= || true)" != *"$work/opt"* ]] || break; sleep 0.1; done
   works "and the app itself" stop
   if wait "$pid" 2>/dev/null; then no "is stopped"; else ok "is stopped"; fi
 
@@ -469,6 +469,33 @@ exec "$real" "$@"
 CP
   "$here/savannah/cli/build.sh" "$work/ardia" "$work/kept" "$work/command" >"$work/said" 2>&1 || no "the kept build is used"
   is "a copy that stops halfway is made again" "$(ls "$work/command")" bin
+}
+
+part_shells() {
+  local file files
+  cd "$here"
+  files="$(git ls-files savannah.sh 'savannah/*.sh' savannah/cli/savannardia savannah/linux/launch savannah/release/deb)"
+  for file in $files; do bash -n "$file" || no "$file can be read"; done
+  ok "every shell script can be read"
+  if command -v shellcheck >/dev/null; then
+    # `a= b=c` is how these set an empty one.
+    if shellcheck -S warning -e SC1007 $files >"$work/said"; then ok "and shellcheck has nothing to say"; else no "and shellcheck has nothing to say"; fi
+  elif [[ -n "${CI:-}" && "$(uname)" == Linux ]]; then no "shellcheck has to be there in CI"
+  else printf '  --  shellcheck is not installed, so it was skipped: brew install shellcheck\n'; fi
+}
+
+part_help() {
+  local named known command
+  start
+  tool help
+  known="$(sed -n '/^  case "\$command" in/,/^  esac/p' "$here/savannah.sh" | sed -n 's/^    \([a-z][a-z |]*\)).*/\1/p' | tr -d ' ' | tr '|' '\n' | sort)"
+  named="$(sed -n 's/^  *\.\/savannah\.sh \([a-z]*\).*/\1/p' "$work/said" | sort -u)"
+  is "the help names every command, and no other" "$named" "$known"
+  for command in $known; do
+    grep -qE "^cmd_$command\(\)" "$here/savannah.sh" || no "$command is there"
+  done
+  ok "and all of them are there"
+  refuses "another word is no command" "no command 'nothing'" nothing
 }
 
 parts() { declare -F | sed -n 's/^declare -f part_//p'; }

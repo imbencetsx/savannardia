@@ -1,4 +1,6 @@
 # What ./savannah.sh does differently on Linux. It goes to /opt/savannardia, beside an Ardia and never over it.
+# savannah.sh reads it in, so its names and its `set -e` are here too.
+# shellcheck shell=bash disable=SC2154,SC2164
 
 app=/opt/savannardia
 stage="$root/build/linux/app"

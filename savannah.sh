@@ -10,7 +10,8 @@
 #   ./savannah.sh check [REF]     do the patches still apply (on REF, before merging it)?
 #   ./savannah.sh build [--fast]  build the app into build/ (--fast: quick, unoptimised)
 #   ./savannah.sh install         put the built app in /Applications (Linux: /opt/savannardia)
-#   ./savannah.sh run             open the built app hidden, on a scratch profile (stop: quit it)
+#   ./savannah.sh run             open the built app hidden, on a scratch profile
+#   ./savannah.sh stop            quit that one
 #   ./savannah.sh try windows     use the Windows build from this Mac, on a free GitHub machine (or: linux, stop)
 #   ./savannah.sh compile         only see whether it all still compiles (what CI does)
 #   ./savannah.sh quick           the laws, the plugin and the settings, in seconds, whoever else is building
