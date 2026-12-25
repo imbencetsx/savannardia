@@ -10,6 +10,7 @@ $classes = 'HKCU:\Software\Classes'
 $clients = 'HKCU:\Software\Clients\StartMenuInternet'
 $login = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $script:failed = $false
+$script:setups = 0
 function Note($line) { Write-Host $line; Add-Content "$Out/installer.txt" $line }
 function Is($what, [scriptblock]$holds) {
     try { $said = & $holds } catch { $said = $null; $what += ": $_" }
@@ -17,7 +18,9 @@ function Is($what, [scriptblock]$holds) {
 }
 function Default($key) { (Get-Item -LiteralPath $key).GetValue('') }
 function Run-Setup($program) {
-    $run = Start-Process $program -Wait -PassThru -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=`"$Out\setup.log`""
+    $log = "$Out\setup-$((++$script:setups)).log"
+    $run = Start-Process $program -Wait -PassThru -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=`"$log`""
+    if ($run.ExitCode) { Get-Content $log -Tail 12 | ForEach-Object { Write-Host "      $_" } }
     $run.ExitCode
 }
 function Ours { Get-Process Ardia -ErrorAction SilentlyContinue | Where-Object Path -eq "$app\Ardia.exe" }

@@ -15,7 +15,8 @@ import { difference, picture } from "./picture.mjs";
 
 const windows = process.platform === "win32";
 const [launcher, home, out] = process.argv.slice(2).map((path) => resolve(path));
-const data = join(windows ? home : join(home, ".local/share"), "savannardia");
+// Not where it keeps its data by itself on Linux: only then does it let a program in without asking somebody at the screen.
+const data = windows ? join(home, "savannardia") : join(home, ".local/share/savannardia-driven");
 for (const folder of [data, out]) mkdirSync(folder, { recursive: true });
 const file = join(data, "savannah.json");
 const TYPED = "Lions rest 20 hours a day; (really!) \"yes\" ~ é 🦁 ok";
@@ -25,7 +26,6 @@ const TYPED = "Lions rest 20 hours a day; (really!) \"yes\" ~ é 🦁 ok";
 const env = windows
   ? { ...process.env, LOCALAPPDATA: home }
   : { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, ".config"), XDG_DATA_HOME: join(home, ".local/share"), XDG_CURRENT_DESKTOP: "" };
-// Its own folder, but named: a browser started so lets this program in without asking somebody at the screen.
 Object.assign(env, { ARDIA_TEST_INPUT: "1", ARDIA_DATA_DIR: data });
 delete env.ARDIA_BACKGROUND;
 
@@ -198,6 +198,11 @@ await check("a link another program opens comes here", async () => {
   await until("the link", () => seen("/from-outside").length);
   const tabs = JSON.stringify(await ask("list_tabs"));
   assert.ok(tabs.includes("two%20words"), "the whole address arrived");
+  // It is in a small window of its own, which the rest would go to while it is there.
+  const all = (value) => (value && typeof value === "object" ? [value, ...Object.values(value).flatMap(all)] : []);
+  const opened = all(await ask("list_tabs")).find((one) => one.id && one.url === link);
+  await ask("close_tab", { tab: opened.id });
+  await sleep(1500);
   await ask("activate_tab", { tab });
 });
 
