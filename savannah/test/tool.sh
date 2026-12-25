@@ -158,6 +158,34 @@ part_wrong_ref() {
   said "0 Ardia commits" || no "it says none"
 }
 
+part_git_settings() {
+  start
+  printf '[diff]\n\tnoprefix = true\n\texternal = false\n[color]\n\tui = always\n[status]\n\tshowUntrackedFiles = no\n' >"$work/gitconfig"
+  export GIT_CONFIG_GLOBAL="$work/gitconfig"
+  tool tree
+  echo new >"$ours/build/tree/src/panel.rs"
+  refuses "a new file counts as an edit, whatever git's settings" "aren't in a patch" tree
+  swap "$ours/build/tree/src/bar.rs" '^line 10$' 'line 10 glow'
+  works "and a patch is saved" save 10-glow
+  works "that applies" check
+  is "and reads as any other" "$(grep -c '^diff --git a/src/bar.rs b/src/bar.rs$' "$ours/savannah/patches/10-glow.patch")" 1
+}
+
+part_save_marks() {
+  printf 'x\n<<<<<<< not a conflict\n' >"$work/sample"
+  start
+  cp "$work/sample" "$ardia/src/sample.txt" && echo one >"$ardia/src/my bar.rs" && release v1.0.1
+  tool sync && tool tree || no "sync"
+  echo new >"$ours/build/tree/src/panel.rs"
+  works "marks in a file of Ardia's own are no conflict" save 10-new
+  printf '<<<<<<< ours\none\n=======\ntwo\n>>>>>>> theirs\n' >"$ours/build/tree/src/my bar.rs"
+  refuses "marks are found in a file with a space in its name" "conflict marks left" save 20-bar
+  said "src/my bar.rs" || no "and it is named"
+  git -C "$ours/build/tree" checkout -q -- .
+  printf '<<<<<<< ours\n' >"$ours/build/tree/src/new.rs"
+  refuses "and in a new file" "conflict marks left" save 20-bar
+}
+
 parts() { declare -F | sed -n 's/^declare -f part_//p'; }
 
 if [[ $# -gt 0 ]]; then

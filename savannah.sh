@@ -45,6 +45,8 @@ trap 'rm -rf "$scratch"' EXIT
 names() { (cd "$patches" && ls ./*.patch 2>/dev/null | sed 's|^\./||; s|\.patch$||' | LC_ALL=C sort); }
 header() { [[ ! -f "$1" ]] || sed '/^diff --git /,$d' "$1"; }
 in_index() { local index="$1"; shift; GIT_INDEX_FILE="$index" git "$@"; }
+# What a patch holds, whatever git settings the person has.
+difference() { git diff --binary --full-index --no-color --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/ "$@"; }
 commit() {
   GIT_AUTHOR_NAME=savannah GIT_AUTHOR_EMAIL=savannah@localhost GIT_AUTHOR_DATE='2000-01-01T00:00:00Z' \
     GIT_COMMITTER_NAME=savannah GIT_COMMITTER_EMAIL=savannah@localhost GIT_COMMITTER_DATE='2000-01-01T00:00:00Z' \
@@ -153,7 +155,7 @@ show_tree() {
   fi
 }
 
-edited() { [[ -e "$tree/.git" ]] && [[ -n "$(git -C "$tree" status --porcelain 2>/dev/null)" ]]; }
+edited() { [[ -e "$tree/.git" ]] && [[ -n "$(git -C "$tree" status --porcelain --untracked-files=normal 2>/dev/null)" ]]; }
 no_edits() {
   ! edited || fail "build/tree has edits that aren't in a patch:
 $(git -C "$tree" status --short | head -10)
@@ -198,16 +200,15 @@ cmd_save() {
   [[ -e "$tree/.git" ]] || fail "no build/tree yet: ./savannah.sh tree"
   local fixed; fixed="$(being_fixed || true)"
   [[ -z "$fixed" || "$fixed" == "$name" ]] || fail "build/tree is in the middle of fixing $fixed: ./savannah.sh save $fixed first"
-  # Not the unmerged entries a fix leaves: they are what is being saved.
-  if git -C "$tree" grep -nE '^(<<<<<<<|>>>>>>>) ' -- $(git -C "$tree" diff --name-only HEAD) >"$scratch/marks" 2>/dev/null && [[ -s "$scratch/marks" ]]; then
-    fail "conflict marks left:
-$(cat "$scratch/marks")"
-  fi
   (cd "$tree" && in_index "$index" read-tree HEAD && in_index "$index" add -A && in_index "$index" write-tree) >"$scratch/work"
   work="$(cat "$scratch/work")"
   tip="$(git -C "$tree" rev-parse HEAD)"
-  git diff --binary --full-index "$tip" "$work" >"$delta"
+  difference "$tip" "$work" >"$delta"
   [[ -s "$delta" ]] || fail "nothing was edited in build/tree"
+  # Only in what was added: a file of Ardia's may show such marks of its own.
+  sed -n 's|^+++ b/||p; s|^+\([<>]\{7\} .*\)|  \1|p' "$delta" | awk '/^  [<>]/ { print name ":" $0; next } { name = $0; sub(/\t$/, "", name) }' >"$scratch/marks"
+  [[ ! -s "$scratch/marks" ]] || fail "conflict marks left:
+$(cat "$scratch/marks")"
 
   quiet=1 prime
   at="$(git rev-parse "$(git rev-list --max-parents=0 "$tip" | tail -1)^{tree}")"
@@ -223,13 +224,14 @@ $(cat "$scratch/marks")"
     if [[ "$each" == "$name" ]]; then
       at="$(apply_to "$at" "$delta")" || fail "the edit needs a later patch than $name: $(cat "$scratch/why")"
     fi
+    difference "$before" "$at" -- . ':(exclude)savannah' >"$scratch/lines"
     header "$patches/$each.patch" >"$scratch/new/$each.patch"
     [[ -s "$scratch/new/$each.patch" ]] || printf '%s\n\n' "${2:-$each}" >"$scratch/new/$each.patch"
-    git diff --binary --full-index "$before" "$at" -- . ':(exclude)savannah' >>"$scratch/new/$each.patch"
+    cat "$scratch/lines" >>"$scratch/new/$each.patch"
   done
   [[ "$at" == "$work" ]] || fail "the patches would not give back build/tree as it is; nothing was saved"
-  cp "$scratch/new/"*.patch "$patches/"
-  git rev-parse HEAD >"$patches/BASE"
+  git rev-parse HEAD >"$scratch/new/BASE"
+  cp "$scratch/new/"* "$patches/"
   rm -f "$fixing"
   quiet=1 compose HEAD
   git -C "$tree" reset -q --mixed "$tip"
