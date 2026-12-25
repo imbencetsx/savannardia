@@ -1,25 +1,119 @@
 Savannah's icon in place of Ardia's: the choices in Settings, the one tinted from the profile, a new tab's mark and a Linux dock.
 
+diff --git a/crates/ardia-app/src/app_icon_choice/macos.rs b/crates/ardia-app/src/app_icon_choice/macos.rs
+index 6061e48d034840589dc114e1779146874add8cff..5cdc7a259fea868aa1520e307a53617c1ce71654 100644
+--- a/crates/ardia-app/src/app_icon_choice/macos.rs
++++ b/crates/ardia-app/src/app_icon_choice/macos.rs
+@@ -335,13 +335,19 @@ pub fn show(id: &str) {
+         ("default", DefaultDock::LeaveUsersIcon) => {}
+         ("default", default_dock) => {
+             match crate::platform::active_icon_theme::active_theme_override() {
+-                Some(key) => draw_dock(draw, default_dock, move || tinted_pixels(key)),
++                Some(key) => draw_dock(draw, default_dock, move || tinted_pixels(key, false)),
+                 None => show_untinted(default_dock),
+             }
+         }
+         _ => {
+             let bytes = artwork(id);
+-            draw_dock(draw, DefaultDock::Reset, move || dock_pixels(bytes?));
++            let tint = (id == "default-flat")
++                .then(crate::platform::active_icon_theme::active_theme_override)
++                .flatten();
++            draw_dock(draw, DefaultDock::Reset, move || {
++                tint.and_then(|key| tinted_pixels(key, true))
++                    .or_else(|| dock_pixels(bytes?))
++            });
+         }
+     }
+ }
+@@ -354,26 +360,27 @@ fn show_untinted(default_dock: DefaultDock) {
+     }
+ }
+ 
+-fn tinted_pixels(key: WinterIconThemeKey) -> Option<CFRetained<CGImage>> {
++fn tinted_pixels(key: WinterIconThemeKey, flat: bool) -> Option<CFRetained<CGImage>> {
+     const CAPACITY: usize = 8;
+-    type Pixels = (WinterIconThemeKey, CFRetained<CGImage>);
++    type Pixels = ((WinterIconThemeKey, bool), CFRetained<CGImage>);
+     static CACHE: PerScope<Vec<Pixels>> = PerScope::new();
++    let cache_key = (key, flat);
+     if let Some(pixels) = CACHE.with(|cache| {
+         cache
+             .iter()
+-            .find(|(cached, _)| *cached == key)
++            .find(|(cached, _)| *cached == cache_key)
+             .map(|(_, pixels)| pixels.clone())
+     }) {
+         return Some(pixels);
+     }
+-    let png = crate::app_icon_theme::themed_icon_png(key, DOCK_ICON_PIXELS)?;
++    let png = crate::app_icon_theme::themed_icon_png(key, flat, DOCK_ICON_PIXELS)?;
+     let pixels = dock_pixels(&png)?;
+     CACHE.with(|cache| {
+-        cache.retain(|(cached, _)| *cached != key);
++        cache.retain(|(cached, _)| *cached != cache_key);
+         if cache.len() == CAPACITY {
+             cache.pop();
+         }
+-        cache.insert(0, (key, pixels.clone()));
++        cache.insert(0, (cache_key, pixels.clone()));
+     });
+     Some(pixels)
+ }
 diff --git a/crates/ardia-app/src/app_icon_choice/mod.rs b/crates/ardia-app/src/app_icon_choice/mod.rs
-index 32e361994d87eb8a57bb8cf2228bca4515f54c73..4d08c7c0695ba192e07619bcaf801277cc84ceb9 100644
+index 32e361994d87eb8a57bb8cf2228bca4515f54c73..ca68a9081d4a35a685f9b4c6f50dd5412e729e8b 100644
 --- a/crates/ardia-app/src/app_icon_choice/mod.rs
 +++ b/crates/ardia-app/src/app_icon_choice/mod.rs
-@@ -21,12 +21,12 @@ pub struct Variant {
+@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex};
+ use crate::app_icon_theme::{
+     active_theme_bits, downscale_png, shrink_premultiplied, theme_preview_png,
+ };
++use crate::boot::savannah::icon_tint::follows_space;
+ 
+ pub const DEFAULTS_KEY: &str = "ACAppIcon";
+ 
+@@ -21,12 +22,15 @@ pub struct Variant {
  
  macro_rules! art {
      ($name:literal) => {
 -        Some(include_bytes!(concat!("../../resources/app-icons/", $name, ".png")) as &'static [u8])
-+        Some(include_bytes!(concat!("../../../../savannah/icons/choices/", $name, ".png")) as &'static [u8])
++        Some(include_bytes!(concat!(
++            "../../../../savannah/icons/choices/",
++            $name,
++            ".png"
++        )) as &'static [u8])
      };
  }
  
- pub const DEFAULT_ARTWORK: &[u8] =
+-pub const DEFAULT_ARTWORK: &[u8] =
 -    include_bytes!("../../resources/AppIcon.appiconset/icon_128x128_2x.png");
-+    include_bytes!("../../../../savannah/icons/default.png");
++pub const DEFAULT_ARTWORK: &[u8] = include_bytes!("../../../../savannah/icons/default.png");
  
  pub static VARIANTS: [Variant; 14] = [
      Variant {
-@@ -202,7 +202,7 @@ impl Previews {
+@@ -151,7 +155,11 @@ static PREVIEWS: Previews = Previews::new(render_preview);
+ fn key_of(variant: &'static Variant) -> PreviewKey {
+     (
+         variant.id,
+-        variant.artwork.map_or_else(active_theme_bits, |_| 0),
++        if follows_space(variant.id) {
++            active_theme_bits()
++        } else {
++            0
++        },
+     )
+ }
+ 
+@@ -183,7 +191,7 @@ impl Previews {
+         let Ok(mut images) = self.images.lock() else {
+             return false;
+         };
+-        if key.0 == "default" && images.default_epoch != epoch {
++        if follows_space(key.0) && images.default_epoch != epoch {
+             return false;
+         }
+         images.by_key.entry(key).or_insert(image);
+@@ -202,7 +210,7 @@ impl Previews {
                  }
                  ardia_ui::AppIconChoice {
                      id: variant.id.to_owned(),
@@ -28,7 +122,51 @@ index 32e361994d87eb8a57bb8cf2228bca4515f54c73..4d08c7c0695ba192e07619bcaf801277
                      flat: variant.flat,
                      preview,
                  }
-@@ -444,7 +444,7 @@ pub fn note_instance(scratch: bool) {
+@@ -217,7 +225,7 @@ impl Previews {
+     fn clear_default(&self) {
+         if let Ok(mut images) = self.images.lock() {
+             images.default_epoch = images.default_epoch.wrapping_add(1);
+-            images.by_key.retain(|(id, _), _| *id != "default");
++            images.by_key.retain(|(id, _), _| !follows_space(id));
+         }
+     }
+ 
+@@ -288,8 +296,9 @@ pub(crate) fn platform_bundle_icon_name() -> Option<String> {
+ }
+ 
+ pub(crate) fn show_default() {
+-    if shown() == "default" {
+-        platform::show("default");
++    let id = shown();
++    if follows_space(id) {
++        platform::show(id);
+     }
+ }
+ 
+@@ -317,13 +326,15 @@ pub fn taskbar_ico(id: &str) -> Option<Vec<u8>> {
+ 
+ pub(crate) fn render_preview(variant: &Variant, theme_bits: u64) -> Arc<gpui::Image> {
+     let side = PREVIEW_PIXELS as u32;
+-    let bytes = match variant.artwork {
+-        Some(bytes) => downscale_png(bytes, side).unwrap_or_else(|| bytes.to_vec()),
+-        None => theme_preview_png(theme_bits, side)
+-            .or_else(platform::bundle_icon_png)
+-            .or_else(|| downscale_png(DEFAULT_ARTWORK, side))
+-            .unwrap_or_else(|| DEFAULT_ARTWORK.to_vec()),
+-    };
++    let bytes =
++        theme_preview_png(variant.id, variant.flat, theme_bits, side).unwrap_or_else(|| {
++            match variant.artwork {
++                Some(bytes) => downscale_png(bytes, side).unwrap_or_else(|| bytes.to_vec()),
++                None => platform::bundle_icon_png()
++                    .or_else(|| downscale_png(DEFAULT_ARTWORK, side))
++                    .unwrap_or_else(|| DEFAULT_ARTWORK.to_vec()),
++            }
++        });
+     Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::Png, bytes))
+ }
+ 
+@@ -444,7 +455,7 @@ pub fn note_instance(scratch: bool) {
      SCRATCH_INSTANCE.store(scratch, Ordering::Relaxed);
  }
  
@@ -52,10 +190,50 @@ index 747058a215e88873b80a80cffac71a55c3177509..9666e7619999c855b29516cb35c7014b
                  cx.refresh_windows();
              }
 diff --git a/crates/ardia-app/src/app_icon_theme.rs b/crates/ardia-app/src/app_icon_theme.rs
-index 5f7807861cf973d40be13bfee91eab623d9109c3..bd82b67afdc7231dc124fbc5dc797d0bc320dead 100644
+index 5f7807861cf973d40be13bfee91eab623d9109c3..f5e5f96a61df2c4aaf9da823ea5187c65f4e333c 100644
 --- a/crates/ardia-app/src/app_icon_theme.rs
 +++ b/crates/ardia-app/src/app_icon_theme.rs
-@@ -164,7 +164,7 @@ pub(crate) fn sync_theme(seed: Option<(RgbaColor, bool)>) -> bool {
+@@ -130,25 +130,33 @@ pub(crate) fn theme_override_for(
+     bundle_icon: Option<&str>,
+     active_theme: Option<WinterIconThemeKey>,
+ ) -> Option<WinterIconThemeKey> {
+-    if saved != "default" || bundle_icon == Some(DEV_BUNDLE_ICON) || restyles_icons(theme) {
++    if !crate::boot::savannah::icon_tint::follows_space(saved)
++        || bundle_icon == Some(DEV_BUNDLE_ICON)
++        || restyles_icons(theme)
++    {
+         None
+     } else {
+         active_theme
+     }
+ }
+ 
+-pub(crate) fn theme_preview_png(theme_bits: u64, side: u32) -> Option<Vec<u8>> {
++pub(crate) fn theme_preview_png(
++    id: &'static str,
++    flat: bool,
++    theme_bits: u64,
++    side: u32,
++) -> Option<Vec<u8>> {
+     let key = theme_override_for(
+-        "default",
++        id,
+         platform_icon_theme().as_deref(),
+         platform_bundle_icon_name().as_deref(),
+         unpack_theme(theme_bits),
+     )?;
+-    themed_icon_png(key, side)
++    themed_icon_png(key, flat, side)
+ }
+ 
+-pub(crate) fn themed_icon_png(key: WinterIconThemeKey, size: u32) -> Option<Vec<u8>> {
+-    ardia_ui::winter_icon::rasterize_themed_mac_icon_png(key.accent(), key.dark, size)
++pub(crate) fn themed_icon_png(key: WinterIconThemeKey, flat: bool, size: u32) -> Option<Vec<u8>> {
++    crate::boot::savannah::icon_tint::png(key, flat, size)
+ }
+ 
+ pub(crate) fn sync_theme(seed: Option<(RgbaColor, bool)>) -> bool {
+@@ -164,7 +172,7 @@ pub(crate) fn sync_theme(seed: Option<(RgbaColor, bool)>) -> bool {
  impl AppCoordinator {
      fn app_icon_theme_seed(&self) -> Option<(RgbaColor, bool)> {
          let state = self.store.snapshot();
@@ -64,6 +242,127 @@ index 5f7807861cf973d40be13bfee91eab623d9109c3..bd82b67afdc7231dc124fbc5dc797d0b
              return None;
          }
          let system_dark = self.system_dark();
+@@ -397,10 +405,10 @@ mod tests {
+     }
+ 
+     #[test]
+-    fn the_tint_setting_defaults_on_stays_on_this_mac_and_survives_a_reload() {
++    fn the_tint_setting_defaults_off_stays_on_this_mac_and_survives_a_reload() {
+         use ardia_state::settings::Settings;
+ 
+-        assert!(Settings::default().app_icon_tint_with_theme);
++        assert!(!Settings::default().app_icon_tint_with_theme);
+         assert!(
+             !Settings::info("appIconTintWithTheme")
+                 .expect("a setting")
+@@ -408,7 +416,7 @@ mod tests {
+         );
+         let mut settings = Settings::default();
+         settings
+-            .set("appIconTintWithTheme", &serde_json::json!(false))
++            .set("appIconTintWithTheme", &serde_json::json!(true))
+             .expect("a boolean is accepted");
+         assert!(
+             settings
+@@ -416,11 +424,12 @@ mod tests {
+                 .is_err()
+         );
+         let saved = serde_json::to_value(&settings).expect("settings serialize");
+-        assert_eq!(saved["appIconTintWithTheme"], serde_json::json!(false));
+-        assert!(!Settings::from_value(Some(&saved)).app_icon_tint_with_theme);
++        assert_eq!(saved["appIconTintWithTheme"], serde_json::json!(true));
++        assert!(Settings::from_value(Some(&saved)).app_icon_tint_with_theme);
+     }
+ 
+     #[test]
++    #[cfg(target_os = "macos")]
+     fn turning_the_tint_off_keeps_the_winter_icon_neutral_across_profile_switches() {
+         use ardia_theme::ProfileColor;
+ 
+@@ -459,6 +468,7 @@ mod tests {
+             );
+         };
+ 
++        set_tint(&app, true);
+         switch_to("work");
+         assert_eq!(shown_hue(), hue_of(ProfileColor::Green));
+ 
+@@ -485,6 +495,7 @@ mod tests {
+     }
+ 
+     #[test]
++    #[cfg(target_os = "macos")]
+     fn the_first_window_opens_before_the_themed_dock_icon_is_drawn() {
+         use ardia_theme::ProfileColor;
+ 
+@@ -492,6 +503,13 @@ mod tests {
+         let store = std::sync::Arc::new(crate::test_fixtures::fresh_store(
+             ardia_state::ids::IdGen::with_launch("icondefer"),
+         ));
++        store
++            .dispatch(ardia_state::Action::UpdateSettings {
++                patch: ardia_state::settings::SettingsPatch::new()
++                    .set("appIconTintWithTheme", true),
++                from_sync: false,
++            })
++            .expect("enable tint");
+         let profile = store.snapshot().last_active_profile();
+         store
+             .dispatch(ardia_state::Action::UpdateProfile {
+@@ -533,7 +551,7 @@ mod tests {
+     }
+ 
+     #[test]
+-    fn theme_override_activates_only_for_regular_default_icon_and_updates_preview() {
++    fn theme_override_updates_both_default_previews_in_regular_icon_modes() {
+         let green = ardia_theme::ProfileColor::Green.spec().swatch;
+         let plum = ardia_theme::ProfileColor::Plum.spec().swatch;
+         let key = WinterIconThemeKey::from_rgba(green, false);
+@@ -546,6 +564,10 @@ mod tests {
+             theme_override_for("default", Some("RegularDark"), None, Some(key)),
+             Some(key)
+         );
++        assert_eq!(
++            theme_override_for("default-flat", None, None, Some(key)),
++            Some(key)
++        );
+         assert_eq!(theme_override_for("midnight", None, None, Some(key)), None);
+         assert_eq!(
+             theme_override_for("default", Some("TintedDark"), None, Some(key)),
+@@ -562,14 +584,16 @@ mod tests {
+         assert_eq!(theme_override_for("default", None, None, None), None);
+ 
+         sync_theme(None);
+-        let uncustomized = preview("default").expect("default preview");
+-        sync_theme(Some((green, false)));
+-        let themed_green = preview("default").expect("green default preview");
+-        sync_theme(Some((plum, true)));
+-        let themed_plum_dark = preview("default").expect("plum dark default preview");
+-
+-        assert_ne!(uncustomized.bytes, themed_green.bytes);
+-        assert_ne!(themed_green.bytes, themed_plum_dark.bytes);
++        for id in ["default", "default-flat"] {
++            sync_theme(None);
++            let uncustomized = preview(id).expect("untinted preview");
++            sync_theme(Some((green, false)));
++            let themed_green = preview(id).expect("green preview");
++            sync_theme(Some((plum, true)));
++            let themed_plum_dark = preview(id).expect("plum dark preview");
++            assert_ne!(uncustomized.bytes, themed_green.bytes);
++            assert_ne!(themed_green.bytes, themed_plum_dark.bytes);
++        }
+         if crate::app_icon_choice::current() == "default"
+             && !restyles_icons(platform_icon_theme().as_deref())
+             && platform_bundle_icon_name().as_deref() != Some(DEV_BUNDLE_ICON)
+@@ -577,7 +601,7 @@ mod tests {
+             let key = crate::platform::active_icon_theme::active_theme_override();
+             assert_eq!(key, Some(WinterIconThemeKey::from_rgba(plum, true)));
+             let dock_png = key
+-                .and_then(|key| themed_icon_png(key, 128))
++                .and_then(|key| themed_icon_png(key, false, 128))
+                 .expect("dock override png");
+             assert!(dock_png.starts_with(b"\x89PNG"));
+         }
 diff --git a/crates/ardia-state/src/settings.rs b/crates/ardia-state/src/settings.rs
 index c81441a39f385c62e371325938e825fac04bd784..721e4c36fbede6fcc5d685066c3d7b63c6936459 100644
 --- a/crates/ardia-state/src/settings.rs
@@ -116,6 +415,21 @@ index 0494b441073ba3e6d52f199d7b59c4e40fc271ed..62940ee9623c7ab8f479e5e32122180f
  
  pub fn new_tab_mark(side: f32, color: gpui::Hsla) -> AnyElement {
      crate::primitives::symbol_glyphs::tinted_png_mask(NEW_TAB_MARK_PNG, side, color)
+diff --git a/crates/ardia-ui/src/settings/rows.rs b/crates/ardia-ui/src/settings/rows.rs
+index dc2485aad3b28b743adb138f544f6bacde023c9b..e7a39651c1b03997a2dae101f5a82fb0c0f55bdc 100644
+--- a/crates/ardia-ui/src/settings/rows.rs
++++ b/crates/ardia-ui/src/settings/rows.rs
+@@ -1004,8 +1004,8 @@ pub const ROWS: &[Row] = &[
+         .says(APP_ICON_PLACES)
+         .keys("dock icon taskbar icon window icon logo")
+         .when(When::AppIcons, ""),
+-    row("appearance.appIconTintWithTheme", Appearance, "Look", "Tint the Default icon with the profile color", Toggle("appIconTintWithTheme"))
+-        .explains("Off keeps the Default icon as it ships, whichever profile is active.")
++    row("appearance.appIconTintWithTheme", Appearance, "Look", "Tint the Default icons with the Space color", Toggle("appIconTintWithTheme"))
++        .explains("Applies to the Default icon in both Liquid Glass and Painted. Off keeps the original colors.")
+         .keys("dock icon app icon tint colour color profile theme winter neutral untinted space")
+         .when(if ardia_state::platform::PlatformProfile::current().capabilities.app_icon_tint() { When::AppIcons } else { When::Unavailable }, ""),
+     row("appearance.interfaceScale", Appearance, "Size and text", "Interface size", Control::Custom(C::InterfaceSize))
 diff --git a/crates/ardia-ui/src/winter_icon.rs b/crates/ardia-ui/src/winter_icon.rs
 index 6f8c0ace166a1b70d3e7e99d19b232a2940215a0..8443d6df8971170004abd533933836775456d5ed 100644
 --- a/crates/ardia-ui/src/winter_icon.rs
