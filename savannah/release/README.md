@@ -66,7 +66,7 @@ A push to main or a savannah/ branch, or **Run workflow** on that branch, tests 
 | Windows x64 | AI terminal shell smoke test, pinned engine hash, host DLL build, dependency scan, Inno Setup install, version handshake, local page load and enabled Savannah plugin. |
 | Verify release candidates | All four packages and their SHA-256 digests tied to the same Git commit and Ardia version. |
 
-The combined **savannardia-COMMIT** artifact of a successful run holds the tested packages for 30 days. The separate tested-* uploads are intermediate files. What the compiler makes of unchanged crates is kept between runs (`sccache.sh`); a new Ardia starts that again and takes longer.
+The combined **savannardia-COMMIT** artifact of a successful run holds the tested packages for 30 days. The separate tested-* uploads are intermediate files. What the compiler makes of unchanged crates is kept between runs (`sccache.sh`), also when a later test fails; a new Ardia starts that again and takes longer. A branch starts from its own last run, or else from main's. A push that only changes the docs builds nothing.
 
 ## Use it from your Mac
 
