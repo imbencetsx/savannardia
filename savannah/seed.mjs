@@ -25,8 +25,8 @@ function files(dir, below = "") {
 
 const same = (a, b) => stat(a)?.isFile() && stat(a).size === stat(b).size && fs.readFileSync(a).equals(fs.readFileSync(b));
 
-// Dates every file in `names`, and the folders in which nothing differs: a build script may watch a whole folder.
-function date(from, to, names, differs) {
+// Dates every file in `names`, and the folders in which nothing differs or is `gone`: a build script may watch a whole folder.
+function date(from, to, names, differs, gone) {
   const now = new Date();
   const changed = new Set();
   const folders = new Set();
@@ -40,6 +40,7 @@ function date(from, to, names, differs) {
       if (other) changed.add(dir);
     }
   }
+  for (const name of gone) for (let dir = path.dirname(name); dir !== "."; dir = path.dirname(dir)) changed.add(dir);
   for (const dir of folders) {
     const old = stat(path.join(from, dir));
     if (old && !changed.has(dir)) fs.utimesSync(path.join(to, dir), old.atime, old.mtime);
@@ -113,9 +114,10 @@ export function seed(fromRepo, toRepo) {
       ...git(from, "diff", "--name-only", "--no-renames", "-z", "HEAD"),
       ...git(to, "diff", "--name-only", "--no-renames", "-z", "HEAD"),
     ]);
-    let differ = date(from, to, git(to, "ls-files", "-z"), (name) => other.has(name));
+    const names = git(to, "ls-files", "-z");
+    let differ = date(from, to, names, (name) => other.has(name), other.difference(new Set(names)));
     const [ours, theirs] = [toRepo, fromRepo].map((dir) => path.join(dir, "savannah"));
-    differ += date(theirs, ours, files(ours), (name) => !same(path.join(theirs, name), path.join(ours, name)));
+    differ += date(theirs, ours, files(ours), (name) => !same(path.join(theirs, name), path.join(ours, name)), files(theirs).filter((name) => !stat(path.join(ours, name))));
     fs.renameSync(work, target);
     return { differ, again: again.length };
   } catch (error) {
