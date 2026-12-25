@@ -373,8 +373,10 @@ cmd_build() {
     fail "the build failed (above). savannah/src is ours; Ardia's side is build/tree"
   fi
 
-  rm -rf "$app"
-  mkdir -p "$(dirname "$app")"
+  # Made in a place of its own: what install finds is always a finished one.
+  local finished="$app" app="$root/build/making.noindex/$app_name.app"
+  rm -rf "${app:?}"
+  mkdir -p "$(dirname "$app")" "$(dirname "$finished")"
   cp -cR "$out/Ardia.app" "$app"
   plist="$app/Contents/Info.plist"
   plutil -replace CFBundleIdentifier -string "$bundle_id" "$plist"
@@ -397,6 +399,8 @@ cmd_build() {
   SAVANNAH_IDENTITY="${identity:--}" savannah/terminal/build.sh "$app/Contents/Helpers/Terminal.app" 2>>"$root/build/build.log" || fail "the terminal didn't build: build/build.log"
   codesign --force --sign "${identity:--}" --entitlements "$tree/crates/ardia-app/resources/Ardia.entitlements" "$app" 2>/dev/null
   codesign --verify --strict "$app" || fail "the app's signature doesn't hold"
+  rm -rf "${finished:?}"
+  mv "$app" "$finished"
   say "built build/app.noindex/$app_name.app"
 }
 

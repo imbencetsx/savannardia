@@ -361,6 +361,39 @@ MV
   is "and the one set aside is back" "$(installed)" new
 }
 
+part_build() {
+  local apps bin="$work/bin" step
+  start
+  mkdir -p "$ardia/scripts" "$ardia/crates/ardia-app/resources" "$ours/savannah/"{icons/savannah.icon,cli,release,terminal,plugin/savannah}
+  cat >"$ardia/scripts/build-gpui-macos.sh" <<'BUILD'
+#!/usr/bin/env bash
+for out; do :; done
+mkdir -p "$out/Ardia.app/Contents/Resources" "$out/Ardia.app/Contents/Helpers"
+echo "$ARDIA_RELEASE_VERSION" >"$out/Ardia.app/Contents/version"
+BUILD
+  chmod +x "$ardia/scripts/build-gpui-macos.sh"
+  echo '<plist/>' >"$ardia/crates/ardia-app/resources/Ardia.entitlements"
+  printf 'ARDIA_VERSION=1.1.0\nARDIA_BUILD=2\n' >"$ardia/version.env"
+  release v1.1.0
+  touch "$ours/savannah/icons/AppIcon.icns" "$ours/savannah/cli/savannardia" "$ours/savannah/plugin/savannah/plugin.json"
+  for step in cli/build.sh release/licences.sh terminal/build.sh; do printf '#!/bin/sh\n[ ! -e "%s/broken" ]\n' "$work" >"$ours/savannah/$step"; chmod +x "$ours/savannah/$step"; done
+  git -C "$ours" add -A && git -C "$ours" commit -qm 'parts'
+  for step in plutil xcrun codesign caffeinate; do instead "$step" <<<'exit 0'; done
+  instead cp <<'CP'
+[[ "$1" != -cR ]] || { shift; set -- -R "$@"; }
+exec "$real" "$@"
+CP
+  export SAVANNAH_SIGN=-
+  tool sync || no "sync"
+  works "an app is built" build
+  apps="$ours/build/app.noindex"
+  is "as Ardia's version" "$(installed)" 1.1.0
+  echo finished >"$apps/[savannardia].app/Contents/version"
+  : >"$work/broken"
+  if tool build; then no "a build that fails says so"; fi
+  is "and leaves the last finished one, never half of one, to install" "$(installed)" finished
+}
+
 parts() { declare -F | sed -n 's/^declare -f part_//p'; }
 
 if [[ $# -gt 0 ]]; then
