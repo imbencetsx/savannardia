@@ -28,6 +28,7 @@ New-Item "$classes\ArdiaHTM\shell\open\command" -Force | Set-Item -Value '"C:\st
 New-Item "$clients\Ardia\shell\open\command" -Force | Set-Item -Value '"C:\stock\Ardia.exe"'
 New-Item 'HKCU:\Software\RegisteredApplications' -Force -ErrorAction SilentlyContinue | Out-Null
 Set-ItemProperty 'HKCU:\Software\RegisteredApplications' Ardia 'Software\Clients\StartMenuInternet\Ardia\Capabilities'
+if (!(Test-Path $login)) { New-Item $login -Force | Out-Null }
 Set-ItemProperty $login Ardia '"C:\stock\Ardia.exe"'
 function Stock {
     (Default "$classes\ArdiaHTM\shell\open\command") -like '"C:\stock*' -and (Default "$clients\Ardia\shell\open\command") -like '"C:\stock*' -and

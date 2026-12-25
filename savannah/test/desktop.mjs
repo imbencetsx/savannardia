@@ -4,7 +4,7 @@
 //   node savannah/test/desktop.mjs LAUNCHER HOME OUT     HOME takes the place of the person's data folders
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -123,7 +123,8 @@ const set = (doc) => {
   renameSync(`${file}.test`, file);
 };
 const settings = () => JSON.parse(readFileSync(file, "utf8"));
-const started = spawn(launcher, [], { env, detached: true, stdio: "ignore" });
+const log = openSync(join(out, "browser.log"), "a");
+const started = spawn(launcher, [], { env, detached: true, stdio: ["ignore", log, log] });
 started.unref();
 
 const endpoints = () => controlEndpoints({ platform: windows ? "windows" : "linux", attachData: data });

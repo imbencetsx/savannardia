@@ -9,6 +9,15 @@ It goes to `/opt/savannardia`, beside an installed Ardia. Its data is in `~/.loc
 | `launch` | starts the app on its own data folder |
 | `terminal.sh` | builds the terminal's program, and once Ghostty's library for it (about five minutes) |
 
+## Install a download
+
+Unpack it and run `sudo ./app/install.sh`. Over an older one that is an upgrade: quit the browser first.
+`sudo ./app/install.sh --remove` takes it out and leaves your data. To make it the browser that links open
+in, use Settings, General in it, or `xdg-settings set default-web-browser savannardia.desktop`. A stock
+Ardia's entries stay as they are.
+
+`../test/desktop-linux.sh` does all of this on GitHub, and uses the browser in between.
+
 ## What a build needs
 
 Made on Ubuntu 24.04 (x64), with about 15 GB of free disk space.
@@ -32,6 +41,9 @@ Then: `./savannah.sh build`, `./savannah.sh install`. Later: `./savannah.sh upda
 - Find in a page, the page's right-click menu and the window that asks what to share are Chromium's
   own, as in Ardia here. Our helper extension puts Reload Every in that menu (`ext/menu.js`), and
   what a share is reported as is chosen in Spoof Mode's settings.
+- Pop-ups have the sidebar's color on a solid ground, so there is no slider for how solid the glass is.
+- The site panel's camera saves the whole page, as picking a part of it is only on the Mac, and its last
+  button copies the link: Linux has no share window that every desktop has.
 - The options menu and the agents' right-click menu are drawn by the window, since Liquid Glass is a part of macOS.
 - No updates by itself. Ardia's updater is left out, as on the Mac.
 - The window's buttons stand in the sidebar's first row (`src/ui/lights.rs`), and the app menu at its

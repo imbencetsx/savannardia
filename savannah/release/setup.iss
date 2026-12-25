@@ -27,7 +27,7 @@ OutputBaseFilename=savannardia-windows-x64
 Compression=lzma2/fast
 SolidCompression=yes
 DisableProgramGroupPage=yes
-CloseApplications=force
+CloseApplications=yes
 RestartApplications=no
 ChangesAssociations=yes
 
