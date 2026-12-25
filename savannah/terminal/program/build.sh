@@ -96,7 +96,10 @@ if [[ -n $windows ]]; then
   export RUSTFLAGS="-C target-feature=+crt-static"
 fi
 case "${2:-}" in
-  --test) cargo test --release --locked --manifest-path "$here/Cargo.toml" -- --nocapture ;;
+  --test)
+    cargo clippy --release --locked --all-targets --quiet --manifest-path "$here/Cargo.toml"
+    cargo test --release --locked --manifest-path "$here/Cargo.toml" -- --nocapture
+    ;;
   --compile) cargo test --release --locked --manifest-path "$here/Cargo.toml" --no-run ;;
 esac
 cargo build --release --locked --quiet --manifest-path "$here/Cargo.toml"

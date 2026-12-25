@@ -27,6 +27,18 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_Threading",
 ] }
 
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+# A mistake ends the program with every agent in it, so none is made on purpose.
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+string_slice = "deny"
+
 [profile.release]
 opt-level = 2
 lto = true

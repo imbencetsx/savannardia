@@ -146,7 +146,7 @@ fn used(terminal: &mut Terminal, chance: &mut Chance) {
         7 => terminal.wheel(x, y, mods),
         8 => {
             let name = ["a", "enter", "up", "f5", "space", "nothing", "é"][chance.below(7)];
-            terminal.press(chance.below(3) as i32, mods, Some(name).filter(|_| mods != ALT), Some("é").filter(|_| y > 0));
+            terminal.press(chance.below(3) as i32, mods, (mods != ALT).then_some(name), (y > 0).then_some("é"));
         }
         9 => terminal.paste("a\u{1b}[201~b"),
         10 => terminal.select_all(),
