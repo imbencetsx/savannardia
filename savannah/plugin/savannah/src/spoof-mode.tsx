@@ -2,7 +2,7 @@ import type { ViewContext } from "ardia/ui";
 import { send, message } from "ardia/extensions";
 import { TextInput } from "ardia/widgets";
 import { Group, Row, useControls } from "./controls.tsx";
-import { onMac } from "./platform.ts";
+import { TYPE_KEYS_SHOWN, onMac, onWindows } from "./platform.ts";
 import { TYPING_SPEED, child, setFeature, setSite } from "./schema.ts";
 import type { Feature } from "./schema.ts";
 import { spoofClients } from "./spoof.ts";
@@ -15,7 +15,7 @@ const FEATURES: Line[] = [
   { name: "fullscreen", title: "Always full screen", detail: "The page thinks it fills your screen." },
   { name: "resolutionLock", title: "Keep the full-screen size", detail: "Use the screen size even in a smaller window. Requires Always full screen.", needs: "fullscreen" },
   { name: "stayActive", title: "Stay active", detail: "Show yourself as available in Teams." },
-  { name: "keyboard", title: "Hide keyboard shortcuts", detail: `The page gets what you type, but not shortcuts with ${onMac ? "⌘, ⌃ or ⌥" : "Ctrl, Alt or Super"}.` },
+  { name: "keyboard", title: "Hide keyboard shortcuts", detail: `The page gets what you type, but not shortcuts with ${onMac ? "⌘, ⌃ or ⌥" : `Ctrl, Alt or ${onWindows ? "the Windows key" : "Super"}`}.` },
   { name: "clipboardEvents", title: "Hide copy and paste", detail: "Copying and pasting work, and the page can't tell." },
   { name: "rightClick", title: "Always allow right-click", detail: "The page can't block the right-click menu." },
   { name: "selection", title: "Always allow selecting text", detail: "Text can be selected anywhere, and the page can't tell what you selected." },
@@ -117,7 +117,7 @@ export default function SpoofMode(_props: {}, cx: ViewContext<{}>) {
           </Row>
         )}
       </Group>
-      <Group title="Type Clipboard" detail={`Press ${onMac ? "⌃⌘V" : "Ctrl+Super+V"} in a text field on one of these websites to type what you copied. Any key or click stops it.`}>
+      <Group title="Type Clipboard" detail={`Press ${TYPE_KEYS_SHOWN} in a text field on one of these websites to type what you copied. Any key or click stops it.`}>
         <Row title="Typing speed">
           <Slider
             value={position(typing.speed)}

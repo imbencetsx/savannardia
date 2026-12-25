@@ -1,7 +1,7 @@
 Every pop-up in Savannah's style: an icon in a tile, on glass with the profile's accent in it.
 
 diff --git a/crates/ardia-app/swift/popovers/Controls.swift b/crates/ardia-app/swift/popovers/Controls.swift
-index 51365be07a4a6979458a3967179f263802843486..628a4f116261e58161070a584256bffe577f2b16 100644
+index 7ced57c267ada324df85b5453037c6dfc6b0ff5f..77852718c4dfa30d81a65904a688a741fdd33941 100644
 --- a/crates/ardia-app/swift/popovers/Controls.swift
 +++ b/crates/ardia-app/swift/popovers/Controls.swift
 @@ -345,7 +345,7 @@ enum PopoverContent {
@@ -27,7 +27,7 @@ index 04c4e94728454241eae5736c29ad55f39e068045..da2ceb32fcd32b15b6a76f4a03bb133d
      let pressed = PopoverInk(NSColor.labelColor.withAlphaComponent(0.18))
      return Self(
 diff --git a/crates/ardia-ui/src/alert.rs b/crates/ardia-ui/src/alert.rs
-index 2a07fe62d9e4890358eab241da64a485f1c8c3ed..16e22bc7642bcd429edac2a70f9356baf2e16a28 100644
+index 7568783cfb2fec7eff9346a7600079fe191fb33c..640a85ce50e139850a3505d063584c42c8ed50f6 100644
 --- a/crates/ardia-ui/src/alert.rs
 +++ b/crates/ardia-ui/src/alert.rs
 @@ -307,7 +307,7 @@ impl Render for AlertView {
@@ -84,10 +84,10 @@ index d9854ec9f84a99517c48f669525a549166fe14d5..4c5e703ddf2da161851314c98696d980
                      div()
                          .h(px(STATUS_HEIGHT))
 diff --git a/crates/ardia-ui/src/look.rs b/crates/ardia-ui/src/look.rs
-index 73a6634220c05529e629b6367ba9dc70179a262f..dc378c90d8f837959f692de13d8c8359bc583dad 100644
+index 73a6634220c05529e629b6367ba9dc70179a262f..f3e36c8f80fe5160ea23813768e5a9223fb86018 100644
 --- a/crates/ardia-ui/src/look.rs
 +++ b/crates/ardia-ui/src/look.rs
-@@ -561,7 +561,8 @@ impl Look {
+@@ -561,8 +561,10 @@ impl Look {
          }
          let glass_tint = GlassLook::of(&state.settings).tint;
          let glass = glass_shown(&state.settings, liquid_glass_available());
@@ -95,8 +95,10 @@ index 73a6634220c05529e629b6367ba9dc70179a262f..dc378c90d8f837959f692de13d8c8359
 +        let ardia = hsla(panel_glass_tint(&theme, theme.roles.panel, glass_tint));
 +        p.glass_panel_tint = crate::savannah::popup::tint(&theme, ardia);
          p.glass = glass;
++        crate::savannah::popup::ground(&mut p);
          Look {
              glass_tint,
+             key,
 diff --git a/crates/ardia-ui/src/media/share.rs b/crates/ardia-ui/src/media/share.rs
 index da3b8bb44cdaa34d55906ad0fe1d4a32c0585d8e..319224465ed206b4f2795316ee27cf78f4ed41e4 100644
 --- a/crates/ardia-ui/src/media/share.rs

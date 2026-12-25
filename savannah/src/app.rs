@@ -26,11 +26,23 @@ mod terminal;
 pub(crate) const FOLDER: &str = "savannardia";
 pub(crate) const AUTOSTART: &str = "savannardia.desktop";
 
+/// Who we are to Windows, beside a stock Ardia there. `savannah/release/setup.iss` registers the same names.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+pub(crate) mod windows {
+    pub(crate) const NAME: &str = "Savannardia";
+    pub(crate) const ID: &str = "imbencetsx.Savannardia";
+    pub(crate) const PROG_ID: &str = "SavannardiaHTM";
+    pub(crate) const DEFAULT_APPS: &str = "ms-settings:defaultapps?registeredAppUser=Savannardia";
+    /// Answers for a pressed notification.
+    pub(crate) const ACTIVATOR: u128 = 0x7c1f0d52_96be_4c0a_8d3b_5e2a91c47f36;
+}
+#[cfg(target_os = "windows")]
+#[path = "launcher.rs"]
+pub(crate) mod launcher;
+
 const PLUGIN: &str = "savannah";
 const STAMP: &str = ".savannah-build";
 const PATIENCE: Duration = Duration::from_secs(5);
-/// The extension in the plugin that puts Spoof Mode into pages, by its manifest's name.
-const HELPER: &str = "Savannah Spoof Mode";
 
 pub fn prepare(data_dir: &Path) {
     let file = data_dir.join(settings::FILE);
@@ -61,10 +73,6 @@ pub(crate) fn share_starts(
         let params = serde_json::json!({ "expression": expression });
         drop(engine.devtools_call(page, "Runtime.evaluate", Some(params), PATIENCE));
     }
-}
-
-pub(crate) fn is_ours(extension: &str) -> bool {
-    extension == HELPER
 }
 
 /// Where `savannah.sh build` puts it: in `Contents/Resources` on a Mac, in
