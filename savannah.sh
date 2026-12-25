@@ -195,7 +195,7 @@ cmd_check() {
 
 # Folds what was edited in build/tree into one patch, and writes the ones after it again.
 cmd_save() {
-  local name="${1:-}" index="$scratch/save.index" work at next each before="" delta="$scratch/delta.patch"
+  local name="${1:-}" index="$scratch/save.index" work at next each before="" delta="$scratch/delta.patch" gone=()
   [[ "$name" =~ ^[0-9][0-9]-[a-z0-9-]+$ ]] || fail "name the patch NN-what-it-does, e.g. 20-loading-glow"
   [[ -e "$tree/.git" ]] || fail "no build/tree yet: ./savannah.sh tree"
   local fixed; fixed="$(being_fixed || true)"
@@ -225,6 +225,8 @@ $(cat "$scratch/marks")"
       at="$(apply_to "$at" "$delta")" || fail "the edit needs a later patch than $name: $(cat "$scratch/why")"
     fi
     difference "$before" "$at" -- . ':(exclude)savannah' >"$scratch/lines"
+    # Git reads a patch without any lines as a broken one.
+    [[ -s "$scratch/lines" ]] || { gone+=("$each"); continue; }
     header "$patches/$each.patch" >"$scratch/new/$each.patch"
     [[ -s "$scratch/new/$each.patch" ]] || printf '%s\n\n' "${2:-$each}" >"$scratch/new/$each.patch"
     cat "$scratch/lines" >>"$scratch/new/$each.patch"
@@ -232,12 +234,14 @@ $(cat "$scratch/marks")"
   [[ "$at" == "$work" ]] || fail "the patches would not give back build/tree as it is; nothing was saved"
   git rev-parse HEAD >"$scratch/new/BASE"
   cp "$scratch/new/"* "$patches/"
+  for each in ${gone[@]+"${gone[@]}"}; do rm -f "${patches:?}/${each:?}.patch"; done
   rm -f "$fixing"
   quiet=1 compose HEAD
   git -C "$tree" reset -q --mixed "$tip"
   # What a commit on main brought since the tree was written. Files that are already right aren't touched.
   git -C "$tree" checkout -q -- .
-  say "saved savannah/patches/$name.patch ($(grep -cE '^[+-][^+-]' "$patches/$name.patch") lines changed)"
+  for each in ${gone[@]+"${gone[@]}"}; do say "nothing is left of $each, so its patch is gone"; done
+  [[ ! -f "$patches/$name.patch" ]] || say "saved savannah/patches/$name.patch ($(grep -cE '^[+-][^+-]' "$patches/$name.patch") lines changed)"
 }
 
 cmd_fix() {

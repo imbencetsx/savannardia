@@ -186,6 +186,15 @@ part_save_marks() {
   refuses "and in a new file" "conflict marks left" save 20-bar
 }
 
+part_save_emptied() {
+  start_patched
+  swap "$ours/build/tree/src/bar.rs" 'line 10 glow more' 'line 10 glow'
+  works "taking back all of a patch is saved" save 20-more
+  said "nothing is left of 20-more" || no "it says the patch is gone"
+  works "and what is left applies" check
+  is "without an empty patch" "$(ls "$ours/savannah/patches")" "$(printf '10-glow.patch\nBASE')"
+}
+
 parts() { declare -F | sed -n 's/^declare -f part_//p'; }
 
 if [[ $# -gt 0 ]]; then
