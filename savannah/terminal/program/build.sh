@@ -42,7 +42,12 @@ if [[ ! -f "$library/$library_name" || ! -d "$library/licences" ]]; then
   rm -rf "$work"
   mkdir -p "$work" "$library/licences"
   tar -xf "$kept/ghostty.tar.gz" -C "$work"
-  if [[ $kind == zip ]]; then unzip -q "$kept/zig.zip" -d "$work"; else tar -xf "$kept/zig.tar.xz" -C "$work"; fi
+  if [[ -n $windows ]]; then
+    # Git's tar can't read a zip, and Windows' own can.
+    "$(cygpath -S)/tar.exe" -xf "$(cygpath -m "$kept/zig.zip")" -C "$(cygpath -m "$work")"
+  else
+    tar -xf "$kept/zig.tar.xz" -C "$work"
+  fi
   export ZIG_GLOBAL_CACHE_DIR="$work/cache"
   # Zig on Windows doesn't know /d/a/.
   if [[ -n $windows ]]; then ZIG_GLOBAL_CACHE_DIR="$(cygpath -m "$work/cache")"; fi
