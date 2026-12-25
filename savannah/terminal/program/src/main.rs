@@ -17,7 +17,7 @@ use std::io::Write as _;
 use std::time::{Duration, Instant};
 
 use agents::{Agent, Places};
-use link::Told;
+use link::{Lines, Told};
 use system::{Ending, Events, Said, Waker};
 use terminal::{Look, Size, Terminal};
 
@@ -84,8 +84,7 @@ impl Screen {
             let _ = send.send(system::surroundings());
             waker.wake();
         });
-        let mut line = Vec::new();
-        let mut long = false;
+        let mut lines = Lines::default();
         loop {
             events.wait(self.terminals.values().map(|terminal| &terminal.program), self.patience());
             for terminal in self.terminals.values_mut() {
@@ -99,7 +98,7 @@ impl Screen {
             }
             match events.said() {
                 Said::Nothing => {}
-                Said::Bytes(part) => self.hear(&part, &mut line, &mut long),
+                Said::Bytes(part) => lines.take(&part).into_iter().for_each(|told| self.follow(told)),
                 Said::Over => return,
             }
             self.ending.retain_mut(|ending| !ending.over(false));
@@ -133,24 +132,6 @@ impl Screen {
         terminal.flush();
         if shown && !terminal.is_held() && terminal.dirty.is_some_and(|since| since.elapsed() >= FRAME) {
             say(&terminal.frame());
-        }
-    }
-
-    fn hear(&mut self, part: &[u8], line: &mut Vec<u8>, long: &mut bool) {
-        for &byte in part {
-            if byte != b'\n' {
-                *long |= line.len() > 2 * link::LONGEST_PASTE + 100;
-                if !*long {
-                    line.push(byte);
-                }
-                continue;
-            }
-            let told = std::str::from_utf8(line).ok().filter(|_| !*long).and_then(link::read);
-            line.clear();
-            *long = false;
-            if let Some(told) = told {
-                self.follow(told);
-            }
         }
     }
 
