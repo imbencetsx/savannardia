@@ -178,7 +178,7 @@ jobs:
             build/sccache
             build/tree/apps/browser/build-ardiacore/prebuilt-linux-x86_64
             ~/Library/Caches/ardia-engines
-          key: savannah-3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'savannah/terminal/program/build.sh', 'savannah/terminal/build.sh', 'version.env') }}-${{ github.run_id }}
+          key: savannah-3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'savannah/terminal/program/build.sh', 'savannah/terminal/build.sh', 'version.env') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             savannah-3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'savannah/terminal/program/build.sh', 'savannah/terminal/build.sh', 'version.env') }}-
             savannah-3-${{ runner.os }}-${{ runner.arch }}-
