@@ -16,6 +16,7 @@ Add-Type -Namespace Win -Name Keys -MemberDefinition @'
 [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
 [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
 [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
 [DllImport("user32.dll")] public static extern uint MapVirtualKeyW(uint key, uint how);
 '@
 function Send-Keys([int[]]$keys) {
@@ -55,7 +56,10 @@ try {
         Send-Keys 0x12
         [Win.Keys]::SetForegroundWindow($window) | Out-Null
         Start-Sleep -Milliseconds 300
-        [Win.Keys]::GetForegroundWindow() -eq $window
+        # The page has the keyboard in a window of its own.
+        $process = [uint32]0
+        [Win.Keys]::GetWindowThreadProcessId([Win.Keys]::GetForegroundWindow(), [ref]$process) | Out-Null
+        $process -eq $browser.Id
     } | Out-Null
     # Ctrl+Win+T
     Send-Keys 0x11, 0x5B, 0x54
