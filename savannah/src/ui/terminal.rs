@@ -342,7 +342,14 @@ pub fn card(c: &Chrome, room: Rect, window: &mut Window, cx: &mut App) -> Option
         window.defer(cx, move |window, cx| menu(&*host, agent, window.mouse_position(), cx));
     }
     let body = div().flex_1().min_h_0().relative();
-    let body = if picked.is_some() { body.child(view) } else { body.child(start(c, &mine)) };
+    let (body, surface) = match picked {
+        Some(_) if cfg!(target_os = "macos") => {
+            // Both the toolbar and the terminal body reveal the same native backdrop.
+            (body, Some(div().absolute().top_0().left_0().size_full().child(view)))
+        }
+        Some(_) => (body.child(view), None),
+        None => (body.child(start(c, &mine)), None),
+    };
     Some(
         div()
             .id("savannah-terminal")
@@ -354,10 +361,11 @@ pub fn card(c: &Chrome, room: Rect, window: &mut Window, cx: &mut App) -> Option
             .w(px(room.w))
             .h(px(room.h))
             .rounded(px(radius))
-            // As solid as the words are drawn on.
-            .bg(p.card.alpha(1.0))
+            // On a Mac an agent's own view is behind all of it. Elsewhere it is as solid as the words are drawn on.
+            .when(!cfg!(target_os = "macos") || picked.is_none(), |card| card.bg(p.card.alpha(1.0)))
             .flex()
             .flex_col()
+            .children(surface)
             .child(header(c, &mine, picked))
             .children(BLIND.load(Ordering::Relaxed).then(|| {
                 let note = TextRole::Supporting.apply(div()).flex_none().px(px(14.0)).pb(px(6.0));
@@ -380,6 +388,7 @@ fn header(c: &Chrome, mine: &Mine, picked: Option<usize>) -> AnyElement {
     let p = c.p;
     let running = RUNNING.load(Ordering::Relaxed);
     div()
+        .when(cfg!(target_os = "macos"), |header| header.occlude())
         .h(px(HEADER))
         .flex_none()
         .flex()
