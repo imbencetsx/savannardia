@@ -667,11 +667,13 @@ mod tests {
         assert_eq!(get().terminal_width, 778.0);
         // A read waits for a change that is being written, so it can't have begun before it.
         let writing = WRITING.lock().unwrap();
-        let (done, read) = std::sync::mpsc::channel();
+        let (told, read) = std::sync::mpsc::channel();
         let reading = std::thread::spawn(move || {
+            let _ = told.send(());
             reload();
-            let _ = done.send(());
+            let _ = told.send(());
         });
+        read.recv().unwrap();
         let early = read.recv_timeout(std::time::Duration::from_millis(200));
         drop(writing);
         reading.join().unwrap();
