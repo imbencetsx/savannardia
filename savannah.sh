@@ -439,14 +439,15 @@ cmd_test() {
 # Tests, optimised build, the DMG and the app out of it. A release asks for this, so what passed is written down
 # by its contents: a merge that changes nothing needs no second look.
 cmd_mac() {
-  local contents
+  local contents failed=
   [[ "$(uname)" == Darwin ]] || fail "this is for a Mac"
   [[ -z "$(git status --porcelain)" ]] || fail "commit your changes first"
   no_edits
   contents="$(git rev-parse 'HEAD^{tree}')"
   cmd_test --rust || fail "a test failed (above)"
-  savannah/release/unix.sh || fail "the app failed its check (above)"
+  savannah/release/unix.sh || failed=yes
   [[ -z "$(git status --porcelain)" && "$(git rev-parse 'HEAD^{tree}')" == "$contents" ]] || fail "something was changed meanwhile, so this says nothing about it. Once more: ./savannah.sh mac"
+  [[ -z "$failed" ]] || fail "the app failed its check (above)"
   echo "$contents" >>"$(git rev-parse --git-common-dir)/savannah-mac-checked"
   say "$(git log -1 --format='%h %s') is fine on a Mac"
 }
