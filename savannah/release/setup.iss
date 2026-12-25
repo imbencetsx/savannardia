@@ -14,7 +14,7 @@ AppVersion={#Version}
 AppVerName={#Name} {#Version}
 AppPublisher=imbencetsx
 AppPublisherURL=https://github.com/imbencetsx/savannardia
-AppSupportURL=https://github.com/imbencetsx/savannardia/issues
+AppSupportURL=https://github.com/imbencetsx/savannardia
 VersionInfoVersion={#Version}
 DefaultDirName={localappdata}\Programs\Savannardia
 PrivilegesRequired=lowest
@@ -27,9 +27,14 @@ OutputBaseFilename=savannardia-windows-x64
 Compression=lzma2/fast
 SolidCompression=yes
 DisableProgramGroupPage=yes
+DisableWelcomePage=no
 CloseApplications=yes
 RestartApplications=no
 ChangesAssociations=yes
+
+[Messages]
+WelcomeLabel2=This installs [name/ver] on your computer.%n%nThis Windows version is experimental: usable, but not ready to be your everyday browser yet. It goes beside an installed Ardia and keeps its own data.
+ReadyLabel1=This Windows version is experimental: usable, but not ready to be your everyday browser yet.
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked

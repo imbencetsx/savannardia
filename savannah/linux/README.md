@@ -1,5 +1,7 @@
 # savannardia on Linux
 
+**Experimental:** usable, but not ready to be your everyday browser yet. The gaps are under [What is different from the Mac](#what-is-different-from-the-mac).
+
 It goes to `/opt/savannardia`, beside an installed Ardia. Its data is in `~/.local/share/savannardia`.
 
 | File | What it is |

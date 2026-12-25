@@ -1,5 +1,7 @@
 # savannardia on Windows
 
+**Experimental:** usable, but not ready to be your everyday browser yet. The gaps are under [What is different from the Mac](#what-is-different-from-the-mac).
+
 It goes to `%LOCALAPPDATA%\Programs\Savannardia`, for you alone and without administrator rights, beside
 an installed Ardia. Its data is in `%LOCALAPPDATA%\savannardia`. Uninstalling leaves that folder.
 

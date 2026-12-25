@@ -12,8 +12,10 @@ timed tab reloads. The changes live in [savannah](../savannah/).
 | Platform | Package | Status |
 | --- | --- | --- |
 | macOS on Apple silicon | Local app | Build and test on Mac |
-| Ubuntu 24.04 x64 | Installable tarball | Candidate builds on GitHub Actions |
-| Windows x64 | Per-user setup EXE | Experimental, without the AI terminal |
+| Ubuntu 24.04 x64 | .deb or tarball | **Experimental** |
+| Windows x64 | Per-user setup EXE | **Experimental**, without the AI terminal |
+
+Experimental means usable, but not ready to be your everyday browser yet.
 
 [Check the workflow](https://github.com/imbencetsx/savannardia/actions/workflows/savannah.yml) and [verify both installers](../savannah/release/README.md) before installing.
 Windows candidates are unsigned. The fork has no automatic updater.
