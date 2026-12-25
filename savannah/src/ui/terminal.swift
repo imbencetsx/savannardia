@@ -48,7 +48,7 @@ public func savannahTerminalView() -> UnsafeMutableRawPointer? {
 }
 
 /// 0 ends it, 1 picks an agent, 2 starts that one anew, 3 is the panel's colour,
-/// 4 unloads an agent and 5 quits its session.
+/// 4 unloads an agent, 5 quits its session, and 6 sets the toolbar height in hundredths of a point.
 @_cdecl("savannah_terminal_do")
 public func savannahTerminalDo(_ what: Int32, _ first: Int32, _ second: Int32) {
   let terminal = SavannahTerminal.shared
@@ -58,12 +58,22 @@ public func savannahTerminalDo(_ what: Int32, _ first: Int32, _ second: Int32) {
   case 2: terminal.say("again")
   case 3: terminal.dress("look \(first) \(second)")
   case 4: terminal.say("unload \(first)")
-  default: terminal.say("quit \(first)")
+  case 5: terminal.say("quit \(first)")
+  case 6: terminal.toolbarHeight = CGFloat(first) / 100
+  default: break
   }
 }
 
 final class SavannahTerminal: NSView, NSTextInputClient {
   static let shared = SavannahTerminal(frame: .zero)
+
+  var toolbarHeight: CGFloat = 0 {
+    didSet {
+      guard toolbarHeight != oldValue else { return }
+      needsLayout = true
+      window?.invalidateCursorRects(for: self)
+    }
+  }
 
   private var running: Process?
   private var pipe: FileHandle?
@@ -167,6 +177,7 @@ final class SavannahTerminal: NSView, NSTextInputClient {
     host.anchorPoint = .zero
     layer?.addSublayer(host)
     picture = host
+    layout()
   }
 
   // MARK: Size and focus
@@ -174,12 +185,25 @@ final class SavannahTerminal: NSView, NSTextInputClient {
   override var isFlipped: Bool { true }
   override var acceptsFirstResponder: Bool { true }
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-  override func resetCursorRects() { addCursorRect(bounds, cursor: pointer) }
+  private var body: NSRect {
+    NSRect(x: 0, y: toolbarHeight, width: bounds.width, height: max(0, bounds.height - toolbarHeight))
+  }
+
+  override func resetCursorRects() { addCursorRect(body, cursor: pointer) }
 
   override func layout() {
     super.layout()
+    if let picture, let layer {
+      let position = CGPoint(x: 0, y: layer.isGeometryFlipped ? toolbarHeight : 0)
+      if picture.position != position {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        picture.position = position
+        CATransaction.commit()
+      }
+    }
     let scale = window?.backingScaleFactor ?? 2
-    let (width, height) = (Int(bounds.width * scale), Int(bounds.height * scale))
+    let (width, height) = (Int(body.width * scale), Int(body.height * scale))
     if width > 0, height > 0 { keep("size", "\(width) \(height) \(Int(scale))") }
   }
 
@@ -235,7 +259,7 @@ final class SavannahTerminal: NSView, NSTextInputClient {
 
   private func move(_ event: NSEvent) {
     let at = convert(event.locationInWindow, from: nil)
-    say("mouse \(Int(at.x * 100)) \(Int(at.y * 100)) \(mods(event.modifierFlags))")
+    say("mouse \(Int(at.x * 100)) \(Int((at.y - toolbarHeight) * 100)) \(mods(event.modifierFlags))")
   }
 
   private func press(_ down: Bool, _ button: Int, _ event: NSEvent) {
@@ -381,6 +405,6 @@ final class SavannahTerminal: NSView, NSTextInputClient {
   func attributedSubstring(forProposedRange range: NSRange, actualRange: NSRangePointer?) -> NSAttributedString? { nil }
   func characterIndex(for point: NSPoint) -> Int { 0 }
   func firstRect(forCharacterRange range: NSRange, actualRange: NSRangePointer?) -> NSRect {
-    window?.convertToScreen(convert(caret, to: nil)) ?? .zero
+    window?.convertToScreen(convert(caret.offsetBy(dx: 0, dy: toolbarHeight), to: nil)) ?? .zero
   }
 }

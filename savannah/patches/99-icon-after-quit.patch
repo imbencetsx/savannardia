@@ -1,0 +1,174 @@
+The icon in a Space's colours stays in the Dock after quitting: it is written onto the app at launch, on a pick and when quitting.
+
+diff --git a/crates/ardia-app/src/app_icon_choice/macos.rs b/crates/ardia-app/src/app_icon_choice/macos.rs
+index 5cdc7a259fea868aa1520e307a53617c1ce71654..39d95154f9072715f3f6fcbd24285208b95eb853 100644
+--- a/crates/ardia-app/src/app_icon_choice/macos.rs
++++ b/crates/ardia-app/src/app_icon_choice/macos.rs
+@@ -16,6 +16,7 @@ use objc2_foundation::{NSData, NSPoint, NSRect, NSSize, NSString};
+ use super::{
+     CURRENT_STATE, DEFAULTS_KEY, PREVIEW_PIXELS, VARIANTS, load_current_index, unpack_current,
+ };
++use crate::boot::savannah::icon_stays;
+ use crate::bundle_icon::WRITTEN_KEY;
+ use crate::control_scope::PerScope;
+ use crate::dock_default::{DefaultDock, DockDraws, LaunchIcon};
+@@ -36,8 +37,19 @@ pub fn current() -> &'static str {
+     VARIANTS[idx].id
+ }
+ 
+-pub fn saved_by(_deadline: std::time::Instant) -> ardia_state::settled::Settled {
+-    ardia_state::settled::Settled::DONE
++pub fn saved_by(deadline: std::time::Instant) -> ardia_state::settled::Settled {
++    let writing = (super::changes_the_bundle() && crate::app_icon_theme::dock_icon_restored())
++        .then(writer)
++        .flatten()
++        .and_then(|writer| writer.sync(&written_id(super::shown()), None));
++    icon_stays::wait(writing, deadline)
++}
++
++fn written_id(id: &str) -> String {
++    icon_stays::written_id(
++        id,
++        crate::platform::active_icon_theme::active_theme_override(),
++    )
+ }
+ 
+ fn defaults() -> Option<Retained<AnyObject>> {
+@@ -115,7 +127,11 @@ fn artwork(id: &str) -> Option<&'static [u8]> {
+ }
+ 
+ fn image_of(id: &str) -> Option<Retained<NSImage>> {
+-    dock_pixels(artwork(id)?).as_deref().map(dock_image)
++    let pixels = match icon_stays::tint_of(id) {
++        Some((key, flat)) => tinted_pixels(key, flat),
++        None => dock_pixels(artwork(id)?),
++    };
++    pixels.as_deref().map(dock_image)
+ }
+ 
+ fn resource_icon() -> Option<Retained<AnyObject>> {
+@@ -420,7 +436,7 @@ pub fn apply(id: &str, picked: Option<&str>) {
+         return;
+     }
+     if let Some(writer) = writer() {
+-        writer.sync(id, picked);
++        writer.sync(&written_id(id), picked.map(written_id).as_deref());
+     }
+     for helper in helper_writers() {
+         helper.sync(id, picked);
+@@ -447,7 +463,7 @@ pub fn announce(id: &str) {
+ }
+ 
+ pub fn on_bundle(shown: &str) -> Option<&'static str> {
+-    writer().map(|writer| writer.state_now(shown))
++    writer().map(|writer| writer.state_now(&written_id(shown)))
+ }
+ 
+ pub fn note() -> Option<&'static str> {
+diff --git a/crates/ardia-app/src/app_icon_choice/macos/tests.rs b/crates/ardia-app/src/app_icon_choice/macos/tests.rs
+index 14884a7f1698a85e6a0d95526805fdeb9a7e3946..397cf745ceee0838eed9ddc599130353d7c48aab 100644
+--- a/crates/ardia-app/src/app_icon_choice/macos/tests.rs
++++ b/crates/ardia-app/src/app_icon_choice/macos/tests.rs
+@@ -61,8 +61,8 @@ fn dock_pixels_are_cached_as_premultiplied_rgba() {
+         b: 220,
+         dark: true,
+     };
+-    let image = tinted_pixels(key).unwrap();
+-    let cached = tinted_pixels(key).unwrap();
++    let image = tinted_pixels(key, false).unwrap();
++    let cached = tinted_pixels(key, false).unwrap();
+     assert!(std::ptr::eq(&*image, &*cached));
+     let side = super::DOCK_ICON_PIXELS as usize;
+     let provider = CGImage::data_provider(Some(&image)).unwrap();
+@@ -407,3 +407,45 @@ fn concurrent_macos_bundle_icon_writes_serialize_without_crashing() {
+         }
+     }
+ }
++
++#[test]
++fn an_icon_in_the_colours_of_a_space_stays_on_the_bundle() {
++    use crate::boot::savannah::icon_stays::written_id;
++    use crate::bundle_icon::IconProbe;
++    use ardia_theme::winter_icon::WinterIconThemeKey;
++    let dir = tempfile::tempdir().unwrap();
++    let bundle = dir.path().join("Tinted.app");
++    std::fs::create_dir_all(&bundle).unwrap();
++    let key = format!("ACAppIconWritten.TestTinted.{}", std::process::id());
++    let keys = [key.clone(), crate::bundle_icon::pick_key(&bundle)];
++    forget_defaults(&keys);
++    let writer = bundle::test_writer(bundle.clone(), key);
++    let write = |id: &str, picked: Option<&str>| {
++        writer
++            .sync(id, picked)
++            .expect("sync starts")
++            .join()
++            .unwrap();
++        (bundle::probe(&bundle), writer.state_now(id))
++    };
++    let space = |hex| WinterIconThemeKey::from_rgba(ardia_theme::RgbaColor::hex(hex), false);
++    let green = written_id("default", Some(space(0x34c759)));
++    let blue = written_id("default", Some(space(0x007aff)));
++    let flat = written_id("default-flat", Some(space(0x007aff)));
++    let first = write(&green, Some(&green));
++    let again = write(&green, None);
++    let moved = write(&blue, None);
++    let flattened = write(&flat, None);
++    let waiting = writer.waiting_pick();
++    let plain = write("default", None);
++    forget_defaults(&keys);
++    assert!(matches!(first.0, IconProbe::Valid(_)));
++    assert_eq!(first, again, "the same colours are not written twice");
++    assert_ne!(first.0, moved.0);
++    assert_ne!(moved.0, flattened.0);
++    for (_, state) in [&first, &moved, &flattened] {
++        assert_eq!(*state, "picked");
++    }
++    assert_eq!(waiting, None);
++    assert_eq!(plain, (IconProbe::None, "default"));
++}
+diff --git a/crates/ardia-app/src/app_icon_theme.rs b/crates/ardia-app/src/app_icon_theme.rs
+index f5e5f96a61df2c4aaf9da823ea5187c65f4e333c..c9c106cf0d1d5622aae004cb0b44e033310380b5 100644
+--- a/crates/ardia-app/src/app_icon_theme.rs
++++ b/crates/ardia-app/src/app_icon_theme.rs
+@@ -46,7 +46,7 @@ fn with_dock_icon_restored<R>(use_flag: impl FnOnce(&AtomicBool) -> R) -> R {
+     DOCK_ICON_RESTORED.with(use_flag)
+ }
+ 
+-fn dock_icon_restored() -> bool {
++pub(crate) fn dock_icon_restored() -> bool {
+     with_dock_icon_restored(|restored| restored.load(Ordering::Acquire))
+ }
+ 
+@@ -160,12 +160,19 @@ pub(crate) fn themed_icon_png(key: WinterIconThemeKey, flat: bool, size: u32) ->
+ }
+ 
+ pub(crate) fn sync_theme(seed: Option<(RgbaColor, bool)>) -> bool {
++    let changed = note_theme(seed);
++    if changed {
++        show_default();
++    }
++    changed
++}
++
++fn note_theme(seed: Option<(RgbaColor, bool)>) -> bool {
+     let next = pack_theme(seed.map(|(color, dark)| WinterIconThemeKey::from_rgba(color, dark)));
+     if with_active_theme(|slot| slot.swap(next, Ordering::AcqRel)) == next {
+         return false;
+     }
+     clear_default_preview();
+-    show_default();
+     true
+ }
+ 
+@@ -206,7 +213,11 @@ impl AppCoordinator {
+     }
+ 
+     pub(crate) fn restore_app_icon(&self) {
++        let tinted = note_theme(self.app_icon_theme_seed());
+         crate::app_icon_choice::restore();
++        if tinted {
++            self.signal.emit(ardia_ui::host_data::HostTopics::SYNC);
++        }
+         with_dock_icon_restored(|restored| restored.store(true, Ordering::Release));
+         self.sync_app_icon_theme();
+     }

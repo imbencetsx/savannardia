@@ -2,7 +2,7 @@
 // The repo is public, so the address of the machine is locked with a key only this process has.
 import { execFileSync } from "node:child_process";
 import { constants, generateKeyPairSync, privateDecrypt, randomBytes } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -12,12 +12,12 @@ const run = (command, ...args) => execFileSync(command, args, { encoding: "utf8"
 const has = (...args) => { try { run(...args); return true; } catch { return false; } };
 const fail = (message) => { console.error(`savannah: ${message}`); process.exit(1); };
 
-// This commit's build, or else the newest one of this branch, or of main.
-export function pick(artifacts, commit, branch) {
+// This commit's build, or else the newest one of this branch, of what it was made from, or of main.
+export function pick(artifacts, commit, branch, before = () => false) {
   const usable = artifacts.filter((a) => !a.expired && a.workflow_run.head_repository_id === a.workflow_run.repository_id)
     .sort((a, b) => b.created_at.localeCompare(a.created_at));
   const by = (test) => usable.find((a) => test(a.workflow_run));
-  return by((r) => r.head_sha === commit) ?? by((r) => r.head_branch === branch) ?? by((r) => r.head_branch === "main");
+  return by((r) => r.head_sha === commit) ?? by((r) => r.head_branch === branch) ?? by((r) => before(r.head_sha)) ?? by((r) => r.head_branch === "main");
 }
 
 export function lock() {
@@ -46,7 +46,7 @@ async function main([platform, minutes = "30"]) {
 
   const branch = run("git", "rev-parse", "--abbrev-ref", "HEAD");
   const commit = run("git", "rev-parse", "HEAD");
-  const build = pick(api(`actions/artifacts?name=tested-${platform}&per_page=100`).artifacts, commit, branch);
+  const build = pick(api(`actions/artifacts?name=tested-${platform}&per_page=100`).artifacts, commit, branch, (sha) => has("git", "merge-base", "--is-ancestor", sha, "HEAD"));
   if (!build) fail(`GitHub has no ${platform} build yet. Push this branch and wait for the Savannah workflow`);
   const from = build.workflow_run;
   if (from.head_sha !== commit) console.log(`This commit has no ${platform} build yet, so this is ${from.head_sha.slice(0, 10)} from ${from.head_branch}.`);
@@ -83,6 +83,7 @@ async function main([platform, minutes = "30"]) {
 Anyone with this address can use that machine. Don't share it, and don't sign in to your own accounts there.`);
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+// Node names this file by its real place, also when it was started through a link.
+if (import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   main(process.argv.slice(2)).catch((error) => fail(error.stderr?.toString().trim() || error.message));
 }

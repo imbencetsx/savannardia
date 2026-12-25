@@ -2,7 +2,7 @@
 // The log of this run is public. Never print the address or the token.
 import { spawn } from "node:child_process";
 import { constants, createHash, publicEncrypt, randomBytes, timingSafeEqual } from "node:crypto";
-import { createReadStream, existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createReadStream, existsSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { connect } from "node:net";
@@ -84,4 +84,4 @@ async function start({ TRY_WORK: work }) {
   process.exit(1);
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) await (process.argv[2] === "serve" ? serve : start)(process.env);
+if (import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) await (process.argv[2] === "serve" ? serve : start)(process.env);

@@ -11,8 +11,8 @@ mod tests;
 use std::cell::RefCell;
 
 use ardia_state::commands::Command;
-use ardia_state::omnibox::url::host_of;
 use ardia_state::tabs::Tab;
+use ardia_theme::savannah::site_of;
 use gpui::App;
 
 pub use draw::panel;
@@ -32,6 +32,7 @@ const BOOKMARK: &str = "savannah-bookmark";
 const SPOOF: &str = "savannah-spoof";
 const SPOOF_UNAVAILABLE: &str = "savannah-spoof-unavailable";
 const SHARE: &str = "site-share";
+const COPY: &str = "site-copy";
 const SHARE_UNAVAILABLE: &str = "savannah-share-unavailable";
 const UNAVAILABLE: &str = "-unavailable";
 const ALL: &str = "savannah-all";
@@ -66,11 +67,10 @@ pub fn spec(c: &Chrome, tab: &Tab, data: &SitePanel, full: PanelSpec) -> PanelSp
 
 /// Ardia's panel, cut down to ours.
 fn cut_down(c: &Chrome, tab: &Tab, data: &SitePanel, full: PanelSpec) -> PanelSpec {
-    let host = host_of(&tab.url);
-    HOST.replace(Some(host.clone()));
-    let web = full.rows.is_some();
+    let host = full.rows.as_ref().and_then(|_| site_of(&tab.url));
+    HOST.replace(host.clone());
     PanelSpec {
-        actions: actions(c, tab, web.then_some(host), full.actions),
+        actions: actions(c, tab, host, full.actions),
         extensions: extensions(full.extensions, &full.manage),
         rows: full.rows.map(|rows| settings(data, rows)),
         ..PanelSpec {
@@ -87,7 +87,15 @@ fn actions(c: &Chrome, tab: &Tab, host: Option<String>, full: Vec<ActionSpec>) -
     let rule = host
         .as_ref()
         .and_then(|host| super::get().spoof_rule(host).cloned());
-    let share = full.into_iter().find(|action| action.id == SHARE);
+    // Linux has no share window of its own to open: the link is copied there.
+    let last = if Command::Share.refusal().is_none() { SHARE } else { COPY };
+    let share = full.into_iter().find(|action| action.id == last);
+    // Picking a part of the page is only on a Mac so far; elsewhere the whole page is saved.
+    let capture = if Command::Capture.refusal().is_none() {
+        (Command::Capture, "Capture…")
+    } else {
+        (Command::CaptureFullPage, "Capture Full Page")
+    };
     vec![
         ActionSpec {
             id: BOOKMARK,
@@ -129,9 +137,9 @@ fn actions(c: &Chrome, tab: &Tab, host: Option<String>, full: Vec<ActionSpec>) -
         ActionSpec {
             id: "savannah-capture",
             symbol: "camera",
-            title: "Capture…",
+            title: capture.1,
             on: false,
-            msgs: closing(Command::Capture),
+            msgs: closing(capture.0),
         },
         share.unwrap_or(ActionSpec {
             id: SHARE_UNAVAILABLE,

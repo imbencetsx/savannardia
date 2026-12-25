@@ -1,0 +1,102 @@
+<title>savannardia</title>
+<meta name="claude:search" content="Showcase and download page for savannardia, an unofficial fork of the Ardia browser. A pixel savanna goes from morning to night to dawn as you scroll, past Mac screenshots, a working color wheel and a Spoof Mode demo. Pick a Mac, Windows or Linux build at the top.">
+<meta name="description" content="Make your browser your own with custom colors and flexible tabs. Available for Mac, with experimental Windows and Linux builds.">
+<meta property="og:title" content="savannardia">
+<meta property="og:description" content="A customizable browser for Mac, with experimental Windows and Linux builds.">
+---
+<section class="hero" data-t="0">
+  <h1>Browse your way.</h1>
+  <div class="lead">
+    <p>Custom colors and flexible tabs.</p>
+    <div id="get" class="downloads">
+      <div class="download-bar">
+        <fieldset class="platforms">
+          <legend class="read">Download platform</legend>
+          <label><input class="read" type="radio" name="platform" value="mac" checked><span><svg class="solid" aria-hidden="true"><use href="#i-apple"/></svg>macOS</span></label>
+          <label><input class="read" type="radio" name="platform" value="windows"><span><svg class="solid" aria-hidden="true"><use href="#i-windows"/></svg>Windows</span></label>
+          <label><input class="read" type="radio" name="platform" value="linux"><span><svg aria-hidden="true"><use href="#i-linux"/></svg>Linux</span></label>
+        </fieldset>
+        <a class="btn small for-mac" data-file="savannardia-macos-arm64.dmg" href="#build">Build it</a>
+        <a class="btn small for-windows" data-file="savannardia-windows-x64.exe" data-run href="https://github.com/imbencetsx/savannardia/actions?query=is%3Asuccess">Test build</a>
+        <a class="btn small for-linux" data-file="savannardia-linux-x64.tar.gz" data-run href="https://github.com/imbencetsx/savannardia/actions?query=is%3Asuccess">Test build</a>
+      </div>
+      <p class="platform-note for-mac">Apple silicon</p>
+      <p class="platform-note for-windows">Experimental · x64</p>
+      <p class="platform-note for-linux">Experimental · Ubuntu 24.04, x64</p>
+    </div>
+    <details id="build">
+      <summary>How to install</summary>
+      <p data-until><b>Mac.</b> There’s no ready-made download yet. On Apple silicon, with Xcode 26, rustup, Node 24 and pnpm 12, run:</p>
+      <div class="code" data-until>
+<pre><code id="commands">git clone https://github.com/imbencetsx/savannardia.git
+cd savannardia
+pnpm install
+./savannah.sh build
+./savannah.sh install</code></pre>
+        <button type="button" class="btn small" data-from="commands">Copy</button>
+      </div>
+      <p data-tests><b>Windows and Linux.</b> Sign in to GitHub, open the test build and download the <code>savannardia-…</code> file under Artifacts. It holds both, about 500 MB.</p>
+      <p>Windows needs an x64 PC and will warn you, because the build is unsigned. Linux is for Ubuntu 24.04 on x64.</p>
+    </details>
+  </div>
+  <img class="shot" src="assets/mac-light.webp" width="1920" height="1200" alt="savannardia on a Mac: tabs in an orange sidebar on the left, Wikipedia’s Savanna article on the right" fetchpriority="high">
+</section>
+
+<section class="color" id="color" data-t="1">
+  <h2>Pick your colors.</h2>
+  <div class="wheel" id="wheel">
+    <button type="button" role="slider" aria-label="First color, hue" aria-valuemin="0" aria-valuemax="359"></button>
+    <button type="button" role="slider" aria-label="Second color, hue" aria-valuemin="0" aria-valuemax="359"></button>
+  </div>
+  <p>Drag a dot.</p>
+</section>
+
+<section class="tabbar" data-t="1">
+  <h2>Go anywhere.</h2>
+  <img class="pop" src="assets/new-tab-bar.webp" width="1280" height="267" alt="The new tab bar with acacia typed in it, offering to switch to the open Acacia tab or to search" loading="lazy">
+  <p>Press <kbd>⌘T</kbd> and type.</p>
+</section>
+
+<section class="dusk" id="dark" data-t="sunset">
+  <div class="pin">
+    <h2>Stay for the sunset.</h2>
+    <div class="both">
+      <svg class="wipe-defs" aria-hidden="true">
+        <defs>
+          <clipPath id="night-pixels" clipPathUnits="objectBoundingBox">
+            <path transform="scale(.015625 .025)"/>
+          </clipPath>
+        </defs>
+      </svg>
+      <img src="assets/mac-light.webp" width="1920" height="1200" alt="savannardia in light mode" loading="lazy">
+      <img id="night" src="assets/mac-dark.webp" width="1920" height="1200" alt="The same window in dark mode" loading="lazy">
+    </div>
+  </div>
+</section>
+
+<section class="spoof" id="spoof" data-t="3">
+  <div class="say">
+    <h2>Go in disguise.</h2>
+    <p>Choose what a site knows about you.</p>
+  </div>
+  <div class="sees">
+    <div class="top"><b>What this site sees</b><button type="button" role="switch" aria-checked="false" id="mask" aria-label="Spoof Mode, demo"><i></i></button></div>
+    <dl aria-live="polite">
+      <div><dt>System</dt><dd data-see="os"></dd></div>
+      <div><dt>Browser</dt><dd data-see="browser"></dd></div>
+      <div><dt>Are you looking?</dt><dd data-see="view"></dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="rest" data-t="3">
+  <h2>And a bit more.</h2>
+  <ul>
+    <li>AI agents beside the page</li>
+    <li>Split view</li>
+    <li>Typing where pasting is blocked</li>
+    <li>Chrome extensions</li>
+    <li>Tabs that reload themselves</li>
+    <li>uBlock Origin, built in</li>
+  </ul>
+</section>

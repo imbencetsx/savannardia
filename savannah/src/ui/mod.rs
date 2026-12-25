@@ -1,6 +1,8 @@
 //! Savannah's native views. Each patch in `savannah/patches` calls into one
 //! file here and does as little else as it can.
 
+#![deny(unsafe_code, unused_must_use, unreachable_patterns)]
+
 pub mod address;
 pub mod bar;
 pub mod glow;
@@ -11,9 +13,9 @@ pub mod panel;
 pub mod pop;
 pub mod popup;
 pub mod share;
-#[cfg_attr(target_os = "windows", path = "terminal_windows.rs")]
 pub mod terminal;
 
+use ardia_state::extension_rules::ExtensionInstallSource;
 use futures::StreamExt as _;
 use gpui::{App, Global};
 
@@ -22,6 +24,15 @@ pub use ardia_theme::savannah::{get, on};
 /// What Linux groups windows by, and finds their desktop entry with (`savannah/linux`).
 pub fn window_name(ardias: &str) -> String {
     ardias.replacen("ardia", "savannardia", 1)
+}
+
+/// The extension in the plugin that puts Spoof Mode into pages, by its manifest's name.
+const HELPER: &str = "Savannah Spoof Mode";
+
+/// Whether an extension the engine lists is that one. One from the store can have
+/// the same name, and isn't hidden by it.
+pub fn is_helper(row: &serde_json::Value) -> bool {
+    row["name"] == HELPER && ExtensionInstallSource::from_engine_row(row) != ExtensionInstallSource::WebStore
 }
 
 struct Live;
@@ -44,4 +55,20 @@ pub fn keep_live(cx: &mut App) {
         }
     })
     .detach();
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::is_helper;
+
+    #[test]
+    fn only_the_helper_itself_is_hidden() {
+        let hidden = |name: &str, location: &str| is_helper(&json!({ "name": name, "location": location }));
+        assert!(hidden("Savannah Spoof Mode", "UNPACKED"));
+        assert!(!hidden("Savannah Spoof Mode", "FROM_STORE"));
+        assert!(!hidden("Another", "UNPACKED"));
+        assert!(!is_helper(&json!({})));
+    }
 }

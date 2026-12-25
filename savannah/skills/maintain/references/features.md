@@ -16,14 +16,24 @@ noted. If this list and the folders disagree, the folders are right: fix the lis
 | Share row in Spoof Mode | `share.rs` | `45-share-as` | `spoof.shareAs`, `spoof.features.screenshare` |
 | Hidden helper extension | none | `50-hide-helper` | none |
 | Pop-in animations | `pop.rs` | `60-pop-in` | `popIn` |
+| Address in the sidebar by default, on a Mac only | none | `55-address-place` | Ardia's: Address bar |
 | Longer address bar | `address.rs` | `65-long-address` | `longAddress` |
 | Pop-ups | `popup.rs` | `70-pop-ups` | `popUps`, `tintedGlass` |
 | New tab bar | `bar.rs` | `75-new-tab-bar` | `newTabBar` |
+| App icon, its choices and tint | `../icon.rs`, `../desktop_icon.rs`, art in `savannah/icons/` | `97-icons` | Ardia's: App Icon and its tint |
+| AI terminal | `../terminal.rs`, `../terminal_drawn.rs`, `terminal.rs`, `terminal.swift`, `terminal/` | `80-terminal` | `terminal`, `terminalWidth`, `terminalAgents`, `terminalNeverAsks` |
 | Spoof Mode | none | uses `45` and `50` | `spoof` |
 | Type Clipboard | none | none | `typing.speed` |
 | Reload Every | none | none | none, lives with the tab |
 
 Numbers to tune (sizes, springs, amounts of colour) are the constants at the top of each native file.
+
+## On Linux and Windows
+
+`savannah/linux/README.md` and `savannah/windows/README.md` say what differs. `savannah/test/desktop.mjs` uses
+the installed app on both, on GitHub, and saves pictures as `screenshots-linux` and `screenshots-windows`.
+`../launcher.rs` and `96-windows-profile` are Windows' own names and launcher, and `90-beside-ardia` is the
+same for Linux. Keep those. Type Clipboard's keys for each system are in the plugin's `src/platform.ts`.
 
 ## Catches when removing one
 
@@ -37,15 +47,22 @@ Numbers to tune (sizes, springs, amounts of colour) are the constants at the top
   It also holds the Spoof Mode action. The patch adds `Savannah.swift` among Ardia's popovers.
 - **Share row**: also `share_starts` in `savannah/src/app.rs`, the page's side in `ext/page/sharing.js`,
   and two switches in `src/spoof-mode.tsx`.
+- **App icon**: all art comes from `icons/savannah.icon` through `icons/make.py`; run it after changing either.
+  `icon_into` in `savannah.sh` puts it in the Mac app and must name it `AppIcon`: under Ardia's `AppIcon-Dev` the
+  picker and the tint do nothing. Linux: `linux/commands.sh`, `linux/install.sh`; a pick there goes into the
+  person's own desktop entries. Windows: `release/windows.ps1`, `release/setup.iss`. The tint is for the Mac only.
 - **Pop-in**: covers the new tab bar, the site panel and downloads. The last two use the Mac's own popover
   animation, which the patch turns on.
 - **Pop-ups**: two rows, one for shape and place, one for the tint. It reaches into many of Ardia's views,
   so check the find bar, toasts, share window, permission questions, dialogs and hover cards afterwards.
+- **AI terminal**: the programs in `savannah/terminal/` (Swift for the Mac, `program/` for Linux and Windows), their
+  build lines in both `cmd_build`s, `release/windows.ps1` and the workflow, and `src/terminal.tsx`. On Windows its
+  agents can't see or use the browser until Ardia has a command there (`command` in `program/src/windows.rs`).
 - **Spoof Mode**: `src/spoof.ts` and its start in `src/main.ts`, `ext/` and its registration in
   `plugin.json`, `45-share-as` and `50-hide-helper` with what belongs to them, the panel's action, and its
   rows in `src/spoof-mode.tsx`. Type Clipboard works only on Spoof Mode's sites: keep the site list for it,
   or drop it too.
 - **Type Clipboard**: `src/typing.ts`, `src/keystrokes.ts`, the start in `src/main.ts`, the speed group in
-  `src/spoof-mode.tsx`, the command and shortcut in `plugin.json`.
+  `src/spoof-mode.tsx`, the command in `plugin.json` and the keys in `src/platform.ts`.
 - **Reload Every**: `src/reload-menu.tsx`, `src/reload.ts`, `src/reloads.ts`, the start in `src/main.ts`,
   the page menu entry and the `savannah.reload.*` commands in `plugin.json`.

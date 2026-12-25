@@ -1,6 +1,8 @@
 //! What Savannah does as the app starts: opens its settings, watches them for
 //! changes, and puts its own plugin where Ardia looks for plugins.
 
+#![deny(unsafe_code, unused_must_use, unreachable_patterns)]
+
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -13,11 +15,18 @@ use crate::folder_watch::FolderWatcher;
 use crate::plugins::v3::{discovery, grants::GrantBook};
 use crate::screen_share::Pending;
 
+#[path = "desktop_icon.rs"]
+pub(crate) mod desktop_icon;
+#[path = "icon/tint.rs"]
+pub(crate) mod icon_tint;
+#[cfg(target_os = "macos")]
+#[path = "icon/stays.rs"]
+pub(crate) mod icon_stays;
 #[cfg(target_os = "macos")]
 #[path = "terminal.rs"]
 mod terminal;
-#[cfg(target_os = "linux")]
-#[path = "terminal_linux.rs"]
+#[cfg(not(target_os = "macos"))]
+#[path = "terminal_drawn.rs"]
 mod terminal;
 
 /// Beside an Ardia on Linux, where nothing else tells the two apart: its data, and its entry
@@ -26,11 +35,23 @@ mod terminal;
 pub(crate) const FOLDER: &str = "savannardia";
 pub(crate) const AUTOSTART: &str = "savannardia.desktop";
 
+/// Who we are to Windows, beside a stock Ardia there. `savannah/release/setup.iss` registers the same names.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+pub(crate) mod windows {
+    pub(crate) const NAME: &str = "Savannardia";
+    pub(crate) const ID: &str = "imbencetsx.Savannardia";
+    pub(crate) const PROG_ID: &str = "SavannardiaHTM";
+    pub(crate) const DEFAULT_APPS: &str = "ms-settings:defaultapps?registeredAppUser=Savannardia";
+    /// Answers for a pressed notification.
+    pub(crate) const ACTIVATOR: u128 = 0x7c1f0d52_96be_4c0a_8d3b_5e2a91c47f36;
+}
+#[cfg(target_os = "windows")]
+#[path = "launcher.rs"]
+pub(crate) mod launcher;
+
 const PLUGIN: &str = "savannah";
 const STAMP: &str = ".savannah-build";
 const PATIENCE: Duration = Duration::from_secs(5);
-/// The extension in the plugin that puts Spoof Mode into pages, by its manifest's name.
-const HELPER: &str = "Savannah Spoof Mode";
 
 pub fn prepare(data_dir: &Path) {
     let file = data_dir.join(settings::FILE);
@@ -38,7 +59,6 @@ pub fn prepare(data_dir: &Path) {
     let watcher = FolderWatcher::new(Box::new(|_| settings::reload()));
     watcher.watch(vec![file.to_string_lossy().into_owned()]);
     std::mem::forget(watcher);
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
     terminal::prepare(data_dir);
     if let Some(bundled) = bundled_plugin()
         && let Err(problem) = install(&bundled, data_dir)
@@ -63,12 +83,8 @@ pub(crate) fn share_starts(
     }
 }
 
-pub(crate) fn is_ours(extension: &str) -> bool {
-    extension == HELPER
-}
-
 /// Where `savannah.sh build` puts it: in `Contents/Resources` on a Mac, in
-/// `Resources` beside the program on Linux.
+/// `Resources` beside the program on Linux and Windows.
 fn bundled_plugin() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
     exe.ancestors()

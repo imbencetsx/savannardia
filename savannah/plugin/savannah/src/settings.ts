@@ -1,4 +1,5 @@
 import { changed, exists, paths, readText, rename, watch, writeText } from "ardia/fs";
+import { onWindows } from "./platform.ts";
 import { createStore } from "./store.ts";
 import type { Settings } from "./store.ts";
 
@@ -17,9 +18,10 @@ export function openSettings(): Settings {
       await writeText(`${path}.plugin`, text);
       await rename(`${path}.plugin`, path);
     },
-  });
+  }, onWindows);
+  const plain = (name: string) => name.replaceAll("\\", "/");
   changed.on((event: { path: string }) => {
-    if (event.path === path) void store.reload();
+    if (plain(event.path) === plain(path)) void store.reload();
   });
   watch(path).catch((error: unknown) => console.error("couldn't watch savannah.json", String(error)));
   opened = store;

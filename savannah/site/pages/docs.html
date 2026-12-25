@@ -1,0 +1,166 @@
+<title>Docs · savannardia</title>
+<meta name="description" content="How to install and use savannardia: colors, the new tab bar, AI agents, Spoof Mode, the command and updates.">
+<meta property="og:title" content="Docs · savannardia">
+<meta property="og:description" content="How to install and use savannardia.">
+---
+<section class="hero start" data-t="-1">
+  <h1>Find your way.</h1>
+  <div class="lead">
+    <p>What are you on?</p>
+    <fieldset class="platforms">
+      <legend class="read">Your system</legend>
+      <label><input class="read" type="radio" name="system" value="mac" checked><span><svg class="solid" aria-hidden="true"><use href="#i-apple"/></svg>macOS</span></label>
+      <label><input class="read" type="radio" name="system" value="windows"><span><svg class="solid" aria-hidden="true"><use href="#i-windows"/></svg>Windows</span></label>
+      <label><input class="read" type="radio" name="system" value="linux"><span><svg aria-hidden="true"><use href="#i-linux"/></svg>Linux</span></label>
+    </fieldset>
+  </div>
+</section>
+
+<section class="docs" data-t="1" data-end="2">
+<nav class="toc" aria-label="On this page">
+  <i class="here" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M4 0h1v1h-1zM5 0h1v1h-1zM6 0h1v1h-1zM7 0h1v1h-1zM2 1h1v1h-1zM3 1h1v1h-1zM4 1h1v1h-1zM5 1h1v1h-1zM6 1h1v1h-1zM7 1h1v1h-1zM8 1h1v1h-1zM9 1h1v1h-1zM1 2h1v1h-1zM2 2h1v1h-1zM3 2h1v1h-1zM4 2h1v1h-1zM5 2h1v1h-1zM6 2h1v1h-1zM7 2h1v1h-1zM8 2h1v1h-1zM9 2h1v1h-1zM10 2h1v1h-1zM1 3h1v1h-1zM2 3h1v1h-1zM3 3h1v1h-1zM4 3h1v1h-1zM5 3h1v1h-1zM6 3h1v1h-1zM7 3h1v1h-1zM8 3h1v1h-1zM9 3h1v1h-1zM10 3h1v1h-1zM0 4h1v1h-1zM1 4h1v1h-1zM2 4h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM5 4h1v1h-1zM6 4h1v1h-1zM7 4h1v1h-1zM8 4h1v1h-1zM9 4h1v1h-1zM10 4h1v1h-1zM11 4h1v1h-1zM0 5h1v1h-1zM1 5h1v1h-1zM2 5h1v1h-1zM3 5h1v1h-1zM4 5h1v1h-1zM5 5h1v1h-1zM6 5h1v1h-1zM7 5h1v1h-1zM8 5h1v1h-1zM9 5h1v1h-1zM10 5h1v1h-1zM11 5h1v1h-1zM0 6h1v1h-1zM1 6h1v1h-1zM2 6h1v1h-1zM3 6h1v1h-1zM4 6h1v1h-1zM5 6h1v1h-1zM6 6h1v1h-1zM7 6h1v1h-1zM8 6h1v1h-1zM9 6h1v1h-1zM10 6h1v1h-1zM11 6h1v1h-1zM0 7h1v1h-1zM1 7h1v1h-1zM2 7h1v1h-1zM3 7h1v1h-1zM4 7h1v1h-1zM5 7h1v1h-1zM6 7h1v1h-1zM7 7h1v1h-1zM8 7h1v1h-1zM9 7h1v1h-1zM10 7h1v1h-1zM11 7h1v1h-1zM1 8h1v1h-1zM2 8h1v1h-1zM3 8h1v1h-1zM4 8h1v1h-1zM5 8h1v1h-1zM6 8h1v1h-1zM7 8h1v1h-1zM8 8h1v1h-1zM9 8h1v1h-1zM10 8h1v1h-1zM1 9h1v1h-1zM2 9h1v1h-1zM3 9h1v1h-1zM4 9h1v1h-1zM5 9h1v1h-1zM6 9h1v1h-1zM7 9h1v1h-1zM8 9h1v1h-1zM9 9h1v1h-1zM10 9h1v1h-1zM2 10h1v1h-1zM3 10h1v1h-1zM4 10h1v1h-1zM5 10h1v1h-1zM6 10h1v1h-1zM7 10h1v1h-1zM8 10h1v1h-1zM9 10h1v1h-1zM4 11h1v1h-1zM5 11h1v1h-1zM6 11h1v1h-1zM7 11h1v1h-1z"/></svg></i>
+  <a href="#install">Install</a>
+  <a href="#keys">Shortcuts</a>
+  <a href="#colors">Colors</a>
+  <a href="#window">Window</a>
+  <a href="#agents">AI agents</a>
+  <a href="#spoof">Spoof Mode</a>
+  <a href="#tools">Small tools</a>
+  <a href="#command">Command line</a>
+  <a href="#update">Update</a>
+  <a href="#limits">Limits</a>
+  <a href="#help">Help</a>
+</nav>
+<div class="pages">
+
+<article id="install">
+  <h2>Install</h2>
+  <p>savannardia sits beside Ardia with its own profile. It never touches Ardia’s.</p>
+  <div class="on mac">
+  <p>Apple silicon. You need Xcode 26, rustup, Node 24 and pnpm 12.</p>
+  <div class="code">
+<pre><code id="c-build">git clone https://github.com/imbencetsx/savannardia.git
+cd savannardia
+pnpm install
+./savannah.sh build
+./savannah.sh install</code></pre>
+    <button type="button" class="btn small" data-from="c-build">Copy</button>
+  </div>
+  <p>The first build downloads the browser engine and compiles everything, so it takes a while.</p>
+  </div>
+  <div class="on windows">
+  <p>Experimental, for x64. Sign in to GitHub, open the <a href="https://github.com/imbencetsx/savannardia/actions/workflows/savannah.yml?query=is%3Asuccess">newest passing build</a>, and download the <code>savannardia-…</code> file under Artifacts. Run the <code>.exe</code> in it. Windows warns you because the installer isn’t signed: choose <b>More info</b>, then <b>Run anyway</b>.</p>
+  </div>
+  <div class="on linux">
+  <p>Experimental, for Ubuntu 24.04 on x64. Sign in to GitHub, open the <a href="https://github.com/imbencetsx/savannardia/actions/workflows/savannah.yml?query=is%3Asuccess">newest passing build</a>, and download the <code>savannardia-…</code> file under Artifacts. Unpack the <code>.tar.gz</code>, then:</p>
+  <div class="code"><pre><code id="c-linux">sudo ./app/install.sh</code></pre><button type="button" class="btn small" data-from="c-linux">Copy</button></div>
+  </div>
+</article>
+
+<article id="keys">
+  <h2>Shortcuts</h2>
+  <div class="keys">
+    <div><p>New tab bar</p><span class="on mac"><kbd>⌘</kbd><kbd>T</kbd></span><span class="on linux"><kbd>Ctrl</kbd><kbd>T</kbd></span><span class="on windows"><kbd>Ctrl</kbd><kbd>T</kbd></span></div>
+    <div><p>AI agents</p><span class="on mac"><kbd>⌃</kbd><kbd>⌘</kbd><kbd>T</kbd></span><span class="on linux"><kbd>Ctrl</kbd><kbd>Super</kbd><kbd>T</kbd></span><span class="on windows"><kbd>Ctrl</kbd><kbd>Win</kbd><kbd>T</kbd></span></div>
+    <div><p>Type Clipboard</p><span class="on mac"><kbd>⌃</kbd><kbd>⌘</kbd><kbd>V</kbd></span><span class="on linux"><kbd>Ctrl</kbd><kbd>Super</kbd><kbd>V</kbd></span><span class="on windows"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>9</kbd></span></div>
+  </div>
+</article>
+
+<article id="colors">
+  <h2>Colors</h2>
+  <p>Open <b>Settings → Profiles → Theme</b> and choose <b>Color wheel</b>. Each profile has its own colors, up to three. Drag the dots, or type a hex value.</p>
+  <img class="pic" src="assets/color-wheel.webp" width="1800" height="1320" alt="The Theme settings: a color wheel with two dots on it" loading="lazy">
+  <p>The rest is in <b>Settings → Appearance</b>:</p>
+  <ul>
+    <li><b>Glow while loading</b> shows your colors under the address bar.</li>
+    <li><b>Savannah’s accent colors</b> colors the selected row and folder icons.</li>
+    <li><b>Tinted glass</b> colors pop-ups and dialogs. <b>Color strength</b> and <b>Glass solidness</b> set how much.</li>
+  </ul>
+</article>
+
+<article id="window">
+  <h2>Window</h2>
+  <p>All in <b>Settings → Appearance</b>.</p>
+  <ul>
+    <li><b>Button size</b> goes from 8 to 24 points. It starts at 13.5.</li>
+    <li><b>Command bar style</b>: pick <b>Savannah</b> for the new tab bar in the middle of the window.</li>
+    <li><b>Before you type</b> fills that bar with pinned tabs, recent pages, both or nothing.</li>
+    <li><b>Longer address bar</b> opens wide enough for a whole address.</li>
+    <li><b>Compact site panel</b> replaces Ardia’s Site Controls.</li>
+  </ul>
+</article>
+
+<article id="agents">
+  <h2>AI agents</h2>
+  <p>Press <span class="on mac"><kbd>⌃⌘T</kbd></span><span class="on linux"><kbd>Ctrl+Super+T</kbd></span><span class="on windows"><kbd>Ctrl+Win+T</kbd></span> to open Claude, Codex, OpenCode or Antigravity beside the page. It knows which page you’re on, so “summarize this” works. You need the agent installed and signed in.</p>
+  <p>Agents start without their shell and without your other MCP servers.</p>
+  <p class="care"><b>They don’t ask first.</b> An agent can use this browser with your logins, and a web page could trick it. Before you use one on a site you don’t trust, turn off <b>Settings → Automations → Terminal and AI agents → Never ask</b>, then restart the agent.</p>
+  <p class="on windows">On Windows, agents can’t use the browser yet.</p>
+</article>
+
+<article id="spoof">
+  <h2>Spoof Mode</h2>
+  <img class="pic side" src="assets/site-panel.webp" width="428" height="481" alt="The site panel, with the theatre masks second in the top row" loading="lazy">
+  <p>Click the theatre masks in the site panel, or add a site in <b>Settings → Advanced → Spoof Mode</b>. Save your work first, because the page reloads.</p>
+  <ul>
+    <li><b>System</b>: Windows, Linux or macOS.</li>
+    <li><b>Browser</b>: Chrome, Edge, Firefox or Safari.</li>
+    <li><b>Hide tab switches</b> keeps a site from seeing that you left.</li>
+    <li><b>Always allow right-click</b> and <b>selecting text</b> undo sites that block them.</li>
+    <li><b>Report what you share as</b> tells a site you shared a tab or the full screen. Viewers still see what you really picked.</li>
+  </ul>
+  <p>It only runs on sites you add. A site can still find other ways to tell.</p>
+</article>
+
+<article id="tools">
+  <h2>Small tools</h2>
+  <h3>Type Clipboard</h3>
+  <p>For fields that refuse a paste. Works on Spoof Mode sites: click the field and press <span class="on mac"><kbd>⌃⌘V</kbd></span><span class="on linux"><kbd>Ctrl+Super+V</kbd></span><span class="on windows"><kbd>Ctrl+Shift+9</kbd></span>. Any key or click stops it. Set the speed in <b>Settings → Advanced</b>.</p>
+  <h3>Reload Every</h3>
+  <p>Right-click a page, choose <b>Plugin actions…</b>, then 1, 5, 15, 30 or 60 minutes. It stops when you close the tab.</p>
+</article>
+
+<article id="command">
+  <h2>Command line</h2>
+  <p>Mac and Linux. First install <b>Command Line</b> in <b>Settings → Plugins</b> and turn on <b>Settings → Advanced → Let programs control Ardia</b>.</p>
+  <div class="code"><pre><code id="c-cli">savannardia tabs
+savannardia browse here
+savannardia mcp install</code></pre><button type="button" class="btn small" data-from="c-cli">Copy</button></div>
+  <p>The first lists your tabs. The last adds the browser to Claude Code and Codex. <code>savannardia --help</code> has the rest.</p>
+</article>
+
+<article id="update">
+  <h2>Update</h2>
+  <p>It doesn’t update itself. Quit the browser first.</p>
+  <div class="on mac">
+  <p>Run this in the <code>savannardia</code> folder:</p>
+  <div class="code"><pre><code id="c-update">./savannah.sh update</code></pre><button type="button" class="btn small" data-from="c-update">Copy</button></div>
+  <p>That brings in the newest stable Ardia, builds it and installs it. If it stops, the <a href="https://github.com/imbencetsx/savannardia/blob/main/savannah/guide.html">owner’s guide</a> says what to do.</p>
+  </div>
+  <p class="on windows linux">Download the <a href="https://github.com/imbencetsx/savannardia/actions/workflows/savannah.yml?query=is%3Asuccess">newest passing build</a> and install it over the old one. Your profile stays.</p>
+</article>
+
+<article id="limits">
+  <h2>Limits</h2>
+  <ul>
+    <li>There’s no build for Intel Macs, or for Windows and Linux on ARM.</li>
+    <li>Windows and Linux have no Liquid Glass. Pop-ups are a solid color.</li>
+    <li>Windows has no <code>savannardia</code> command.</li>
+    <li>macOS may ask for permissions again after an update.</li>
+    <li>An older version may not open a profile that a newer one has used.</li>
+  </ul>
+</article>
+
+<article id="help">
+  <h2>Help</h2>
+  <p>Your profile is in one folder:</p>
+  <div class="scroll"><table><tbody>
+    <tr><th>Mac</th><td><code>~/Library/Application Support/com.imbencetsx.savannardia</code></td></tr>
+    <tr><th>Linux</th><td><code>~/.local/share/savannardia</code></td></tr>
+    <tr><th>Windows</th><td><code>%LOCALAPPDATA%\savannardia</code></td></tr>
+  </tbody></table></div>
+  <p>The settings on this page are in <code>savannah.json</code> inside it.</p>
+  <p>This is a personal fork, so please don’t report its bugs to Ardia.</p>
+</article>
+</div>
+</section>
