@@ -1,0 +1,75 @@
+{
+  "documents": [
+    {
+      "name": "an empty file",
+      "document": {},
+      "reads": {
+        "navIconSize": 13.5, "barLift": 0, "barWidth": 640, "addressWidth": 500, "glassColor": 100,
+        "glassSolid": 74, "terminalWidth": 460, "loadingGlow": true, "terminal": true, "startPages": "pinned"
+      }
+    },
+    {
+      "name": "null is Ardia's own marks, and the standard for the rest",
+      "document": { "navIconSize": null, "barWidth": null, "loadingGlow": null, "startPages": null },
+      "reads": { "navIconSize": null, "barWidth": 640, "loadingGlow": true, "startPages": "pinned" }
+    },
+    {
+      "name": "text is no number",
+      "document": { "navIconSize": "12", "barWidth": "700", "terminal": "false", "startPages": "Both" },
+      "reads": { "navIconSize": null, "barWidth": 640, "terminal": true, "startPages": "pinned" }
+    },
+    {
+      "name": "too much",
+      "document": { "navIconSize": 1e300, "barLift": 1e300, "barWidth": 961, "glassSolid": 1e39 },
+      "reads": { "navIconSize": 24, "barLift": 35, "barWidth": 960, "glassSolid": 100 }
+    },
+    {
+      "name": "too little",
+      "document": { "navIconSize": -1e300, "barLift": -1, "barWidth": 0, "terminalWidth": -1e39, "glassColor": -0.5 },
+      "reads": { "navIconSize": 8, "barLift": 0, "barWidth": 440, "terminalWidth": 320, "glassColor": 0 }
+    },
+    {
+      "name": "in between, and turned off",
+      "document": { "navIconSize": 15.5, "terminalWidth": 512.25, "loadingGlow": false, "startPages": "both" },
+      "reads": { "navIconSize": 15.5, "terminalWidth": 512.25, "loadingGlow": false, "startPages": "both" }
+    }
+  ],
+  "sites": [
+    {
+      "name": "www. is a site of its own",
+      "sites": [{ "host": "example.com" }],
+      "on": ["https://example.com/", "http://example.com:8080/a?b#c", "https://EXAMPLE.com./", "https://me:pw@example.com/"],
+      "off": ["https://www.example.com/", "https://notexample.com/", "https://example.com.evil.test/", "https://example.com@evil.test/"]
+    },
+    {
+      "name": "and can be the one that is on",
+      "sites": [{ "host": "www.example.com", "subdomains": false }],
+      "on": ["https://www.example.com/watch?v=1"],
+      "off": ["https://example.com/", "https://a.www.example.com/"]
+    },
+    {
+      "name": "with its subdomains",
+      "sites": [{ "host": "Example.com.", "subdomains": true }],
+      "on": ["https://example.com/", "https://www.example.com/", "https://a.b.example.com/"],
+      "off": ["https://notexample.com/", "https://com/", "file://example.com/", "ardia://example.com/"]
+    },
+    {
+      "name": "a parent and a child, the child first",
+      "sites": [{ "host": "a.example.com" }, { "host": "example.com", "subdomains": true }],
+      "on": ["https://a.example.com/", "https://b.example.com/", "https://example.com/"],
+      "off": ["https://example.org/"]
+    },
+    {
+      "name": "names of one part, and addresses",
+      "sites": [{ "host": "localhost" }, { "host": "intranet" }, { "host": "192.168.0.10" }, { "host": "[::1]" }],
+      "on": ["http://localhost:3000/", "http://intranet/wiki", "http://192.168.0.10:8080/", "http://[::1]:9000/", "http://[::1]/"],
+      "off": ["http://a.localhost/", "http://192.168.0.1/", "http://[::2]/"]
+    },
+    {
+      "name": "what is no site",
+      "sites": [3, null, {}, { "host": "" }, { "host": "." }, { "host": "*" }, { "host": "a..b" }, { "host": "a b" }, { "host": 7 }, { "host": "example.com", "subdomains": "yes" }],
+      "on": ["https://example.com/"],
+      "off": ["https://www.example.com/", "https://other.test/"]
+    }
+  ]
+}

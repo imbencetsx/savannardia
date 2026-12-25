@@ -13,6 +13,7 @@
 #   ./savannah.sh run             open the built app hidden, on a scratch profile (stop: quit it)
 #   ./savannah.sh try windows     use the Windows build from this Mac, on a free GitHub machine (or: linux, stop)
 #   ./savannah.sh compile         only see whether it all still compiles (what CI does)
+#   ./savannah.sh quick           the laws, the plugin and the settings, in seconds, whoever else is building
 #   ./savannah.sh test [--rust]   the plugin's and the tool's own tests (--rust: our Rust's too)
 #   ./savannah.sh mac             everything that is checked on a Mac, here: GitHub only does it for a release
 #   ./savannah.sh release         is this commit ready to be a release, and what would happen (--yes: start it)
@@ -417,6 +418,22 @@ cmd_compile() {
   say "it compiles"
 }
 
+# What can be known without the browser's window. It never waits for a build: compiling the settings takes
+# under 300 MB, so they go in the light lane of Ardia's lock. The rest of our Rust takes 4 GB, and its turn.
+cmd_quick() {
+  local status=0 plugin lane=()
+  node --test savannah/test/*.test.mjs >"$scratch/plugin.log" 2>&1 & plugin=$!
+  if [[ -d "$tree/target" ]]; then
+    [[ "$(uname)" != Darwin ]] || lane=("$tree/scripts/agent/locked" cargo --check --wait 300 --)
+    (cd "$tree" && ${lane[@]+"${lane[@]}"} cargo test --quiet --profile dev-fast -p ardia-theme --lib savannah) || status=1
+  else
+    say "SKIPPED the settings' Rust tests: nothing is compiled here yet. ./savannah.sh test --rust does it once"
+  fi
+  wait "$plugin" || status=1
+  if [[ "$status" == 0 ]]; then grep -E '^. (pass|fail) ' "$scratch/plugin.log"; else cat "$scratch/plugin.log"; fi
+  return $status
+}
+
 cmd_test() {
   local status=0 plugin tool
   # On a new machine the first call installs Rust. One of the plugin's tests calls it too, and two at once break it.
@@ -492,7 +509,7 @@ main() {
   local command="${1:-status}"
   [[ $# -eq 0 ]] || shift
   case "$command" in
-    tree | check | save | fix | sync | compile | build | install | run | stop | try | mac | release | update | test | status | replay) "cmd_$command" "$@" ;;
+    tree | check | save | fix | sync | compile | build | install | run | stop | try | mac | release | update | quick | test | status | replay) "cmd_$command" "$@" ;;
     -h | --help | help) sed -n '2,/^set -euo/p' "$root/savannah.sh" | sed '$d; s/^# \{0,1\}//' ;;
     *) fail "no command '$command'. ./savannah.sh help lists them" ;;
   esac

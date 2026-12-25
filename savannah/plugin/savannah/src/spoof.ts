@@ -99,7 +99,7 @@ export async function startSpoof(settings: Settings): Promise<() => void> {
     if (source === "background" && topic === "spoof-ready" && payload === revision) return ready(client);
     if (source !== "background" || topic !== "spoof-layout" || typeof payload !== "string") return;
     for (const tab of list()) {
-      if (!listed(tab) || !tab.url || hostOf(tab.url) !== payload) continue;
+      if (!listed(tab) || !tab.url || hostOf(tab.url) !== hostOf(`http://${payload}/`)) continue;
       queue(async () => {
         await release(tab.id);
         await resize(tab);

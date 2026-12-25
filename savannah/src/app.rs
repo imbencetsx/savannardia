@@ -1,6 +1,8 @@
 //! What Savannah does as the app starts: opens its settings, watches them for
 //! changes, and puts its own plugin where Ardia looks for plugins.
 
+#![deny(unsafe_code, unused_must_use, unreachable_patterns)]
+
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 

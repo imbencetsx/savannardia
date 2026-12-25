@@ -30,7 +30,7 @@ function navigationRules(sites, identity) {
     condition: {
       resourceTypes: ["main_frame"],
       regexFilter:
-        "^https?://" + (subdomains ? "([^. /:]+\\.)*" : "") + host.replace(/[.\[\]]/g, "\\$&") + "\\.?(:[0-9]+)?/",
+        "^https?://([^/?#@]*@)?" + (subdomains ? "([^. /:]+\\.)*" : "") + host.replace(/[.\[\]]/g, "\\$&") + "\\.?(:[0-9]+)?/",
     },
   }));
 }

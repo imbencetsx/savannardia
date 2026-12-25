@@ -34,6 +34,9 @@ use crate::window::chrome::Chrome;
 const FAMILY: &str = "JetBrainsMono Nerd Font";
 const FONT_SIZE: f32 = 12.5;
 const PADDING: (f32, f32) = (10.0, 4.0);
+/// The mouse buttons, as the program counts them.
+const LEFT: u8 = 1;
+const MIDDLE: u8 = 3;
 /// What the program is given of the browser's surroundings: who the user is, and what an
 /// agent needs to open a page to log in. The rest it asks the login shell for.
 #[cfg(not(target_os = "windows"))]
@@ -327,10 +330,13 @@ fn hear(line: &str) -> Option<Heard> {
 
 fn run(word: &str) -> Option<Run> {
     let [column, cells, color, behind, look, text] = word.split(':').collect::<Vec<_>>().try_into().ok()?;
-    let color_of = |word: &str| u32::from_str_radix(word, 16).ok().filter(|color| *color <= 0xFF_FFFF);
+    let digits = |word: &str| word.bytes().all(|digit| digit.is_ascii_hexdigit());
+    let color_of = |word: &str| u32::from_str_radix(word, 16).ok().filter(|color| digits(word) && *color <= 0xFF_FFFF);
+    let (column, cells): (u16, u16) = (column.parse().ok()?, cells.parse().ok()?);
+    column.checked_add(cells)?;
     Some(Run {
-        column: column.parse().ok()?,
-        cells: cells.parse().ok()?,
+        column,
+        cells,
         color: color_of(color)?,
         behind: if behind == "-" { None } else { Some(color_of(behind)?) },
         look: look.parse().ok()?,
@@ -494,7 +500,8 @@ pub struct Grid {
     cell: gpui::Size<Pixels>,
     /// The cell the pointer was last said to be in.
     over: (i32, i32),
-    pressed: bool,
+    /// The mouse button that is down in it, as the program counts them.
+    pressed: Option<u8>,
 }
 
 impl Grid {
@@ -512,7 +519,7 @@ impl Grid {
             origin: Point::default(),
             cell: size(px(8.0), px(17.0)),
             over: (-1, -1),
-            pressed: false,
+            pressed: None,
         }
     }
 
@@ -675,10 +682,8 @@ impl Grid {
     }
 
     fn button(&mut self, down: bool, button: u8, at: Point<Pixels>, held: &Modifiers, window: &Window) {
-        if self.pressed == down {
-            return;
-        }
-        self.pressed = down;
+        let Some(pressed) = pressed_after(self.pressed, down, button) else { return };
+        self.pressed = pressed;
         self.moved(at, held, window);
         say(format!("button {} {button} {}", u8::from(down), mods(held)));
     }
@@ -691,6 +696,16 @@ impl Grid {
         let part = |lines: f32| (lines * 100.0).clamp(-100_000.0, 100_000.0) as i32;
         self.moved(event.position, &event.modifiers, window);
         say(format!("wheel {} {} {}", part(x), part(y), mods(&event.modifiers)));
+    }
+}
+
+/// What is down after a button goes down or up, or None if the program isn't told of it:
+/// it hears of one button at a time, and of that one's end.
+fn pressed_after(pressed: Option<u8>, down: bool, button: u8) -> Option<Option<u8>> {
+    match pressed {
+        None if down => Some(Some(button)),
+        Some(held) if !down && held == button => Some(None),
+        _ => None,
     }
 }
 
@@ -738,8 +753,8 @@ impl Render for Grid {
                 2 => CursorStyle::PointingHand,
                 _ => CursorStyle::Arrow,
             })
-            .on_mouse_down(MouseButton::Left, down(1))
-            .on_mouse_down(MouseButton::Middle, down(3))
+            .on_mouse_down(MouseButton::Left, down(LEFT))
+            .on_mouse_down(MouseButton::Middle, down(MIDDLE))
             // The agent's own menu, and not the agent's to have.
             .on_mouse_down(MouseButton::Right, |_, _, cx| {
                 cx.stop_propagation();
@@ -765,14 +780,18 @@ impl Render for Grid {
                         let moving = painted.clone();
                         window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
                             let inside = bounds.contains(&event.position);
-                            if phase.bubble() && (inside || moving.read(cx).pressed) {
+                            if phase.bubble() && (inside || moving.read(cx).pressed.is_some()) {
                                 moving.update(cx, |grid, _| grid.dragged(event, window));
                             }
                         });
                         let ending = painted.clone();
                         window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
-                            let button = if event.button == MouseButton::Middle { 3 } else { 1 };
-                            if phase.capture() && event.button != MouseButton::Right {
+                            let button = match event.button {
+                                MouseButton::Left => LEFT,
+                                MouseButton::Middle => MIDDLE,
+                                _ => return,
+                            };
+                            if phase.capture() {
                                 ending.update(cx, |grid, _| grid.button(false, button, event.position, &event.modifiers, window));
                             }
                         });
@@ -894,6 +913,32 @@ mod tests {
         assert_eq!(hear("at 4 5 1"), Some(Heard::Cursor(Cursor { column: 4, row: 5, style: 1 })));
         for line in ["", "row", "row x", "row 1 0:1:ffffff:-:0", "row 1 0:1:zz:-:0:41", "agents 1 2 3", "copied 4", "copied zz", "at 1"] {
             assert_eq!(hear(line), None, "{line}");
+        }
+        for line in ["row 1 0:1:+fffff:-:0:41", "row 1 65535:1:ffffff:-:0:41", "row 1 0:1:1000000:-:0:41"] {
+            assert_eq!(hear(line), None, "{line}");
+        }
+    }
+
+    /// Every way five presses and releases can go: the program is told of a button's end
+    /// after its start, by the same number, and of no other in between.
+    #[test]
+    fn each_mouse_button_told_down_is_told_up_before_another() {
+        let moves = [(true, LEFT), (false, LEFT), (true, MIDDLE), (false, MIDDLE)];
+        for way in 0..4_usize.pow(5) {
+            let (mut pressed, mut told) = (None, Vec::new());
+            for step in 0..5 {
+                let (down, button) = moves[way / 4_usize.pow(step) % 4];
+                if let Some(next) = pressed_after(pressed, down, button) {
+                    pressed = next;
+                    told.push((down, button));
+                }
+                assert!(down || pressed != Some(button), "a button let go isn't held");
+            }
+            for pair in told.chunks(2) {
+                assert!(pair[0].0);
+                assert!(pair.get(1).is_none_or(|end| *end == (false, pair[0].1)));
+            }
+            assert_eq!(told.len() % 2 == 1, pressed.is_some());
         }
     }
 }

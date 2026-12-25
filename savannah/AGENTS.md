@@ -38,6 +38,11 @@ our patch and file.
 The whole procedure, with going back and dropping a feature, is the `maintain` skill:
 `savannah/skills/maintain/SKILL.md` (`.agents/skills/maintain` links to it).
 
+## Laws
+
+[LAWS.md](LAWS.md) says what always holds here, and which test fails when it doesn't. Read it before you change
+code. A fixed bug leaves a test that failed before the fix, and a law if its kind can come back elsewhere.
+
 ## Settings
 
 One file, `<data>/savannah.json`. Native code reads it through `ardia_theme::savannah::get()`; the
@@ -45,8 +50,9 @@ plugin writes it. Unknown keys are kept by both.
 
 ## Working fast
 
-- **Smallest check that can fail first.** Plugin: `node --test savannah/test/plugin.test.mjs`. Our Rust:
-  `./savannah.sh compile`, then `test --rust`. Only to look at it: `build --fast`. The full `build` runs once, at
+- **Smallest check that can fail first.** `./savannah.sh quick` after every edit: the laws, the plugin
+  and the settings, in about 8 s, and it doesn't wait for another agent's build. Then, for our other Rust,
+  `./savannah.sh compile` and `test --rust`, which take their turn. Only to look at it: `build --fast`. The full `build` runs once, at
   the end, for something that will be installed. All the tests still run before a PR,
   the Mac's by `./savannah.sh mac` on the commit you push: GitHub builds Windows and Linux only, and the Mac for a release.
 - **Never sleep or poll for a build.** Run it in the background and act when it exits, or wait on its own PID.
@@ -68,6 +74,7 @@ plugin writes it. Unknown keys are kept by both.
 
 - Never open, quit or write to the installed Ardia, `[savannardia]`, or their data folders. Test
   with `./savannah.sh run`, which is hidden and on its own profile.
-- One cargo at a time; this Mac has 16 GB. `savannah.sh` queues them across all worktrees. Run any other cargo
+- One cargo at a time; this Mac has 16 GB. Only `quick` runs beside it, with under 300 MB. `savannah.sh` queues the
+  rest across all worktrees. Run any other cargo
   through the same queue: `AC_CARGO_BUILD_SLOTS=1 build/tree/scripts/agent/locked cargo -- cargo ...`
 - Commits carry no agent attribution lines (Ardia's rule, kept).

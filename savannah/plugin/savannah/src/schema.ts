@@ -119,8 +119,8 @@ export function readSettings(doc: Document, onWindows = false): SavannahSettings
     typing: { speed: number(speed) && speed > 0 ? clamp(speed, TYPING_SPEED) : TYPING_SPEED.standard },
     spoof: {
       sites: list(spoof.sites).flatMap((raw) => {
-        const { host, subdomains } = object(raw);
-        return typeof host === "string" && host ? [{ host: host.toLowerCase(), subdomains: flag(subdomains, false) }] : [];
+        const host = siteNamed(object(raw).host);
+        return host ? [{ host, subdomains: flag(object(raw).subdomains, false) }] : [];
       }),
       features: Object.fromEntries(
         Object.entries(FEATURES).map(([name, standard]) => [name, flag(features[name], standard)]),
@@ -130,6 +130,12 @@ export function readSettings(doc: Document, onWindows = false): SavannahSettings
       shareAs: oneOf(spoof.shareAs, SHARES),
     },
   };
+}
+
+/** A site's host as every reader has it: small letters and no dot at the end. Null for what no page's host can be. */
+function siteNamed(host: unknown): string | null {
+  const name = typeof host === "string" ? host.trim().toLowerCase().replace(/\.+$/, "") : "";
+  return /^(?:[a-z0-9_-]+\.)*[a-z0-9_-]+$|^\[[a-f0-9:.]+\]$/.test(name) ? name : null;
 }
 
 /** The object at `key`, put there if there is none, to change in place. */
@@ -154,7 +160,7 @@ export const setFeature = (name: Feature, on: boolean) => (doc: Document) => {
 export const setSite = (host: string, subdomains: boolean | null) => (doc: Document) => {
   const spoof = child(doc, "spoof");
   const sites = list(spoof.sites);
-  const same = (raw: unknown) => String(object(raw).host).toLowerCase() === host;
+  const same = (raw: unknown) => siteNamed(object(raw).host) === host;
   if (subdomains === null) spoof.sites = sites.filter((raw) => !same(raw));
   else if (sites.some(same)) spoof.sites = sites.map((raw) => (same(raw) ? { ...object(raw), subdomains } : raw));
   else spoof.sites = [...sites, { host, subdomains }];
@@ -163,8 +169,7 @@ export const setSite = (host: string, subdomains: boolean | null) => (doc: Docum
 /** The host of a web address, or null for anything else. */
 export function hostOf(url: string): string | null {
   const [, authority = ""] = /^https?:\/\/([^/?#\\]*)/i.exec(url.trim()) ?? [];
-  const host = authority.replace(/^.*@/, "").replace(/:\d*$/, "").replace(/\.+$/, "").toLowerCase();
-  return host || null;
+  return siteNamed(authority.replace(/^.*@/, "").replace(/:\d*$/, ""));
 }
 
 export function spoofs(settings: SavannahSettings, url: string): boolean {
