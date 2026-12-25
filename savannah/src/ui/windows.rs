@@ -16,8 +16,10 @@ pub const ON: bool = cfg!(all(target_os = "windows", not(test)));
 /// corner, as Ardia works it out, the page would be next to square.
 const WINDOW: f32 = 8.0;
 const PAGE: f32 = 20.0;
-/// How much of the grey a Mac has under the colours stays: Windows' own blur has some too.
-const GREY: f32 = 0.3;
+/// How many times what a Mac shows of the desktop is shown here, where the blur is a paler one, and
+/// the least of the colours that stays.
+const CLEARER: f32 = 2.6;
+const LEAST: f32 = 0.5;
 
 const FONT: &str = "Inter";
 const FONTS: &str = "Resources/Savannah/fonts";
@@ -52,7 +54,8 @@ fn cover(backdrop: &FallbackBackdrop, size: [f32; 2]) -> f32 {
     let base = gradient_color(&backdrop.base_gradient(size), middle, size).a;
     let top = backdrop.gradients.overlay.map_or(0.0, |overlay| gradient_color(&overlay, middle, size).a);
     let colour = over(over(top, base) * backdrop.gradients.opacity, backdrop.spec.base_tint.a);
-    over(colour * backdrop.overlay_opacity(), GREY).clamp(0.0, 1.0)
+    let clear = 1.0 - colour * backdrop.overlay_opacity();
+    (1.0 - clear * CLEARER).clamp(LEAST, 1.0)
 }
 
 /// The words in the font nearest to the Mac's.
