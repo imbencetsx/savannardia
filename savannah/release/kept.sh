@@ -27,7 +27,8 @@ case "$2" in
     folder=build/kept
     key() {
       # Ardia with our patches, what is ours, the machine and its compilers, and how it is built.
-      git -C build/tree rev-parse 'HEAD^{tree}'
+      # Not our workflow, which Ardia's folder for them holds: the flags it sets are below.
+      git -C build/tree ls-tree -r HEAD | grep -v $'\t\\.github/workflows/savannah\\.yml$'
       git -C build/tree status --porcelain
       for part in "${ours[@]}"; do git rev-parse "HEAD:savannah/$part"; done
       echo "$ImageOS $ImageVersion"

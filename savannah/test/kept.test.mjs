@@ -58,6 +58,7 @@ test("another input is another name, and what isn't one changes nothing", (t) =>
   same("twice the same");
   put("savannah/README.md", "two"); commit(); same("a document");
   put("savannah/plugin/plugin.json", "{}"); commit(); same("the plugin, which is packed beside it");
+  put("build/tree/.github/workflows/savannah.yml", "on: push"); patched(); same("the workflow");
   put("savannah/src/app.rs", "two"); commit(); other("our source");
   put("savannah/icons/mark.svg", "two"); commit(); other("a picture in it");
   put("build/tree/ardia.rs", "two"); patched(); other("a patch, or a new Ardia");
