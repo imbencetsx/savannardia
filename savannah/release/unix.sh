@@ -54,6 +54,7 @@ opens_in_home() {
     tail -40 "$home/log" >&2
     return 1
   fi
+  for _ in {1..30}; do [[ -n "${2:-}" && ! -e "$2" ]] || break; sleep 1; done
   quit
 }
 
@@ -144,7 +145,14 @@ quit
 # A stock Ardia's old folder is there, and must not be taken for ours.
 mkdir -p "$work/home/.config/ardia"
 touch "$work/home/.config/ardia/Local State"
-opens_in_home "$work/home"
+# An icon picked before: the dock reads it from the person's own desktop entry.
+own="$work/home/.local/share"
+mkdir -p "$own/savannardia"
+chmod 700 "$own/savannardia"
+echo '{"icon":"plum"}' >"$own/savannardia/app-icon.json"
+opens_in_home "$work/home" "$own/applications/savannardia.desktop"
+grep -Fx "Icon=$own/savannardia/app-icon-plum.png" "$own/applications/savannardia.desktop"
+cmp savannah/icons/choices/plum.png "$own/savannardia/app-icon-plum.png"
 
 # The .deb is made of what the tarball installed, then has to do the same by itself.
 case "${GITHUB_REF:-}" in
