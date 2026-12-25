@@ -8,13 +8,19 @@ running() { pgrep -f "^$1/lib/ardia/ardia( |\$)"; }
 installed_commit() { cat "$app/COMMIT" 2>/dev/null || true; }
 
 cmd_build() {
-  local version library engine blocker lists log="$root/build/build.log" ours entry name
+  local version library engine blocker command terminal lists log="$root/build/build.log" ours entry name
   if edited; then say "building build/tree as it stands, with edits that aren't in a patch yet"; else cmd_tree; fi
   say "building; the whole log is build/build.log"
   cd "$tree"
   : >"$log"
   version="$(sed -n 's/^ARDIA_VERSION=//p' version.env)"
   [[ -n "$version" ]] || fail "missing Ardia version in version.env"
+  # These mostly wait for the network, so they do it beside the compiler.
+  rm -rf "$root/build/linux/command" "$root/build/linux/terminal"
+  scripts/linux/fetch-engine.sh --nearest >"$root/build/engine.at" 2>"$root/build/engine.log" & engine=$!
+  scripts/linux/fetch-ubo.sh >"$root/build/blocker.at" 2>"$root/build/blocker.log" & blocker=$!
+  "$root/savannah/cli/build.sh" "$tree" "$root/build/cli" "$root/build/linux/command" & command=$!
+  "$root/savannah/terminal/program/build.sh" "$root/build/linux/terminal" & terminal=$!
   library="$root/build/kept/libardia_app_host.so"
   if [[ -n "${GITHUB_ACTIONS:-}" && -f "$library" ]]; then
     say "with the app an earlier run compiled from the same files"
@@ -26,8 +32,10 @@ cmd_build() {
     # Beside it, or above the folder its symbols are split off in.
     [[ -z "${GITHUB_ACTIONS:-}" ]] || "$root/savannah/release/kept.sh" keep "$library" "${library%/*/*}/libardia_app_host.d"
   fi
-  engine="$(scripts/linux/fetch-engine.sh --nearest 2>>"$log")" || fail "there is no engine: build/build.log"
-  blocker="$(scripts/linux/fetch-ubo.sh 2>>"$log")" || fail "the content blocker couldn't be fetched: build/build.log"
+  wait $engine || { tail -5 "$root/build/engine.log" >&2; fail "there is no engine (above)"; }
+  wait $blocker || { tail -5 "$root/build/blocker.log" >&2; fail "the content blocker couldn't be fetched (above)"; }
+  cat "$root/build/engine.log" "$root/build/blocker.log" >>"$log"
+  engine="$(<"$root/build/engine.at")" blocker="$(<"$root/build/blocker.at")"
   lists="$root/build/kept-blocker"
   [[ -z "${GITHUB_ACTIONS:-}" || ! -d "$lists" ]] || { mkdir -p "$blocker/ardia-seed" && cp "$lists/storage.json" "$blocker/ardia-seed/"; }
   rm -rf "$stage"
@@ -42,8 +50,10 @@ cmd_build() {
   ours="$stage/lib/ardia/Resources/Savannah"
   plugin_into "$ours/plugin"
   install -m 0755 savannah/cli/savannardia "$ours/savannardia"
-  savannah/cli/build.sh "$tree" "$root/build/cli" "$ours/command"
-  savannah/terminal/program/build.sh "$ours/terminal"
+  wait $command || fail "the command couldn't be built (above)"
+  wait $terminal || fail "the terminal couldn't be built (above)"
+  if [[ -d build/linux/command ]]; then mv build/linux/command "$ours/command"; fi
+  if [[ -d build/linux/terminal ]]; then mv build/linux/terminal "$ours/terminal"; fi
   savannah/release/licences.sh "$stage/lib/ardia/Licenses"
   for entry in "$stage"/share/applications/ardia*.desktop; do
     name="$(basename "$entry")"
