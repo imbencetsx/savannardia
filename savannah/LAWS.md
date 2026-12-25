@@ -3,7 +3,8 @@
 What always holds in `savannah/`, for people and agents alike. A law is here only if a test fails when
 it is broken, and `savannah/test/laws.test.mjs` fails if a law names a test that isn't there.
 
-`./savannah.sh test` checks them, and `./savannah.sh test --rust` those of our Rust too. CI runs both.
+`./savannah.sh quick` checks most in about 8 s, and never waits for a build. `./savannah.sh test --rust` checks
+all. CI runs that on Linux.
 
 **Changing one.** A bug gets a test that fails before the fix. If the same kind of bug could come back
 somewhere else, it gets a law. Never loosen a check to get a change through: say which law is in the way,
@@ -11,7 +12,8 @@ and ask.
 
 **Writing the code.** Put a decision in a function that takes values and gives a value, away from windows,
 files and clocks. Then try every case of a small world on it, not a few examples: every list of three
-rules, every order of five presses. Say what is true after it, and check that.
+rules, every order of five presses. Say what is true after it, and check that. If it needs no window, put it with the
+settings (`src/theme.rs`): there its tests take seconds, and in `src/ui` they wait for Ardia's 5000.
 
 ## 1. A setting means the same to all who read it
 
