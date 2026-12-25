@@ -269,7 +269,7 @@ def main():
         if look != "default":
             save(on_mac(faces[look], 512), f"choices/{look}.png")
         save(on_mac(painted(look, shape, tile, SIDE), 512), f"choices/{look}-flat.png")
-    save(on_mac(face, 256), "default.png")
+    save(on_mac(face, 512), "default.png")
     save(face.resize((512, 512), Image.LANCZOS), "tile.png")
     for side in (16, 24, 32, 48, 64, 128, 256, 512):
         save(small(face, side), f"hicolor/{side}x{side}/apps/savannardia.png")
