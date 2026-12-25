@@ -633,15 +633,6 @@ impl Terminal {
     }
 
     pub fn wheel(&mut self, x: i32, y: i32, mods: u16) {
-        let lines = |kept: &mut i32, more: i32| {
-            if (*kept < 0) != (more < 0) {
-                *kept = 0;
-            }
-            *kept += more;
-            let lines = *kept / 100;
-            *kept %= 100;
-            lines.clamp(-200, 200)
-        };
         let (x, y) = (lines(&mut self.scrolled.0, x), lines(&mut self.scrolled.1, y));
         if self.tracked(mods) {
             for (count, up, down) in [(y, 4, 5), (x, 6, 7)] {
@@ -816,6 +807,17 @@ impl Terminal {
     }
 }
 
+/// Whole lines, of the hundredths that were kept and those that came. The rest is kept for the next.
+fn lines(kept: &mut i32, more: i32) -> i32 {
+    if more != 0 && (*kept < 0) != (more < 0) {
+        *kept = 0;
+    }
+    *kept += more;
+    let lines = *kept / 100;
+    *kept %= 100;
+    lines.clamp(-200, 200)
+}
+
 struct Run {
     column: u16,
     cells: u16,
@@ -906,6 +908,15 @@ mod tests {
     fn an_address_in_an_address_isnt_the_one_that_opens() {
         for page in ["http://web.archive.org/web/2020/https://a.example/x", "https://a.example/?to=http://b.example/x"] {
             assert_eq!(web_page(&format!("see {page}")).as_deref(), Some(page));
+        }
+    }
+
+    #[test]
+    fn a_wheel_turned_sideways_forgets_nothing_of_up_or_down() {
+        for way in [1, -1] {
+            let mut kept = 0;
+            assert_eq!([50, 0, 50].map(|more| lines(&mut kept, way * more)), [0, 0, way]);
+            assert_eq!([60, -60, -40].map(|more| lines(&mut kept, way * more)), [0, 0, -way], "it turns at once");
         }
     }
 }
