@@ -109,7 +109,7 @@ prime() {
 compose() {
   local at next name parent
   broken=""
-  at="$(base_tree "$1")" && parent="$(commit "$at" -m "ardia $(git rev-parse --short "$1")")" || fail "couldn't read $1"
+  at="$(base_tree "$1")" && parent="$(commit "$at" -m "ardia $(git rev-parse "$1")")" || fail "couldn't read $1"
   for name in $(names); do
     if next="$(apply_seen "$at" "$patches/$name.patch")"; then
       at="$next"

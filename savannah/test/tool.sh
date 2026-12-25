@@ -242,6 +242,31 @@ GIT
   is "in the patch that was named" "$(grep -c '^+item 41 later' "$ours/savannah/patches/20-more.patch")" 1
 }
 
+part_save_laws() {
+  start_patched
+  local tree="$ours/build/tree" want tip before
+  swap "$tree/src/side.rs" '^item 5$' 'item 5 a'
+  swap "$tree/src/bar.rs" '^line 30$' 'line 30 b'
+  mkdir "$tree/src/a dir" && printf 'with\0zero' >"$tree/src/a dir/[new] file" && chmod +x "$tree/src/a dir/[new] file"
+  rm "$tree/version.env"
+  want="$(cd "$tree" && GIT_INDEX_FILE="$work/index" git add -A && GIT_INDEX_FILE="$work/index" git write-tree)"
+  works "any edit is saved" save 10-glow
+  is "the patches make exactly what was edited" "$(git -C "$tree" rev-parse 'HEAD^{tree}')" "$want"
+  tip="$(git -C "$tree" rev-parse HEAD)"
+  git -C "$ours" worktree remove --force "$tree"
+  works "a tree is made again" tree
+  is "and is the same commit" "$(git -C "$tree" rev-parse HEAD)" "$tip"
+  git -C "$ours" config core.abbrev 20
+  works "and again, whatever git's settings" tree
+  is "and is still the same" "$(git -C "$tree" rev-parse HEAD)" "$tip"
+  before="$(sums)"
+  refuses "saving nothing is refused" "nothing was edited" save 10-glow
+  is "and changes nothing" "$(sums)" "$before"
+  swap "$tree/src/bar.rs" 'line 10 glow more' 'line 10 glow most'
+  refuses "an edit of a later patch's line can't go in an earlier one" "needs a later patch\|no longer applies" save 05-early
+  is "and that changes nothing" "$(sums)" "$before"
+}
+
 parts() { declare -F | sed -n 's/^declare -f part_//p'; }
 
 if [[ $# -gt 0 ]]; then
