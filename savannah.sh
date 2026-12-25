@@ -80,6 +80,7 @@ prime() {
   for name in $(names); do
     next="$(apply_to "$at" "$patches/$name.patch")" && at="$next"
   done
+  return 0
 }
 
 # Every patch in turn on commit $1. Sets tip (a commit) and broken (names).

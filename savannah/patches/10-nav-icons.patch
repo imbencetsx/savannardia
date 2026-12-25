@@ -33,10 +33,10 @@ index 885338e680c334a09e0e648c58669c0834e0ab53..65c71e38ee6ed3d57d3231f743b7c0de
          id,
          label,
 diff --git a/crates/ardia-ui/src/content/toolbar.rs b/crates/ardia-ui/src/content/toolbar.rs
-index ce81fd05d248cb7608fc3fa51545358477d2e66d..2cab57f41dad03459dde3a6f7656b9ef077b1575 100644
+index 2b6733cc127bddcb20c6111fefa00ffbbbb51426..ebab679a0e8dd90070dcea08f876bfa91208317d 100644
 --- a/crates/ardia-ui/src/content/toolbar.rs
 +++ b/crates/ardia-ui/src/content/toolbar.rs
-@@ -1743,7 +1743,7 @@ fn stock_pane_bar(
+@@ -1746,7 +1746,7 @@ fn stock_pane_bar(
                              c.p,
                          )
                          .square(row.button, row.button_radius)

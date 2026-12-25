@@ -1,7 +1,7 @@
 On Windows, the Mac's look: blur behind the window's colours, frosted glass, lights in the sidebar's row, the address in the sidebar and a rounder page.
 
 diff --git a/crates/ardia-state/src/settings.rs b/crates/ardia-state/src/settings.rs
-index c81441a39f385c62e371325938e825fac04bd784..103b3877f72e7d9889ada6cadfb7bf7e59e04f26 100644
+index 721e4c36fbede6fcc5d685066c3d7b63c6936459..0de68567f617a8ad8ee0ae68caaa7f7ef278c9e7 100644
 --- a/crates/ardia-state/src/settings.rs
 +++ b/crates/ardia-state/src/settings.rs
 @@ -449,7 +449,7 @@ settings! {
@@ -12,7 +12,7 @@ index c81441a39f385c62e371325938e825fac04bd784..103b3877f72e7d9889ada6cadfb7bf7e
 +    window_buttons: "windowButtons" => WindowButtons = if cfg!(any(target_os = "linux", target_os = "windows")) { WindowButtons::TrafficLights } else { WindowButtons::Native }, any, false;
      glass_tint_with_theme: "glassTintWithTheme" => bool = false, any, true;
      glass_tint_amount: "glassTintAmount" => f64 = 0.8, fraction, true;
-     app_icon_tint_with_theme: "appIconTintWithTheme" => bool = true, any, false;
+     app_icon_tint_with_theme: "appIconTintWithTheme" => bool = false, any, false;
 @@ -479,7 +479,7 @@ settings! {
      adaptive_dark_mode: "adaptiveDarkMode" => bool = false, any, true;
      adaptive_dark_mode_sites: "adaptiveDarkModeSites" => IndexMap<String, bool> = IndexMap::new(), any, true;
@@ -23,7 +23,7 @@ index c81441a39f385c62e371325938e825fac04bd784..103b3877f72e7d9889ada6cadfb7bf7e
      address_bar_buttons: "addressBarButtons" => AddressBarButtons = AddressBarButtons::Hover, any, true;
      address_bar_action: "addressBarAction" => AddressBarAction = AddressBarAction::CopyLink, any, true;
 diff --git a/crates/ardia-ui/src/look.rs b/crates/ardia-ui/src/look.rs
-index dc378c90d8f837959f692de13d8c8359bc583dad..c1a69ff10fa6af61190cb4b891d429152e020d3c 100644
+index f3e36c8f80fe5160ea23813768e5a9223fb86018..ca2a8a87accf028a12d59e91fa0ac14de5c8af08 100644
 --- a/crates/ardia-ui/src/look.rs
 +++ b/crates/ardia-ui/src/look.rs
 @@ -18,7 +18,7 @@ mod preview;
@@ -118,7 +118,7 @@ index 7b1abf63e56b78b8128367c03be050afe4dfd6cb..11be9556cf9ed13219728684d5889399
  
  pub const fn floating_kind() -> gpui::WindowKind {
 diff --git a/third_party/gpui/gpui_windows/src/directx_renderer.rs b/third_party/gpui/gpui_windows/src/directx_renderer.rs
-index a169695a7647b6872f8af603c8e66a01f1426242..10b44652be5c46548aa48c39d9f2406a98a35e5e 100644
+index a169695a7647b6872f8af603c8e66a01f1426242..f37db8a7af1c6a1cb62adb611fdebd6af364f257 100644
 --- a/third_party/gpui/gpui_windows/src/directx_renderer.rs
 +++ b/third_party/gpui/gpui_windows/src/directx_renderer.rs
 @@ -1629,6 +1629,7 @@ pub(crate) struct NativeViewErase {
@@ -133,7 +133,7 @@ index a169695a7647b6872f8af603c8e66a01f1426242..10b44652be5c46548aa48c39d9f2406a
                      bounds: placement.container.map(|value| value as f32),
                      opacity: erased_opacity(native_view.opacity),
                      _pad: [0.; 3],
-+                    radii: crate::savannah::radii(native_view.id),
++                    radii: crate::savannah_page::radii(native_view.id),
                  },
                  None => NativeViewErase::default(),
              }
@@ -176,27 +176,27 @@ index c335f85e61acafa776ac0da28ea17f613dc650a2..444d0214bd4580ca3b84632b87581f48
      *HAS.get_or_init(|| {
          let mut version = unsafe { std::mem::zeroed() };
 diff --git a/third_party/gpui/gpui_windows/src/gpui_windows.rs b/third_party/gpui/gpui_windows/src/gpui_windows.rs
-index 967ac7e95c9a6f144045c3dc79bf5c69f84c3a5d..6d4c3b9d478ebebfd81693ab402d478acde3195e 100644
+index 5fe37d87e912409b97de3ce40542586258d96b63..67f1a7964458f749876491d551b1c375f9f38891 100644
 --- a/third_party/gpui/gpui_windows/src/gpui_windows.rs
 +++ b/third_party/gpui/gpui_windows/src/gpui_windows.rs
-@@ -16,6 +16,8 @@ mod foreign_window_shade;
- mod keyboard;
- mod native_views;
+@@ -18,6 +18,8 @@ mod native_views;
  mod platform;
+ #[path = "../../../../savannah/src/launcher.rs"]
+ mod savannah;
 +#[path = "../../../../savannah/src/windows_page.rs"]
-+mod savannah;
++mod savannah_page;
  mod system_notifications;
  mod system_settings;
  mod taskbar_icon;
 diff --git a/third_party/gpui/gpui_windows/src/native_views.rs b/third_party/gpui/gpui_windows/src/native_views.rs
-index ee8040add317e3754ff6f85a2eb3a1f175e33680..74abd718e8b8439feba4915071ae81e6c152e2f5 100644
+index ee8040add317e3754ff6f85a2eb3a1f175e33680..8b184e740bce163e0eae1a01c2e12023e668cb8e 100644
 --- a/third_party/gpui/gpui_windows/src/native_views.rs
 +++ b/third_party/gpui/gpui_windows/src/native_views.rs
 @@ -198,6 +198,7 @@ impl NativeViews {
              views.remove(index)
          };
          self.stacked.borrow_mut().retain(|stacked| *stacked != id);
-+        crate::savannah::forget(id);
++        crate::savannah_page::forget(id);
          if self.focused.get() == Some(id) {
              self.focused.set(None);
          }
@@ -213,7 +213,7 @@ index ee8040add317e3754ff6f85a2eb3a1f175e33680..74abd718e8b8439feba4915071ae81e6
 +        for (id, container, view, placement) in changes {
              apply_placement(container, view, placement);
 +            if let Some(placement) = placement {
-+                crate::savannah::cut(id, container, [placement.container[2], placement.container[3]]);
++                crate::savannah_page::cut(id, container, [placement.container[2], placement.container[3]]);
 +            }
          }
          let restack = *self.stacked.borrow() != shown_order;
@@ -223,9 +223,9 @@ index ee8040add317e3754ff6f85a2eb3a1f175e33680..74abd718e8b8439feba4915071ae81e6
      }
  
 +    pub(crate) fn round(&self, window: HWND, id: NativeViewId, corners: gpui::Corners<Pixels>) {
-+        crate::savannah::set(id, corners, window);
++        crate::savannah_page::set(id, corners, window);
 +        if let (Some(container), Some(placement)) = (self.container_of(id), self.placement_of(id)) {
-+            crate::savannah::cut(id, container, [placement.container[2], placement.container[3]]);
++            crate::savannah_page::cut(id, container, [placement.container[2], placement.container[3]]);
 +        }
 +    }
 +
