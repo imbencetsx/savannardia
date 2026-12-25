@@ -90,9 +90,12 @@ cmd_run() {
 }
 
 cmd_stop() {
-  local pid; pid="$(cat "$pid_file" 2>/dev/null || true)"
-  # Its number may have gone to another program since.
-  if [[ -n "$pid" && "$(ps -p "$pid" -o args= 2>/dev/null || true)" == *"$app/lib/ardia/"* ]] && kill "$pid" 2>/dev/null; then say "stopped"; else say "it isn't running"; fi
+  local pid runs=
+  pid="$(cat "$pid_file" 2>/dev/null || true)"
+  # Its number may have gone to another program since, also to one that only reads a file of the app's.
+  [[ -z "$pid" ]] || runs="$(ps -p "$pid" -o args= 2>/dev/null || true)"
+  # Until the browser itself starts, a shell runs the script that starts it.
+  if [[ "$runs" =~ ^(setsid |([^ ]*/)?(ba|da)?sh )?(.*) && "${BASH_REMATCH[4]}" == "$app/lib/ardia/"* ]] && kill "$pid" 2>/dev/null; then say "stopped"; else say "it isn't running"; fi
   rm -f "$pid_file"
 }
 
