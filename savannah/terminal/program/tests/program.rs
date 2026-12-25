@@ -4,6 +4,7 @@
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::Once;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
@@ -99,10 +100,14 @@ impl Terminal {
         let (home, data) = (root.join("home"), root.join("da ta & echo %OS% ^ !x!"));
         std::fs::create_dir_all(&data).unwrap();
         install(&home);
-        for lesson in ["browser.md", "blind.md"] {
-            let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(lesson);
-            std::fs::copy(from, Path::new(env!("CARGO_BIN_EXE_terminal")).with_file_name(lesson)).unwrap();
-        }
+        // The tests run side by side, and Windows lets only one of them write a file.
+        static LESSONS: Once = Once::new();
+        LESSONS.call_once(|| {
+            for lesson in ["browser.md", "blind.md"] {
+                let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(lesson);
+                std::fs::copy(from, Path::new(env!("CARGO_BIN_EXE_terminal")).with_file_name(lesson)).unwrap();
+            }
+        });
         if sees {
             write(data.join("ProgramsV3/cli/current/bin/ardia.exe"), "");
         }
@@ -162,7 +167,8 @@ impl Terminal {
         let pids = self.root.join("pids");
         let _ = std::fs::remove_file(&pids);
         self.say("pick 0");
-        self.tells("agents 1 1 1 0");
+        // Its session begins a moment after it does.
+        self.hears("that it runs", |line| matches!(line, "agents 1 1 0 0" | "agents 1 1 1 0"));
         let late = Instant::now() + PATIENCE;
         loop {
             match std::fs::read_to_string(&pids) {
