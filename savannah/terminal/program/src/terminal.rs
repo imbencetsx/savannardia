@@ -868,6 +868,9 @@ fn encoded(encode: impl Fn(*mut u8, usize, *mut usize) -> vt::Result) -> Vec<u8>
 }
 
 #[cfg(test)]
+mod laws;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

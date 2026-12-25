@@ -155,7 +155,7 @@ pub fn hex(text: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
 
     #[test]
@@ -224,10 +224,11 @@ mod tests {
     }
 
     /// Numbers that look like chance and are the same every time (splitmix64).
-    struct Chance(u64);
+    #[derive(Debug)]
+    pub struct Chance(pub u64);
 
     impl Chance {
-        fn below(&mut self, most: usize) -> usize {
+        pub fn below(&mut self, most: usize) -> usize {
             self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
             let mut mixed = self.0;
             mixed = (mixed ^ mixed >> 30).wrapping_mul(0xBF58_476D_1CE4_E5B9);

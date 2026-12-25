@@ -235,6 +235,8 @@ pub const OPT_HOLD: c_int = 41;
 
 pub const GET_SCREEN: c_int = 6;
 pub const GET_MOUSE_TRACKING: c_int = 11;
+#[cfg(test)]
+pub const GET_SCROLLBACK: c_int = 15;
 pub const GET_SELECTION: c_int = 31;
 pub const GET_MODE: c_int = 37;
 pub const GET_MOUSE_SHAPE: c_int = 41;
