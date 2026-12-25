@@ -1,4 +1,4 @@
-//! The window's buttons on Linux as a Mac has them: at the head of the sidebar's
+//! The window's buttons on Linux and Windows as a Mac has them: at the head of the sidebar's
 //! own row, not in one above it. The marks show on all three as the pointer comes
 //! near one, and they go grey in a window that isn't the active one. The menu a Mac
 //! has at the top of the screen, and Ardia beside them, is at the sidebar's foot.
@@ -6,11 +6,12 @@
 use std::cell::Cell;
 
 use ardia_state::model::EffectiveLayout;
+use ardia_state::settings::WindowButtons;
 use ardia_state::shortcuts::Platform;
 use ardia_theme::tokens::{icon_button, radius};
 use gpui::{
     AnyElement, App, Hsla, InteractiveElement, IntoElement, MouseButton, ParentElement, RenderOnce,
-    StatefulInteractiveElement, Styled, Window, WindowId, div, linear_color_stop, linear_gradient, point,
+    StatefulInteractiveElement, Styled, Window, WindowControlArea, WindowId, div, linear_color_stop, linear_gradient, point,
     prelude::*, rgb,
 };
 
@@ -19,7 +20,7 @@ use crate::primitives::icons::Icon;
 use crate::scale::px;
 use crate::sidebar::{app_menu, header};
 use crate::window::caption_buttons::{
-    CloseWith, Control, LIGHT, LIGHT_PITCH, Spot, captions, platform,
+    CloseWith, Control, LIGHT, LIGHT_PITCH, Spot, captions, platform, style,
 };
 use crate::window::chrome::Chrome;
 
@@ -41,6 +42,14 @@ pub fn one_row(spot: Spot) -> bool {
 /// Whether that row leaves the room beside them that it does on a Mac.
 pub fn like_mac() -> bool {
     platform() == Platform::Mac || on() && platform() == Platform::Linux
+}
+
+/// Whose rules Ardia lays the buttons out by: Windows' own put them in another place than Linux's do.
+pub fn laid_out_as(system: Platform) -> Platform {
+    if super::windows::ON && system == Platform::Windows && style() != WindowButtons::Native {
+        return Platform::Linux;
+    }
+    system
 }
 
 /// Ardia's own tests are of its own look.
@@ -140,6 +149,10 @@ impl RenderOnce for Light {
                 press(control, &pressed, window, cx)
             })
             .occlude()
+            // Windows 11 shows its layouts to snap to beside the button it knows as this one.
+            .when(super::windows::ON && control == Control::ZoomLight, |light| {
+                light.window_control_area(WindowControlArea::Max)
+            })
             .flex()
             .items_center()
             .justify_center()

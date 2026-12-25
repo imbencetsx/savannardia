@@ -1,0 +1,157 @@
+On Windows, the Mac's look: blur behind the window's colours, frosted glass, lights in the sidebar's row, the address in the sidebar and a rounder page.
+
+diff --git a/crates/ardia-state/src/settings.rs b/crates/ardia-state/src/settings.rs
+index c81441a39f385c62e371325938e825fac04bd784..103b3877f72e7d9889ada6cadfb7bf7e59e04f26 100644
+--- a/crates/ardia-state/src/settings.rs
++++ b/crates/ardia-state/src/settings.rs
+@@ -449,7 +449,7 @@ settings! {
+     selected_top_app: "selectedTopApp" => SelectedTopApp = SelectedTopApp::Ring, any, true;
+     element_outlines: "elementOutlines" => bool = true, any, true;
+     interface_style: "interfaceStyle" => InterfaceStyle = InterfaceStyle::Glass, any, true;
+-    window_buttons: "windowButtons" => WindowButtons = if cfg!(target_os = "linux") { WindowButtons::TrafficLights } else { WindowButtons::Native }, any, false;
++    window_buttons: "windowButtons" => WindowButtons = if cfg!(any(target_os = "linux", target_os = "windows")) { WindowButtons::TrafficLights } else { WindowButtons::Native }, any, false;
+     glass_tint_with_theme: "glassTintWithTheme" => bool = false, any, true;
+     glass_tint_amount: "glassTintAmount" => f64 = 0.8, fraction, true;
+     app_icon_tint_with_theme: "appIconTintWithTheme" => bool = true, any, false;
+@@ -479,7 +479,7 @@ settings! {
+     adaptive_dark_mode: "adaptiveDarkMode" => bool = false, any, true;
+     adaptive_dark_mode_sites: "adaptiveDarkModeSites" => IndexMap<String, bool> = IndexMap::new(), any, true;
+     page_scroll_bars: "pageScrollBars" => PageScrollBars = PageScrollBars::Thin, any, true;
+-    address_bar: "addressBar" => AddressBar = AddressBar::Toolbar, any, true;
++    address_bar: "addressBar" => AddressBar = if cfg!(target_os = "windows") { AddressBar::Sidebar } else { AddressBar::Toolbar }, any, true;
+     compact_toolbar: "compactToolbar" => bool = false, any, true;
+     address_bar_buttons: "addressBarButtons" => AddressBarButtons = AddressBarButtons::Hover, any, true;
+     address_bar_action: "addressBarAction" => AddressBarAction = AddressBarAction::CopyLink, any, true;
+diff --git a/crates/ardia-ui/src/look.rs b/crates/ardia-ui/src/look.rs
+index dc378c90d8f837959f692de13d8c8359bc583dad..c1a69ff10fa6af61190cb4b891d429152e020d3c 100644
+--- a/crates/ardia-ui/src/look.rs
++++ b/crates/ardia-ui/src/look.rs
+@@ -18,7 +18,7 @@ mod preview;
+ pub const UI_FONT: &str = ".SystemUIFont";
+ 
+ pub fn ui_font() -> gpui::SharedString {
+-    ardia_theme::theme_look::ui_family().map_or_else(|| UI_FONT.into(), Into::into)
++    ardia_theme::theme_look::ui_family().map_or_else(|| crate::savannah::windows::font(UI_FONT), Into::into)
+ }
+ 
+ pub fn mono_font() -> gpui::SharedString {
+@@ -67,7 +67,7 @@ pub fn note_liquid_glass_available(available: bool) {
+ }
+ 
+ pub fn note_window_glass(window: &gpui::Window) {
+-    note_liquid_glass_available(window.liquid_glass_available());
++    note_liquid_glass_available(crate::savannah::windows::ON || window.liquid_glass_available());
+ }
+ 
+ thread_local! {
+diff --git a/crates/ardia-ui/src/window/backdrop.rs b/crates/ardia-ui/src/window/backdrop.rs
+index 96bb1e40eb4a537ab562f41c7ce4f3b90f750a68..1971b12ebe46c5aa8964bbd6550a87f6044d5ce2 100644
+--- a/crates/ardia-ui/src/window/backdrop.rs
++++ b/crates/ardia-ui/src/window/backdrop.rs
+@@ -569,7 +569,8 @@ impl BackdropDriver {
+             }
+         };
+         let grain = self.grain_paint(&backdrop, window);
+-        Some(crate::window::backdrop_fallback::element(image, grain))
++        let colours = crate::window::backdrop_fallback::element(image, grain);
++        Some(crate::savannah::windows::over_desktop(colours, &backdrop, size, window))
+     }
+ 
+     fn grain_paint(
+diff --git a/crates/ardia-ui/src/window/caption_buttons.rs b/crates/ardia-ui/src/window/caption_buttons.rs
+index 6287ecfa16fb21daf83ef6f660f4d3577a04301f..1f5c2ecf7caf1cffaf039f9960620a4d50eafd26 100644
+--- a/crates/ardia-ui/src/window/caption_buttons.rs
++++ b/crates/ardia-ui/src/window/caption_buttons.rs
+@@ -131,7 +131,7 @@ pub fn lay_out_as(layout: Option<Option<WindowButtonLayout>>) {
+ }
+ 
+ pub fn style_choosable(platform: Platform) -> bool {
+-    platform == Platform::Linux
++    platform == Platform::Linux || crate::savannah::windows::ON
+ }
+ 
+ #[derive(Clone, Debug, Default, PartialEq, Eq)]
+@@ -1017,7 +1017,7 @@ pub fn platform() -> Platform {
+     if let Some(platform) = PLATFORM_FOR_TESTS.with(std::cell::Cell::get) {
+         return platform;
+     }
+-    Platform::current()
++    crate::savannah::lights::laid_out_as(Platform::current())
+ }
+ 
+ pub fn corner_left(
+diff --git a/crates/ardia-ui/src/window/client_frame.rs b/crates/ardia-ui/src/window/client_frame.rs
+index e6ee418309461c2f0c12081615d1ff95f616de97..8a4e814dd2257a277479990760478a5f81626057 100644
+--- a/crates/ardia-ui/src/window/client_frame.rs
++++ b/crates/ardia-ui/src/window/client_frame.rs
+@@ -93,6 +93,7 @@ pub fn follow_decorations(style: WindowButtons, asked: &mut WindowDecorations, w
+ 
+ fn open_edges(window: &Window) -> Option<Tiling> {
+     if platform() != Platform::Linux
++        || crate::savannah::windows::ON
+         || !window.is_resizable()
+         || window.is_maximized()
+         || window.is_fullscreen()
+diff --git a/crates/ardia-ui/src/window/layout.rs b/crates/ardia-ui/src/window/layout.rs
+index a6b5b70946c7dc78b0f077c283c4180571564753..be9ee7f5fdec88a0aabf261682371a91995ac28a 100644
+--- a/crates/ardia-ui/src/window/layout.rs
++++ b/crates/ardia-ui/src/window/layout.rs
+@@ -290,6 +290,7 @@ pub fn window_corner_in(measured: Option<crate::host::WindowCorner>) -> crate::h
+         .filter(|corner| plausible(corner.current) && plausible(corner.windowed))
+         .unwrap_or(crate::host::WindowCorner::same(WINDOW_CORNER_RADIUS));
+     let scale = crate::scale::current();
++    let corner = crate::savannah::windows::corner(corner);
+     crate::host::WindowCorner {
+         current: corner.current / scale,
+         windowed: corner.windowed / scale,
+diff --git a/crates/ardia-ui/src/window/mod.rs b/crates/ardia-ui/src/window/mod.rs
+index 7b1abf63e56b78b8128367c03be050afe4dfd6cb..11be9556cf9ed13219728684d5889399601ba79c 100644
+--- a/crates/ardia-ui/src/window/mod.rs
++++ b/crates/ardia-ui/src/window/mod.rs
+@@ -215,7 +215,7 @@ pub fn looks_active_in(window: &gpui::Window, cx: &App) -> bool {
+ }
+ 
+ pub const fn chrome_background() -> WindowBackgroundAppearance {
+-    crate::platform::chrome_background_for(ardia_state::platform::Platform::current())
++    crate::savannah::windows::background(crate::platform::chrome_background_for(ardia_state::platform::Platform::current()))
+ }
+ 
+ pub const fn floating_kind() -> gpui::WindowKind {
+diff --git a/third_party/gpui/gpui_windows/src/fast/backdrop.rs b/third_party/gpui/gpui_windows/src/fast/backdrop.rs
+index c335f85e61acafa776ac0da28ea17f613dc650a2..444d0214bd4580ca3b84632b87581f48e7af236e 100644
+--- a/third_party/gpui/gpui_windows/src/fast/backdrop.rs
++++ b/third_party/gpui/gpui_windows/src/fast/backdrop.rs
+@@ -35,7 +35,8 @@ pub(crate) fn blur(hwnd: HWND) {
+         crate::window::set_window_composition_attribute(hwnd, None, 0);
+         set_system_backdrop(hwnd, DWMSBT_TRANSIENTWINDOW);
+     } else {
+-        crate::window::set_window_composition_attribute(hwnd, Some((0, 0, 0, 0)), 4);
++        // Before it, a window with a blur trails behind the pointer that moves it.
++        crate::window::set_window_composition_attribute(hwnd, None, 0);
+     }
+ }
+ 
+@@ -65,7 +66,7 @@ fn set_system_backdrop(hwnd: HWND, backdrop: DWM_SYSTEMBACKDROP_TYPE) {
+ }
+ 
+ /// Whether this Windows has `DWMWA_SYSTEMBACKDROP_TYPE`, asked once per process.
+-fn has_system_backdrop() -> bool {
++pub(crate) fn has_system_backdrop() -> bool {
+     static HAS: OnceLock<bool> = OnceLock::new();
+     *HAS.get_or_init(|| {
+         let mut version = unsafe { std::mem::zeroed() };
+diff --git a/third_party/gpui/gpui_windows/src/window.rs b/third_party/gpui/gpui_windows/src/window.rs
+index bdd418ddd9c34609c0db7eee70f7a3b7e1e2f1f3..1b275088eba72b4fe7f964a35e1f790f3ef85907 100644
+--- a/third_party/gpui/gpui_windows/src/window.rs
++++ b/third_party/gpui/gpui_windows/src/window.rs
+@@ -996,6 +996,10 @@ impl PlatformWindow for WindowsWindow {
+         self.state.background_appearance.get()
+     }
+ 
++    fn liquid_glass_available(&self) -> bool {
++        crate::fast::backdrop::has_system_backdrop()
++    }
++
+     fn is_subpixel_rendering_supported(&self) -> bool {
+         true
+     }

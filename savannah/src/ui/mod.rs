@@ -13,6 +13,7 @@ pub mod popup;
 pub mod share;
 #[cfg_attr(target_os = "windows", path = "terminal_windows.rs")]
 pub mod terminal;
+pub mod windows;
 
 use futures::StreamExt as _;
 use gpui::{App, Global};
@@ -34,6 +35,7 @@ pub fn keep_live(cx: &mut App) {
         return;
     }
     cx.set_global(Live);
+    windows::load_font(cx);
     let (changed, mut changes) = futures::channel::mpsc::unbounded();
     ardia_theme::savannah::on_change(move || {
         let _ = changed.unbounded_send(());
