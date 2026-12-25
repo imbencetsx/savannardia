@@ -45,7 +45,7 @@ const machine = windows
       click: (x, y) => ps("click", x, y),
       copy: (text) => ps("copy", Buffer.from(text).toString("base64")),
       shoot: (path) => ps("shoot", path),
-      typeClipboard: () => ps("keys", "11", "12", "10", "4B"), // Ctrl, Alt, Shift, K
+      typeClipboard: () => ps("keys", "11", "10", "39"), // Ctrl, Shift, 9
       rightClick: (x, y) => ps("rightclick", x, y),
       escape: () => ps("keys", "1B"),
     }
