@@ -291,6 +291,29 @@ GIT
   kill "$(cat "$work/left")"
 }
 
+part_sync_laws() {
+  start_patched
+  git -C "$ours" mv src/side.rs src/moved.rs && git -C "$ours" commit -qm 'moved in place'
+  works "a file of Ardia's that was moved" check
+  said "src/side.rs" || no "is called out"
+  ok "is called out"
+  git -C "$ours" reset -q --hard HEAD^
+  echo theirs >"$ardia/src/panel.rs" && release v1.1.0
+  echo mine >"$ours/src/panel.rs"
+  local head; head="$(git -C "$ours" rev-parse HEAD)"
+  refuses "a file in the way stops a merge" "couldn't merge v1.1.0" sync
+  is "which leaves the branch where it was" "$(git -C "$ours" rev-parse HEAD)" "$head"
+  is "and the file" "$(cat "$ours/src/panel.rs")" mine
+  rm "$ours/src/panel.rs"
+  swap "$ours/src/bar.rs" '^line 1$' 'line 1 mine' && git -C "$ours" commit -qam 'edited in place'
+  swap "$ardia/src/bar.rs" '^line 1$' 'line 1 theirs' && release v1.2.0
+  head="$(git -C "$ours" rev-parse HEAD)"
+  refuses "a real conflict stops it too" "it belongs in a patch" sync
+  is "and is undone" "$(git -C "$ours" rev-parse HEAD) $(git -C "$ours" status --porcelain)" "$head "
+  git -C "$ardia" tag -d v1.0.0 v1.1.0 v1.2.0 >/dev/null && git -C "$ours" tag -d v1.0.0 v1.1.0 v1.2.0 >/dev/null
+  refuses "no release at all is said" "no release" sync
+}
+
 parts() { declare -F | sed -n 's/^declare -f part_//p'; }
 
 if [[ $# -gt 0 ]]; then

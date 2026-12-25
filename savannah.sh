@@ -207,7 +207,7 @@ cmd_check() {
   say "patches on $ref ($(git log -1 --format='%h, %cd' --date=short "$ref")):"
   compose "$ref"
   local touched
-  touched="$(git diff --name-only --diff-filter=MD "$(upstream_base)" HEAD | grep -vE '^savannah(/|\.sh$)' || true)"
+  touched="$(git diff --name-only --no-renames --diff-filter=MDT "$(upstream_base)" HEAD | grep -vE '^savannah(/|\.sh$)' || true)"
   [[ -z "$touched" ]] || { say "  WARNING Ardia's own files changed on this branch (move these into a patch):"; say "$touched" | sed 's/^/            /'; }
   [[ -z "$broken" ]] || return 1
 }
@@ -302,7 +302,7 @@ cmd_sync() {
   no_edits
   ensure_upstream
   git fetch -q --tags upstream
-  [[ -n "$ref" ]] || ref="$(newest_release)"
+  [[ -n "$ref" ]] || ref="$(newest_release)" || fail "no release of Ardia's was found"
   is_commit "$ref"
   if git merge-base --is-ancestor "$ref" HEAD; then
     say "already has $ref"
@@ -310,6 +310,7 @@ cmd_sync() {
   fi
   local count; count="$(git rev-list --count "HEAD..$ref")"
   git merge -q --no-edit -m "Ardia $ref" "$ref" || {
+    git rev-parse -q --verify MERGE_HEAD >/dev/null || fail "git couldn't merge $ref (above); nothing was changed"
     git merge --abort
     fail "Ardia changed a file this branch also changed. ./savannah.sh check names it; it belongs in a patch"
   }
