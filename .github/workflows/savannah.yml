@@ -136,6 +136,8 @@ jobs:
       CARGO_INCREMENTAL: 0
       SCCACHE_DIR: ${{ github.workspace }}/build/sccache
       SCCACHE_CACHE_SIZE: 1500M
+      # It would stop after ten minutes without Rust to compile, which Ghostty's library can take.
+      SCCACHE_IDLE_TIMEOUT: 0
       # Only a release, or trying one, gets to see the signing secrets. There are none yet, see savannah/release/README.md.
       SIGN: ${{ (github.ref_type == 'tag' || inputs.dry_run) && 'yes' || '' }}
     steps:
@@ -251,7 +253,8 @@ jobs:
       - name: How much of it was kept
         if: always()
         shell: bash
-        run: sccache --show-stats && sccache --stop-server >/dev/null
+        # Only to read: what was built and tested is judged above.
+        run: (sccache --show-stats && sccache --stop-server >/dev/null) || true
       - if: runner.os == 'macOS' && !cancelled()
         name: Save what macOS says about a downloaded copy
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
