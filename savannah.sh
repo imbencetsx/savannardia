@@ -412,10 +412,13 @@ cmd_install() {
   local to="/Applications/$app_name.app"
   [[ -d "$app" ]] || fail "nothing built yet: ./savannah.sh build"
   if running "$to" >/dev/null; then fail "quit $app_name first, then ./savannah.sh install"; fi
-  rm -rf "$to.new"
-  cp -cR "$app" "$to.new" 2>/dev/null || cp -R "$app" "$to.new"
-  rm -rf "$to"
-  mv "$to.new" "$to"
+  # Set aside by one that was stopped between the two moves below.
+  [[ -e "$to" || ! -e "$to.old" ]] || mv "$to.old" "$to"
+  rm -rf "${to:?}.new" "${to:?}.old"
+  cp -cR "$app" "$to.new" 2>/dev/null || { rm -rf "${to:?}.new"; cp -R "$app" "$to.new"; }
+  [[ ! -e "$to" ]] || mv "$to" "$to.old"
+  mv "$to.new" "$to" || { [[ ! -e "$to.old" ]] || mv "$to.old" "$to"; fail "$to couldn't be put in place; the one before is still there"; }
+  rm -rf "${to:?}.old"
   say "installed $to"
   mkdir -p "$HOME/.local/bin"
   ln -sfn "$to/Contents/Resources/Savannah/savannardia" "$HOME/.local/bin/savannardia"

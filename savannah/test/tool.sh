@@ -322,6 +322,45 @@ part_tree_names() {
   is "which knows it by that name" "$(git -C "$ours/build/tree" log -1 --format=%s)" 25-more
 }
 
+# An installed app and a newer built one, with the folders of this test in place of the Mac's.
+start_built() {
+  start
+  apps="$work/Applications"
+  export HOME="$work/home"
+  mkdir -p "$apps" "$HOME" "$ours/build/app.noindex/[savannardia].app/Contents" "$apps/[savannardia].app/Contents"
+  sed "s|/Applications/|$apps/|g" "$here/savannah.sh" >"$ours/savannah.sh"
+  echo new >"$ours/build/app.noindex/[savannardia].app/Contents/version"
+  echo old >"$apps/[savannardia].app/Contents/version"
+}
+
+installed() { cat "$apps/[savannardia].app/Contents/version" 2>&1; }
+
+part_install() {
+  local apps
+  start_built
+  instead cp <<'CP'
+if [[ "$1" == -cR ]]; then mkdir -p "$3/Contents"; echo half >"$3/Contents/version"; exit 1; fi
+exec "$real" "$@"
+CP
+  works "a copy that stops halfway is made again" install
+  is "and is whole" "$(installed) $(ls "$apps/[savannardia].app")" "new Contents"
+  is "with nothing beside it" "$(ls "$apps")" "[savannardia].app"
+
+  echo newer >"$ours/build/app.noindex/[savannardia].app/Contents/version"
+  instead mv <<'MV'
+[[ "$1" != *.new ]] || { echo "not permitted" >&2; exit 1; }
+exec "$real" "$@"
+MV
+  if tool install; then no "an app that can't be put in place is no success"; fi
+  is "and the old one is still there" "$(installed)" new
+
+  # As a Mac that lost power between the two moves leaves it.
+  mv "$apps/[savannardia].app" "$apps/[savannardia].app.old"
+  instead cp <<<'exit 1'
+  if tool install; then no "a copy that fails is no success"; fi
+  is "and the one set aside is back" "$(installed)" new
+}
+
 parts() { declare -F | sed -n 's/^declare -f part_//p'; }
 
 if [[ $# -gt 0 ]]; then
