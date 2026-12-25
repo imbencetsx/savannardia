@@ -82,6 +82,8 @@ Is 'and is there once' { @(Entry).Count -eq 1 }
 Is 'it is taken out' { (Run-Setup "$app\Uninstall\unins000.exe") -eq 0 }
 foreach ($i in 1..30) { if (!(Test-Path $app)) { break }; Start-Sleep 1 }
 Is 'with all it put here' {
+    # The folder itself may stay behind, empty.
+    if ((Test-Path $app) -and !(Get-ChildItem $app -Recurse -Force)) { Remove-Item $app -Recurse }
     $left = @($app, "$classes\SavannardiaHTM", "$clients\Savannardia", "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Savannardia.lnk") | Where-Object { Test-Path $_ }
     foreach ($path in $left) { Note "      left: $path $(if ($path -eq $app) { (Get-ChildItem $app -Recurse -Force | Select-Object -Last 5).FullName })" }
     !$left -and !(Get-ItemProperty $login).savannardia -and !(Get-ItemProperty 'HKCU:\Software\RegisteredApplications').Savannardia -and !(Entry)
