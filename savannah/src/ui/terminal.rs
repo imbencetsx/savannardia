@@ -375,6 +375,13 @@ fn header(c: &Chrome, mine: &Mine, picked: Option<usize>) -> AnyElement {
     let p = c.p;
     let running = RUNNING.load(Ordering::Relaxed);
     div()
+        .when(cfg!(target_os = "macos") && picked.is_some(), |header| {
+            let radius = px(c.layout.frame.radius);
+            header
+                .rounded_tl(radius)
+                .rounded_tr(radius)
+                .bg(p.card.opacity(0.5))
+        })
         .h(px(HEADER))
         .flex_none()
         .flex()
