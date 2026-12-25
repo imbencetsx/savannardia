@@ -1,0 +1,22 @@
+name: Terminal probe
+on: { push: { branches: ["probe/**"] } }
+permissions: { contents: read }
+concurrency: { group: "probe-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  test:
+    strategy: { fail-fast: false, matrix: { os: [windows-2025, ubuntu-24.04] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - run: git config --global core.autocrlf false && git config --global core.symlinks false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { persist-credentials: false, filter: "blob:none", sparse-checkout: savannah }
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            build/ghostty/library-*
+            build/terminal
+          key: probe-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: probe-${{ runner.os }}-
+      - shell: bash
+        run: savannah/terminal/program/build.sh build/out --test
