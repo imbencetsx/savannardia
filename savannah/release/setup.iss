@@ -29,7 +29,8 @@ Compression=lzma2/fast
 SolidCompression=yes
 DisableProgramGroupPage=yes
 DisableWelcomePage=no
-CloseApplications=yes
+; It is asked to quit first, which keeps its tabs. Its helpers have no window to be asked by, and are closed.
+CloseApplications=force
 RestartApplications=no
 ChangesAssociations=yes
 
