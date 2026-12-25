@@ -108,10 +108,10 @@ test("the page's script starts with the switches the settings show", () => {
 
 /** Rust without its tests, comments and texts. */
 function shipped(path) {
-  const [code] = read(path).split(/^ *#\[cfg\(test\)\]\n *mod \w+ \{/m);
+  const [code] = read(path).split(/^ *#\[cfg\(test\)\]\n *(?:pub )?mod \w+ \{/m);
   return code.replace(/^\s*\/\/.*$/gm, "").replace(/"(?:[^"\\\n]|\\.)*"/g, '""');
 }
-const rust = files("", /\.rs$/).filter((path) => !/(^|\/)tests?(\/|\.rs$)/.test(path));
+const rust = files("", /\.rs$/).filter((path) => !/(^|\/)(tests?|laws)(\/|\.rs$)/.test(path));
 
 test("no shipped Rust can stop the browser on purpose", () => {
   assert.ok(rust.length > 25);

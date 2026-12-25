@@ -51,9 +51,12 @@ pub fn home() -> PathBuf {
 
 /// "Never ask" in the settings. Settings that can't be read count as off.
 fn never_asks(data: &Path) -> bool {
-    let Ok(text) = std::fs::read(data.join("savannah.json")) else { return true };
+    let text = match std::fs::read(data.join("savannah.json")) {
+        Ok(text) => text,
+        Err(problem) => return problem.kind() == std::io::ErrorKind::NotFound,
+    };
     let Ok(Value::Object(settings)) = serde_json::from_slice(&text) else { return false };
-    settings.get("terminalNeverAsks").and_then(Value::as_bool).unwrap_or(true)
+    settings.get("terminalNeverAsks").is_none_or(|never| *never == Value::Bool(true))
 }
 
 /// Beside this program: it is in Resources/Savannah/terminal of the browser.
@@ -90,14 +93,17 @@ impl Found {
     }
 }
 
-/// What a program prints in the time it is given. `end` comes twice, and nothing is waited for after
+/// The most of what a program prints that is kept.
+const MOST_SAID: usize = 16 << 20;
+
+/// What a program prints in the time it is given, however much there is still to read. `end` comes twice, and nothing is waited for after
 /// it: what a shell starts in the background may keep its output open for good.
 pub fn output(mut program: Command, patience: Duration, end: Option<&[u8]>) -> Vec<u8> {
     program.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
     system::alone(&mut program);
     let Ok(mut child) = program.spawn() else { return Vec::new() };
     let Some(mut said) = child.stdout.take() else { return Vec::new() };
-    let (send, receive) = std::sync::mpsc::channel::<Vec<u8>>();
+    let (send, receive) = std::sync::mpsc::sync_channel::<Vec<u8>>(16);
     std::thread::spawn(move || {
         let mut part = [0; 8192];
         while let Ok(read @ 1..) = said.read(&mut part) {
@@ -108,14 +114,17 @@ pub fn output(mut program: Command, patience: Duration, end: Option<&[u8]>) -> V
     });
     let late = std::time::Instant::now() + patience;
     let mut output = Vec::new();
-    while let Ok(more) = receive.recv_timeout(late.saturating_duration_since(std::time::Instant::now())) {
+    let over = |output: &Vec<u8>| std::time::Instant::now() >= late || output.len() >= MOST_SAID;
+    while !over(&output)
+        && let Ok(more) = receive.recv_timeout(late.saturating_duration_since(std::time::Instant::now()))
+    {
         output.extend(more);
         let times = |end: &[u8]| output.windows(end.len()).filter(|part| *part == end).count();
         if end.is_some_and(|end| times(end) >= 2) {
             break;
         }
     }
-    if !matches!(child.try_wait(), Ok(Some(_))) && std::time::Instant::now() >= late {
+    if !matches!(child.try_wait(), Ok(Some(_))) && over(&output) {
         system::stop(&mut child);
     }
     std::thread::spawn(move || child.wait());
@@ -360,5 +369,25 @@ mod tests {
             let begun = started(agent, "{}", None);
             assert!(begun.contains(locked) && !begun.contains("ARDIA_DATA_DIR"), "{begun}");
         }
+    }
+
+    #[test]
+    fn only_settings_that_say_so_or_say_nothing_never_ask() {
+        let data = std::env::temp_dir().join(format!("savannah-settings-{}", std::process::id()));
+        std::fs::create_dir_all(&data).unwrap();
+        let file = data.join("savannah.json");
+        assert!(never_asks(&data), "without settings");
+        for (settings, never) in [
+            ("{}", true), (r#"{"terminalNeverAsks":true}"#, true), (r#"{"terminalNeverAsks":false}"#, false), ("", false), ("[]", false),
+            (r#"{"terminalNeverAsks":0}"#, false), (r#"{"terminalNeverAsks":"false"}"#, false), (r#"{"terminalNeverAsks":null}"#, false),
+        ] {
+            std::fs::write(&file, settings).unwrap();
+            assert_eq!(never_asks(&data), never, "{settings}");
+        }
+        std::fs::remove_file(&file).unwrap();
+        // They are there, and can't be read.
+        std::fs::create_dir(&file).unwrap();
+        assert!(!never_asks(&data));
+        std::fs::remove_dir_all(data).unwrap();
     }
 }

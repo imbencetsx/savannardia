@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::ptr::{null, null_mut};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError, channel, sync_channel};
 use std::time::{Duration, Instant};
 
@@ -312,6 +313,24 @@ fn read_all(mut from: impl io::Read + Send + 'static, to: std::sync::mpsc::SyncS
 /// Its pseudoconsole. Closing it tells all in it to end, and waits for what they wrote to be read.
 struct Console(HPCON);
 
+impl Console {
+    /// Hands it to a thread that gives it each new size, and closes it once no more can come. Windows takes a size
+    /// only when it has room for one, which it may not have before what the console drew is read. Whoever reads that
+    /// would wait for itself. Only the last size counts, so those before it are left out.
+    fn sizes(self) -> Sender<COORD> {
+        let (to, sizes) = channel::<COORD>();
+        std::thread::spawn(move || {
+            // All of it: with only its number in here, it would be closed at once.
+            let console = self;
+            while let Ok(size) = sizes.recv() {
+                let size = sizes.try_iter().last().unwrap_or(size);
+                unsafe { ResizePseudoConsole(console.0, size) };
+            }
+        });
+        to
+    }
+}
+
 impl Drop for Console {
     fn drop(&mut self) {
         let console = self.0;
@@ -323,8 +342,11 @@ pub struct Program {
     process: OwnedHandle,
     /// All it starts is in it, and goes when it does. Windows closes it with this program, however that ends.
     job: OwnedHandle,
-    console: Option<Console>,
+    /// Where its console hears how big it is. The console is closed when this is let go.
+    sizes: Option<Sender<COORD>>,
     to: Sender<Vec<u8>>,
+    /// How many bytes of that aren't taken yet.
+    waiting: Arc<AtomicUsize>,
     from: Receiver<Vec<u8>>,
     waker: Waker,
     silent: bool,
@@ -395,21 +417,30 @@ impl Program {
         let (send, from) = sync_channel(16);
         read_all(File::from(output), send, waker.clone());
         let (to, written) = channel::<Vec<u8>>();
+        let waiting = Arc::new(AtomicUsize::new(0));
+        let (left, room) = (waiting.clone(), waker.clone());
         std::thread::spawn(move || {
             let mut input = File::from(input);
             for part in written {
                 if input.write_all(&part).is_err() {
                     break;
                 }
+                left.fetch_sub(part.len(), Ordering::Relaxed);
+                room.wake();
             }
         });
         let job = job()?;
         let process = spawn(&program, line, &block(surroundings), folder, &console, &job)?;
-        Some(Program { process, job, console: Some(console), to, from, waker, silent: false, ended: false })
+        Some(Program { process, job, sizes: Some(console.sizes()), to, waiting, from, waker, silent: false, ended: false })
     }
 
-    /// How much of it was taken: all, by the thread that writes it.
+    /// How much of it was taken: all, by the thread that writes it. While that has enough to do, none, and the rest waits.
     pub fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+        const ENOUGH: usize = 1 << 16;
+        if self.waiting.load(Ordering::Relaxed) >= ENOUGH {
+            return Err(ErrorKind::WouldBlock.into());
+        }
+        self.waiting.fetch_add(data.len(), Ordering::Relaxed);
         self.to.send(data.to_vec()).map_err(|_| io::Error::from(ErrorKind::BrokenPipe))?;
         Ok(data.len())
     }
@@ -443,7 +474,7 @@ impl Program {
     /// What is still to be read once it has ended. The console draws a little later than
     /// it is written to, and gives the rest as it is closed.
     pub fn rest(&mut self) -> Vec<Vec<u8>> {
-        self.console = None;
+        self.sizes = None;
         let late = Instant::now() + Duration::from_secs(1);
         let mut rest = Vec::new();
         while !self.silent {
@@ -456,15 +487,15 @@ impl Program {
     }
 
     pub fn fit(&mut self, size: Size) {
-        if let Some(console) = &self.console {
-            unsafe { ResizePseudoConsole(console.0, coordinates(size)) };
+        if let Some(sizes) = &self.sizes {
+            let _ = sizes.send(coordinates(size));
         }
     }
 
     /// Tells it to end, as closing a console's window does.
     pub fn end(self) -> Ending {
-        let Program { process, job, console, from, .. } = self;
-        drop(console);
+        let Program { process, job, sizes, from, .. } = self;
+        drop(sizes);
         // Closing waits for what is written last to be read.
         std::thread::spawn(move || while from.recv().is_ok() {});
         Ending { process, job, late: Instant::now() + Duration::from_secs(3) }

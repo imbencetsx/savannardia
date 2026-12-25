@@ -83,24 +83,13 @@ const FOLDERS: [&str; 6] =
 /// What the login shell sets up, PATH above all: a program the desktop started
 /// has next to none of it. Not an interactive one, whose settings may do anything.
 pub fn surroundings() -> Vec<(OsString, OsString)> {
-    use std::os::unix::ffi::OsStringExt as _;
     let shell = std::env::var_os("SHELL").unwrap_or_else(|| "/bin/sh".into());
     let mark = format!("savannah-{}", std::process::id());
     let ask = format!("printf '%s\\0' {mark}; /usr/bin/env -0; printf '%s' {mark}");
     let mut login = Command::new(shell);
     login.args(["-lc", &ask]);
     let said = output(login, Duration::from_secs(5), Some(mark.as_bytes()));
-    let mut parts = said.split(|byte| *byte == 0).skip_while(|part| !part.ends_with(mark.as_bytes()));
-    parts.next();
-    let mut read: Vec<(OsString, OsString)> = parts
-        .filter_map(|part| {
-            let equals = part.iter().position(|byte| *byte == b'=')?;
-            let name = std::str::from_utf8(&part[..equals]).ok()?;
-            let own = ["ARDIA_DATA_DIR", "PWD", "OLDPWD", "SHLVL", "TERM", "_"];
-            let taken = own.contains(&name) || name.starts_with("LD_") || name.starts_with("SAVANNAH_");
-            (!taken).then(|| (name.into(), OsString::from_vec(part[equals + 1..].to_vec())))
-        })
-        .collect();
+    let mut read = variables(&said, mark.as_bytes());
     let at = read.iter().position(|(name, _)| name == "PATH");
     let path = at.map(|at| read.remove(at).1).or_else(|| std::env::var_os("PATH"));
     let mut folders: Vec<PathBuf> = path.iter().flat_map(std::env::split_paths).collect();
@@ -123,6 +112,19 @@ pub fn surroundings() -> Vec<(OsString, OsString)> {
         read.push(("PATH".into(), path));
     }
     read
+}
+
+/// `NAME=VALUE`, each with a zero after it, once the mark was said.
+fn variables(said: &[u8], mark: &[u8]) -> Vec<(OsString, OsString)> {
+    use std::os::unix::ffi::OsStringExt as _;
+    let variable = |part: &[u8]| {
+        let equals = part.iter().position(|byte| *byte == b'=')?;
+        let name = std::str::from_utf8(&part[..equals]).ok()?;
+        let own = ["ARDIA_DATA_DIR", "PWD", "OLDPWD", "SHLVL", "TERM", "_"];
+        let taken = name.is_empty() || own.contains(&name) || name.starts_with("LD_") || name.starts_with("SAVANNAH_");
+        (!taken).then(|| (name.into(), OsString::from_vec(part[equals + 1..].to_vec())))
+    };
+    said.split(|byte| *byte == 0).skip_while(|part| !part.ends_with(mark)).skip(1).filter_map(variable).collect()
 }
 
 /// Started so that `stop` ends all it started too.
@@ -287,7 +289,7 @@ impl Program {
     /// Whether it has ended, said once.
     pub fn has_ended(&mut self) -> bool {
         !self.ended && {
-            self.ended = !matches!(self.child.try_wait(), Ok(None));
+            self.ended = has_ended(&self.child);
             self.ended
         }
     }
@@ -322,6 +324,13 @@ impl Program {
     }
 }
 
+/// Whether it has. It isn't waited for, so its number, which is its group's, stays its own and `kill` finds no other's.
+fn has_ended(child: &Child) -> bool {
+    let mut how: libc::siginfo_t = unsafe { std::mem::zeroed() };
+    let asked = unsafe { libc::waitid(libc::P_PID, child.id(), &mut how, libc::WEXITED | libc::WNOHANG | libc::WNOWAIT) };
+    asked != 0 || unsafe { how.si_pid() } != 0
+}
+
 /// A program that was told to end, and is made to when it doesn't.
 pub struct Ending {
     child: Child,
@@ -331,9 +340,12 @@ pub struct Ending {
 impl Ending {
     /// Whether it has. All it started that is still in its group goes with it.
     pub fn over(&mut self, now: bool) -> bool {
-        let gone = !matches!(self.child.try_wait(), Ok(None));
+        let gone = has_ended(&self.child);
         if gone || now || Instant::now() >= self.late {
             unsafe { libc::kill(-(self.child.id() as i32), libc::SIGKILL) };
+        }
+        if gone {
+            let _ = self.child.wait();
         }
         gone
     }
@@ -365,11 +377,48 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_program_that_never_stops_talking_has_no_more_time_or_room() {
+        let began = Instant::now();
+        let said = output(Command::new("yes"), Duration::from_secs(1), None);
+        assert!(!said.is_empty() && said.len() < 32 << 20);
+        assert!(began.elapsed() < Duration::from_secs(4));
+    }
+
+    #[test]
     fn a_shell_that_leaves_something_running_isnt_waited_for() {
         let began = Instant::now();
         let mut shell = Command::new("/bin/sh");
         shell.args(["-c", "printf mm; sleep 9 & printf mm"]);
         assert_eq!(output(shell, Duration::from_secs(8), Some(b"mm")), b"mmmm");
         assert!(began.elapsed() < Duration::from_secs(4));
+    }
+
+    #[test]
+    fn a_variable_without_a_name_isnt_taken() {
+        let said = b"hello\0A=no\0motd mm\0A=1\0=x\0=\0none\0B=a=b\0C=\0TERM=x\0LD_PRELOAD=x\0SAVANNAH_AGENT=x\0\xff=x\0mm";
+        let read: Vec<_> = [("A", "1"), ("B", "a=b"), ("C", "")].map(|(name, value)| (name.into(), value.into())).into();
+        assert_eq!(variables(said, b"mm"), read);
+    }
+
+    #[test]
+    fn a_program_that_ended_keeps_its_number_until_its_group_is_gone() {
+        let is_ours = |id: u32| {
+            let mut how: libc::siginfo_t = unsafe { std::mem::zeroed() };
+            unsafe { libc::waitid(libc::P_PID, id, &mut how, libc::WEXITED | libc::WNOHANG | libc::WNOWAIT) == 0 }
+        };
+        let size = Size { cols: 80, rows: 24, width: 8, height: 17 };
+        let events = Events::new().unwrap();
+        let mut program = Program::start(&["--help"], &[], Path::new("/"), size, events.waker()).unwrap();
+        let id = program.child.id();
+        while !program.has_ended() {
+            let _ = program.read();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        // Till the user presses a key. Were it anyone's by then, `end` would end theirs.
+        assert!(is_ours(id), "another program may have its number");
+        assert!(!program.has_ended(), "it is said once");
+        let mut ending = program.end();
+        while !ending.over(false) {}
+        assert!(!is_ours(id), "it stays as a zombie");
     }
 }

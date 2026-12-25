@@ -46,8 +46,7 @@ impl Agent {
         let folder = places.folder.to_str()?;
         match self {
             Agent::Claude => {
-                let name: String = folder.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
-                newest(&set("CLAUDE_CONFIG_DIR", ".claude").join("projects").join(name), "jsonl", began, |_| true)
+                newest(&set("CLAUDE_CONFIG_DIR", ".claude").join("projects").join(project(folder)), "jsonl", began, |_| true)
             }
             Agent::Codex => {
                 let ours = format!("\"cwd\":{}", serde_json::json!(folder));
@@ -71,6 +70,12 @@ impl Agent {
             }
         }
     }
+}
+
+/// Claude Code's name for a folder.
+fn project(folder: &str) -> String {
+    let letter = |unit| u8::try_from(unit).ok().filter(u8::is_ascii_alphanumeric).map_or('-', char::from);
+    folder.encode_utf16().map(letter).collect()
 }
 
 fn opencode(list: &[u8], folder: &str, began: f64) -> Option<String> {
@@ -179,6 +184,7 @@ fn unescaped(address: &str) -> String {
     let mut at = 0;
     while at < bytes.len() {
         let code = (bytes[at] == b'%').then(|| address.get(at + 1..at + 3)).flatten();
+        let code = code.filter(|code| code.bytes().all(|digit| digit.is_ascii_hexdigit()));
         if let Some(byte) = code.and_then(|code| u8::from_str_radix(code, 16).ok()) {
             out.push(byte);
             at += 3;
@@ -225,8 +231,7 @@ mod tests {
 
         let later = |seconds| SystemTime::now() + Duration::from_secs(seconds);
         let folder = places.folder.to_str().unwrap().to_owned();
-        let project: String = folder.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
-        let project = root.join("claude/projects").join(project);
+        let project = root.join("claude/projects").join(project(&folder));
         write(&project.join(name(2) + ".jsonl"), "", later(20));
         write(&project.join(name(3) + ".jsonl"), "", later(30));
         write(&project.join("notes.jsonl"), "", later(40));
@@ -258,5 +263,13 @@ mod tests {
     #[test]
     fn an_address_is_read_as_a_folder() {
         assert_eq!(unescaped("file:///My%20data.x/%zz%"), "file:///My data.x/%zz%");
+        assert_eq!(unescaped("100%+1%é"), "100%+1%é");
+    }
+
+    #[test]
+    fn a_folder_has_the_name_claude_code_gives_it() {
+        // It is made in JavaScript, where 🦁 is two letters.
+        assert_eq!(project("/home/őr/a.b_c1/🦁"), "-home--r-a-b-c1---");
+        assert_eq!(project("e\u{301}"), "e-");
     }
 }

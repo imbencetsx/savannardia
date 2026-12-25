@@ -18,8 +18,7 @@ enum Ghostty {
 
     /// Its settings are these and never the user's own Ghostty's, which may name commands to run.
     private static func settings(dark: Bool, color: UInt32) -> String {
-        let program = Bundle.main.executablePath ?? ""
-        let command = program.contains(" ") ? "shell:'\(program)' --agent" : "direct:\(program) --agent"
+        let command = Agent.command(for: Bundle.main.executablePath ?? "")
         return """
         command = \(command)
         background = \(String(format: "%06x", color))

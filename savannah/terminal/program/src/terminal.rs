@@ -15,6 +15,9 @@ const SHIFT: u16 = 1;
 const CTRL: u16 = 2;
 const ALT: u16 = 4;
 
+/// How much of what a program asked of its terminal waits for it to be read. One that never reads gets no more.
+const MOST_ANSWERS: usize = 1 << 20;
+
 /// The sixteen colours for a light panel. Ghostty's own are for a dark one.
 const LIGHT: [u32; 16] = [
     0x1d1d1f, 0xc4281c, 0x1d7a3c, 0x8a6100, 0x1f5fc4, 0x8b3fb5, 0x0f7480, 0x6b6b70, //
@@ -96,7 +99,10 @@ pub struct Terminal {
 
 unsafe extern "C" fn write_pty(_: Handle, heard: *mut c_void, data: *const u8, len: usize) {
     let (heard, data) = unsafe { (&*heard.cast::<Heard>(), std::slice::from_raw_parts(data, len)) };
-    heard.out.borrow_mut().extend_from_slice(data);
+    let mut out = heard.out.borrow_mut();
+    if out.len() + data.len() <= MOST_ANSWERS {
+        out.extend_from_slice(data);
+    }
 }
 
 unsafe extern "C" fn version(_: Handle, _: *mut c_void) -> vt::Str {
@@ -252,6 +258,11 @@ impl Terminal {
 
     fn hear(&mut self, part: &[u8]) {
         unsafe { vt::ghostty_terminal_vt_write(self.vt, part.as_ptr(), part.len()) };
+        // A program may ask for 80 or 132 columns, and there are as many as the panel has.
+        let size = self.heard.size.get();
+        if self.get(vt::GET_COLUMNS, 0) != Some(size.cols) {
+            self.fit_library(size);
+        }
         self.touch();
     }
 
@@ -517,7 +528,10 @@ impl Terminal {
     }
 
     fn tell_mouse(&self, action: c_int, button: Option<c_int>, mods: u16, pressed: bool) {
-        let at = vt::MousePosition { x: self.at.0 as f32, y: self.at.1 as f32 };
+        // The encoder ends the program at a cell past the 65,535th, as far outside as that is.
+        let size = self.heard.size.get();
+        let near = |at: i32, cell: u32| i64::from(at).min(i64::from(cell) * 65_535) as f32;
+        let at = vt::MousePosition { x: near(self.at.0, size.width), y: near(self.at.1, size.height) };
         let bytes = encoded(|buf, cap, len| unsafe {
             vt::ghostty_mouse_encoder_setopt_from_terminal(self.mice, self.vt);
             vt::ghostty_mouse_encoder_setopt(self.mice, 3, pointer(&pressed));
@@ -633,15 +647,6 @@ impl Terminal {
     }
 
     pub fn wheel(&mut self, x: i32, y: i32, mods: u16) {
-        let lines = |kept: &mut i32, more: i32| {
-            if (*kept < 0) != (more < 0) {
-                *kept = 0;
-            }
-            *kept += more;
-            let lines = *kept / 100;
-            *kept %= 100;
-            lines.clamp(-200, 200)
-        };
         let (x, y) = (lines(&mut self.scrolled.0, x), lines(&mut self.scrolled.1, y));
         if self.tracked(mods) {
             for (count, up, down) in [(y, 4, 5), (x, 6, 7)] {
@@ -710,6 +715,9 @@ impl Terminal {
             };
             let x = cursor.x - u16::from(cursor.wide_tail && cursor.x > 0);
             let _ = writeln!(said, "at {x} {} {style}", cursor.y);
+        } else {
+            // It is below what the user looks back at.
+            said.push_str("at 0 0 4\n");
         }
         let shape = match self.get(vt::GET_MOUSE_SHAPE, 0) {
             _ if self.tracked(0) => 0,
@@ -751,7 +759,11 @@ impl Terminal {
             let mut letters = [0u8; 128];
             let mut text = vt::Buffer { ptr: letters.as_mut_ptr(), cap: letters.len(), len: 0 };
             let has = get(vt::CELL_TEXT, (&raw mut text).cast()) == OK;
-            let len = if has { text.len.min(letters.len()) } else { 0 };
+            let mut len = if has { text.len.min(letters.len()) } else { 0 };
+            if !has && let Some(letter) = given(0, |to| unsafe { vt::ghostty_cell_get(raw, vt::RAW_LETTER, to) }).and_then(char::from_u32) {
+                // Its accents are more than there is room for, so it goes without them.
+                len = letter.encode_utf8(&mut letters).len();
+            }
             let text = std::str::from_utf8(&letters[..len]).unwrap_or("");
 
             let style = vt::StyleColor { tag: 0, value: 0 };
@@ -816,6 +828,17 @@ impl Terminal {
     }
 }
 
+/// Whole lines, of the hundredths that were kept and those that came. The rest is kept for the next.
+fn lines(kept: &mut i32, more: i32) -> i32 {
+    if more != 0 && (*kept < 0) != (more < 0) {
+        *kept = 0;
+    }
+    *kept += more;
+    let lines = *kept / 100;
+    *kept %= 100;
+    lines.clamp(-200, 200)
+}
+
 struct Run {
     column: u16,
     cells: u16,
@@ -846,8 +869,8 @@ impl Run {
 
 /// An address to open, without what only stands around it. Only a web page's.
 fn web_page(words: &str) -> Option<String> {
-    let start = words.find("https://").or_else(|| words.find("http://"))?;
-    let page = words[start..].trim_end_matches(['.', ',', ';', ':', '!', '?', '*', '_']);
+    let start = ["https://", "http://"].iter().filter_map(|scheme| words.find(scheme)).min()?;
+    let page = words.get(start..)?.trim_end_matches(['.', ',', ';', ':', '!', '?', '*', '_']);
     let right = page.len() < 4096 && page.split_once("://")?.1.starts_with(|first: char| first.is_alphanumeric());
     (right && !page.chars().any(|c| c.is_control() || c.is_whitespace())).then(|| page.to_owned())
 }
@@ -864,6 +887,9 @@ fn encoded(encode: impl Fn(*mut u8, usize, *mut usize) -> vt::Result) -> Vec<u8>
     out.truncate(if result == OK { len } else { 0 });
     out
 }
+
+#[cfg(test)]
+mod laws;
 
 #[cfg(test)]
 mod tests {
@@ -900,5 +926,21 @@ mod tests {
     #[test]
     fn a_faint_colour_is_between_the_two() {
         assert_eq!(mix(rgb(0xffffff), rgb(0), 0.5), rgb(0x808080));
+    }
+
+    #[test]
+    fn an_address_in_an_address_isnt_the_one_that_opens() {
+        for page in ["http://web.archive.org/web/2020/https://a.example/x", "https://a.example/?to=http://b.example/x"] {
+            assert_eq!(web_page(&format!("see {page}")).as_deref(), Some(page));
+        }
+    }
+
+    #[test]
+    fn a_wheel_turned_sideways_forgets_nothing_of_up_or_down() {
+        for way in [1, -1] {
+            let mut kept = 0;
+            assert_eq!([50, 0, 50].map(|more| lines(&mut kept, way * more)), [0, 0, way]);
+            assert_eq!([60, -60, -40].map(|more| lines(&mut kept, way * more)), [0, 0, -way], "it turns at once");
+        }
     }
 }

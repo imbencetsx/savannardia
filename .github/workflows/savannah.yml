@@ -261,6 +261,8 @@ jobs:
         run: bash savannah/release/unix.sh
       - if: runner.os == 'Windows'
         name: Build the AI terminal, if it isn't yet, and run a shell in it
+        # It takes a few. A test that waits for good would have the machine for six hours.
+        timeout-minutes: 20
         shell: bash
         run: savannah/terminal/program/build.sh build/windows-terminal --test
       - if: runner.os == 'Windows'

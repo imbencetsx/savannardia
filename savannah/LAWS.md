@@ -71,6 +71,9 @@ A line from the terminal's program, a file, a page: one wrong part and all of it
 
 - Check: `what_the_program_says_is_read_or_left`, in [grid.rs](src/ui/terminal/grid.rs)
 - Check: `anything_else_means_nothing`, in [link.rs](terminal/program/src/link.rs)
+- Check: `a_broken_line_means_nothing_or_exactly_what_it_says`, in [link.rs](terminal/program/src/link.rs)
+- Check: `what_is_said_is_what_is_read`, in [link.rs](terminal/program/src/link.rs)
+- Check: `lines_mean_the_same_in_whatever_parts_they_come`, in [link.rs](terminal/program/src/link.rs)
 
 ## 7. Our code never stops the browser
 
@@ -91,6 +94,23 @@ shorter.
 
 - Check: `a patch is short, and those that are longer only get shorter`, in [laws.test.mjs](test/laws.test.mjs)
 
-## 10. A law has a check
+## 10. No program can spoil the terminal it runs in
+
+Whatever it writes, cut however: the cursor stays in the grid, no letters lie over others or past the edge, and what
+the browser was told bit by bit is what a full redraw shows. What it asks and never reads doesn't pile up.
+
+- Check: `whatever_is_written_and_done_the_screen_keeps_its_laws`, in [terminal/laws.rs](terminal/program/src/terminal/laws.rs)
+- Check: `the_smallest_screens_keep_the_laws`, in [terminal/laws.rs](terminal/program/src/terminal/laws.rs)
+- Check: `what_is_written_means_the_same_in_whatever_parts_it_comes`, in [terminal/laws.rs](terminal/program/src/terminal/laws.rs)
+- Check: `what_a_program_asks_and_never_reads_doesnt_pile_up`, in [terminal/laws.rs](terminal/program/src/terminal/laws.rs)
+
+## 11. An agent asks unless it was told not to
+
+"Never ask" holds only for settings that say `true`, or say nothing. Anything odd or unreadable means ask.
+
+- Check: `only_settings_that_say_so_or_say_nothing_never_ask`, in [agents.rs](terminal/program/src/agents.rs)
+- Check: `an agent is found, asked and locked on the Mac as on the others`, in [terminal.test.mjs](test/terminal.test.mjs)
+
+## 12. A law has a check
 
 - Check: `every law names checks that exist, and every check here is in a law`, in [laws.test.mjs](test/laws.test.mjs)

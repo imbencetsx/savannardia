@@ -75,8 +75,11 @@ case "$(uname)" in
     test ! -e "$stage/lib/ardia/ardia-update-verify"
     test -x "$stage/lib/ardia/Resources/Savannah/terminal/terminal"
     ghostty=$(sed -n 's/^ghostty=//p' savannah/terminal/program/build.sh)
-    GHOSTTY_VT="$PWD/build/ghostty/library-vt-$ghostty" CARGO_TARGET_DIR="$PWD/build/terminal" \
-      cargo test --locked --release --manifest-path savannah/terminal/program/Cargo.toml
+    export GHOSTTY_VT="$PWD/build/ghostty/library-vt-$ghostty"
+    for check in "clippy --all-targets --quiet" test; do
+      # shellcheck disable=SC2086
+      CARGO_TARGET_DIR="$PWD/build/terminal" cargo $check --locked --release --manifest-path savannah/terminal/program/Cargo.toml
+    done
     cp LICENSE LICENSE.Apache-2.0 NOTICE savannah/linux/install.sh "$stage/"
     # The same format, made by all cores where pigz is there, as on GitHub.
     tar -C build/linux -I "$(command -v pigz || echo gzip)" -cf dist/savannardia-linux-x64.tar.gz app
