@@ -239,6 +239,31 @@ plugin_into() {
   cp "$scratch/stamp" "$1/.savannah-build"
 }
 
+# Our icon in the finished bundle, and in the engine's helpers that show notifications. The name matters:
+# under the one a local build gives it, AppIcon-Dev, Ardia ignores the choice and the tint in Settings.
+icon_into() {
+  local to="$1/Contents" engine="$1/Contents/Frameworks/Chromium Framework.framework" helper
+  mkdir -p "$scratch/icon"
+  cp -R savannah/icons/savannah.icon "$scratch/icon/AppIcon.icon"
+  rm -f "$to/Resources/Assets.car" "$to/Resources"/AppIcon*.icns
+  if xcrun actool --compile "$scratch/icon" --app-icon AppIcon --platform macosx --minimum-deployment-target 12.0 \
+    --output-partial-info-plist "$scratch/icon/partial.plist" "$scratch/icon/AppIcon.icon" >>"$root/build/build.log" 2>&1 && [[ -f "$scratch/icon/Assets.car" ]]; then
+    cp "$scratch/icon/Assets.car" "$to/Resources/"
+  else
+    say "WARNING the icon has no dark, clear and tinted looks: Xcode's actool couldn't make them (build/build.log)"
+  fi
+  cp savannah/icons/AppIcon.icns "$to/Resources/"
+  plutil -replace CFBundleIconFile -string AppIcon "$to/Info.plist"
+  plutil -replace CFBundleIconName -string AppIcon "$to/Info.plist"
+  for helper in "$engine"/Versions/Current/Helpers/*"Alerts).app"; do
+    [[ -d "$helper" ]] || continue
+    cp savannah/icons/AppIcon.icns "$helper/Contents/Resources/app.icns"
+    [[ ! -f "$to/Resources/Assets.car" ]] || cp "$to/Resources/Assets.car" "$helper/Contents/Resources/"
+    codesign --force --sign - --preserve-metadata=identifier,entitlements,flags "$helper" 2>/dev/null
+  done
+  codesign --force --sign - --preserve-metadata=identifier,entitlements,flags "$engine" 2>/dev/null
+}
+
 signing_identity() {
   [[ -z "${SAVANNAH_SIGN:-}" ]] || { printf '%s' "$SAVANNAH_SIGN"; return; }
   security find-identity -v -p codesigning 2>/dev/null | awk '/Savannardia|Apple Development|Developer ID Application/ { print $2; exit }'
@@ -275,6 +300,7 @@ cmd_build() {
     plutil -remove "$key" "$plist" >/dev/null 2>&1 || true
   done
   plutil -replace SavannahCommit -string "$(git rev-parse --short HEAD)" "$plist"
+  icon_into "$app"
   plugin_into "$app/Contents/Resources/Savannah/plugin"
   cp savannah/cli/savannardia "$app/Contents/Resources/Savannah/savannardia"
   savannah/cli/build.sh "$tree" "$root/build/cli" "$app/Contents/Resources/Savannah/command"

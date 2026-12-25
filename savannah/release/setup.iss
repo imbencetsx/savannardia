@@ -8,6 +8,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 UninstallFilesDir={app}\Uninstall
 UninstallDisplayIcon={app}\Ardia.exe
+SetupIconFile={#Icon}
 OutputBaseFilename=savannardia-windows-x64
 Compression=lzma2/fast
 SolidCompression=yes

@@ -90,6 +90,9 @@ if [[ "$(uname)" == Linux ]]; then
   legacy_data="$legacy_home/.local/share/savannardia"
   mkdir -p "$legacy_home/.config/ardia" "$legacy_home/.local/share"
   touch "$legacy_home/.config/ardia/Local State"
+  # An icon picked before: the dock reads it from the person's own desktop entry.
+  mkdir -m 700 "$legacy_data"
+  echo '{"icon":"plum"}' >"$legacy_data/app-icon.json"
   env -u ARDIA_DATA_DIR HOME="$legacy_home" XDG_CONFIG_HOME="$legacy_home/.config" \
     XDG_DATA_HOME="$legacy_home/.local/share" ARDIA_BACKGROUND=1 \
     setsid /opt/savannardia/lib/ardia/ardia-launch >"$work/legacy.log" 2>&1 </dev/null &
@@ -109,6 +112,10 @@ if [[ "$(uname)" == Linux ]]; then
   done
   test -S "$legacy_data/ArdiaControl.sock"
   test -d "$legacy_data/Chromium"
+  entry="$legacy_home/.local/share/applications/savannardia.desktop"
+  for _ in {1..30}; do [[ ! -f "$entry" ]] || break; sleep 1; done
+  grep -Fx "Icon=$legacy_data/app-icon-plum.png" "$entry"
+  cmp savannah/icons/choices/plum.png "$legacy_data/app-icon-plum.png"
   kill "$legacy_pid" 2>/dev/null || true
   for _ in {1..100}; do
     kill -0 "$legacy_pid" 2>/dev/null || break
