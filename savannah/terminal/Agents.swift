@@ -43,9 +43,11 @@ enum Agent: String, CaseIterable {
 
     /// "Never ask" in the settings. Settings that can't be read count as off.
     private static var neverAsks: Bool {
-        guard let text = FileManager.default.contents(atPath: data + "/savannah.json") else { return true }
+        let file = data + "/savannah.json"
+        guard let text = FileManager.default.contents(atPath: file) else { return access(file, F_OK) != 0 && errno == ENOENT }
         guard let settings = try? JSONSerialization.jsonObject(with: text) as? [String: Any] else { return false }
-        return settings["terminalNeverAsks"] as? Bool ?? true
+        guard let never = settings["terminalNeverAsks"] else { return true }
+        return never as? NSNumber === kCFBooleanTrue
     }
 
     var path: String? {
