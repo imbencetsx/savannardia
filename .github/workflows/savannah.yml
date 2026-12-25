@@ -459,7 +459,8 @@ jobs:
           path: .
       - run: |
           (cd release-files && sha256sum --check SHA256SUMS)
-          if [[ -n "$(gh api --paginate "repos/$GH_REPO/releases" --jq ".[] | select(.tag_name == \"$TAG\") | .id")" ]]; then
+          there=$(gh api --paginate "repos/$GH_REPO/releases" --jq ".[] | select(.tag_name == \"$TAG\") | .id")
+          if [[ -n "$there" ]]; then
             echo "$TAG already has a release. Delete it first if this one should take its place." >&2
             exit 1
           fi
@@ -478,5 +479,10 @@ jobs:
       GH_REPO: ${{ github.repository }}
     steps:
       - run: |
-          gh workflow list --limit 200 --json id,path,name --jq '.[] | select(.path != ".github/workflows/savannah.yml" and (.path | startswith(".github/"))) | "\(.id) \(.name)"' |
-            while read -r id name; do gh workflow disable "$id" && echo "off: $name"; done
+          on=$(gh workflow list --limit 200 --json id,path,name --jq '.[] | select(.path != ".github/workflows/savannah.yml" and (.path | startswith(".github/"))) | "\(.id) \(.name)"')
+          status=0
+          while read -r id name; do
+            [[ -n "$id" ]] || continue
+            if gh workflow disable "$id"; then echo "off: $name"; else status=1; fi
+          done <<<"$on"
+          exit $status
