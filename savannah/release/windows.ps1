@@ -30,6 +30,7 @@ if ($LASTEXITCODE) { throw 'Windows launcher compilation failed' }
 $plugin = "$stage/Resources/Savannah/plugin"
 New-Item -ItemType Directory -Path "$stage/Resources/Savannah" -Force | Out-Null
 Copy-Item savannah/plugin/savannah $plugin -Recurse
+Copy-Item savannah/windows/fonts "$stage/Resources/Savannah/fonts" -Recurse
 $manifest = Get-Content "$plugin/plugin.json" -Raw | ConvertFrom-Json
 $manifest.contributes.slots = @($manifest.contributes.slots | Where-Object view -ne 'src/terminal.tsx')
 $manifest | ConvertTo-Json -Depth 20 | Set-Content "$plugin/plugin.json" -Encoding utf8NoBOM
