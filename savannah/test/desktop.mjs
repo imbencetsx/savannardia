@@ -4,8 +4,7 @@
 //   node savannah/test/desktop.mjs LAUNCHER HOME OUT     HOME takes the place of the person's data folders
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -16,7 +15,8 @@ import { difference, picture } from "./picture.mjs";
 
 const windows = process.platform === "win32";
 const [launcher, home, out] = process.argv.slice(2).map((path) => resolve(path));
-const data = join(windows ? home : join(home, ".local/share"), "savannardia");
+// Not where Linux keeps it by itself: only then does it let a program in without asking somebody at the screen.
+const data = windows ? join(home, "savannardia") : join(home, ".local/share/savannardia-driven");
 for (const folder of [data, out]) mkdirSync(folder, { recursive: true });
 const file = join(data, "savannah.json");
 const TYPED = "Lions rest 20 hours a day; (really!) \"yes\" ~ é 🦁 ok";
@@ -26,8 +26,8 @@ const TYPED = "Lions rest 20 hours a day; (really!) \"yes\" ~ é 🦁 ok";
 const env = windows
   ? { ...process.env, LOCALAPPDATA: home }
   : { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, ".config"), XDG_DATA_HOME: join(home, ".local/share"), XDG_CURRENT_DESKTOP: "" };
-Object.assign(env, { ARDIA_TEST_INPUT: "1" });
-for (const name of ["ARDIA_DATA_DIR", "ARDIA_BACKGROUND"]) delete env[name];
+Object.assign(env, { ARDIA_TEST_INPUT: "1", ARDIA_DATA_DIR: data });
+delete env.ARDIA_BACKGROUND;
 
 /** One PowerShell for the screen, the clipboard and the keys: each new one takes a second to start. */
 function powershell() {
@@ -119,12 +119,6 @@ writeFileSync(
     settings: { defaultProfileId: "default", onboardingCompleted: true, cliControl: true, warnBeforeQuitting: false, warnBeforeClosingWindow: false, appearance: "light" },
   }),
 );
-if (!windows) {
-  // Nobody is at the screen to let this program in, as the browser asks for there.
-  const path = realpathSync(process.execPath);
-  const key = `code:${createHash("sha256").update(readFileSync(path)).digest("hex")}:${path}`;
-  writeFileSync(join(data, "ArdiaControlApprovals.json"), JSON.stringify([{ key, name: "node", signedBy: "", path, added: 1 }]), { mode: 0o600 });
-}
 const set = (doc) => {
   writeFileSync(`${file}.test`, JSON.stringify(doc));
   renameSync(`${file}.test`, file);
@@ -251,7 +245,8 @@ await check("Spoof Mode's command turns it off and on, and the file keeps the re
   await until("on", () => settings().spoof.sites[0]?.host === "127.0.0.1");
   assert.equal(settings().spoof.browser, "edge");
 });
-await check("Type Clipboard types with its own keys", async () => {
+// On Linux the folder of its own gives the plugin a clipboard of its own, which nothing can be put on from here.
+if (windows) await check("Type Clipboard types with its own keys", async () => {
   await sleep(2500);
   await machine.copy(TYPED);
   await until("the page to load again", () => seen("/plains").at(-1).platform === "MacIntel");
@@ -279,8 +274,12 @@ await check("the page's menu has Reload Every", async () => {
 });
 
 const reloading = Date.now();
-let reloads = 0;
+let reloads = seen("/plains").length;
 await check("Reload Every starts", async () => {
+  // It leaves a page alone that something was typed in.
+  await command("reload");
+  await until("a page nobody typed in", () => seen("/plains").length > reloads);
+  await sleep(1000);
   reloads = seen("/plains").length;
   await command("savannah.reload.1");
   await shoot("toast");
@@ -299,13 +298,19 @@ await check("the settings show in the window", async () => {
 await check("the new tab bar", async () => {
   await command("newTab");
   const base = await shoot("new-tab-bar");
+  // It keeps the colours it was opened with.
+  const again = async () => {
+    await machine.escape();
+    await sleep(500);
+    await command("newTab");
+  };
   const notes = [];
   for (const [name, change] of [
     ["bar-lifted-wide", { barLift: 30, barWidth: 900 }],
     ["bar-colorless", { glassColor: 0 }],
     ["bar-untinted", { tintedGlass: false }],
     ["bar-start-none", { startPages: "none" }],
-  ]) notes.push(`${name} ${await shows(name, { ...spoofed, ...change }, base)}`);
+  ]) notes.push(`${name} ${await shows(name, { ...spoofed, ...change }, base, again)}`);
   set(spoofed);
   await machine.escape();
   return notes.join("; ");
