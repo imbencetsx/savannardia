@@ -12,7 +12,7 @@ function machine(t) {
   const env = { ...process.env, PATH: join(dir, "bin") + delimiter + process.env.PATH, GIT_CONFIG_GLOBAL: "/dev/null",
     GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@localhost", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@localhost",
     RUNNER_OS: "Linux", RUNNER_ARCH: "X64", ImageOS: "ubuntu24", ImageVersion: "1", GITHUB_REPOSITORY: "me/savannardia",
-    GITHUB_OUTPUT: join(dir, "output"), HUB: dir };
+    GITHUB_OUTPUT: join(dir, "output"), RUNNER_TEMP: dir, HUB: dir };
   const put = (name, text, mode) => {
     mkdirSync(join(dir, name, ".."), { recursive: true });
     writeFileSync(join(dir, name), text);
@@ -31,7 +31,7 @@ function machine(t) {
   put("savannah/src/app.rs", "one");
   put("savannah/icons/mark.svg", "one");
   put("savannah/README.md", "one");
-  put(".gitignore", "build/\nbin/\noutput\npackages\nfound.json\nkept.zip\nkept/\n");
+  put(".gitignore", "build/\nbin/\noutput\npackages\nkept-*.txt\nfound.json\nkept.zip\nkept/\n");
   const commit = () => { git("add", "-A"); git("commit", "-qm", "x"); };
   git("init", "-q");
   commit();

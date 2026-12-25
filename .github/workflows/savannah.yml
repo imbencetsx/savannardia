@@ -202,7 +202,11 @@ jobs:
         id: app
         shell: bash
         env: &ask { GH_TOKEN: "${{ github.token }}" }
-        run: savannah/release/kept.sh get app
+        run: |
+          savannah/release/kept.sh get app
+          # Every file of Ardia's, in one line, and the rest to compare with another run's.
+          grep -E ' blob ' "$RUNNER_TEMP/kept-app.txt" | sha256sum
+          grep -vE ' blob ' "$RUNNER_TEMP/kept-app.txt" | sed '/^#!/,$d'
       - if: runner.os != 'macOS' && !env.SIGN
         name: And the terminal's library
         id: terminal

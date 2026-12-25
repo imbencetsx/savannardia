@@ -32,7 +32,15 @@ case "$2" in
       git -C build/tree status --porcelain
       for part in "${ours[@]}"; do git rev-parse "HEAD:savannah/$part"; done
       echo "$ImageOS $ImageVersion"
-      if [[ $RUNNER_OS == Linux ]]; then dpkg-query -W; fi
+      # What compiles and links, and what it is compiled against. The rest differs from machine to machine: Ubuntu
+      # hands an update to a few of them at a time.
+      if [[ $RUNNER_OS == Linux ]]; then
+        # It fails when one of these isn't there at all, and still names the others.
+        packages=$(dpkg-query -W -f '${Package} ${Version}\n' '*-dev' 'gcc*' 'g++*' 'cpp*' 'libgcc*' 'libstdc++*' 'binutils*' 'mold*' 'lld*' 'clang*' \
+          'libclang*' 'llvm*' 'libllvm*' 'cmake*' 'nasm*' 'make' 'pkg*conf*' perl python3 2>/dev/null || true)
+        [[ -n "$packages" ]]
+        grep -v ' $' <<<"$packages" | LC_ALL=C sort
+      fi
       env | grep -E '^(CARGO|RUSTFLAGS|RUSTDOCFLAGS|CC|CXX|CFLAGS|CXXFLAGS|LDFLAGS|ARDIA)' | LC_ALL=C sort || true
       grep -hE 'ARDIA_RELEASE_VERSION|CARGO|cargo build' savannah/linux/commands.sh savannah/release/windows.ps1
       cat savannah/release/kept.sh
@@ -43,7 +51,8 @@ case "$2" in
     key() { echo "$ImageOS"; cat savannah/terminal/program/build.sh; } ;;
   *) exit 2 ;;
 esac
-hash=$(key | sha256sum)
+key >"${RUNNER_TEMP:?}/kept-$2.txt"
+hash=$(sha256sum <"$RUNNER_TEMP/kept-$2.txt")
 name=kept-$2-$RUNNER_OS-$RUNNER_ARCH-${hash:0:24}
 { echo "name=$name"; echo "folder=$folder"; } | tee -a "$GITHUB_OUTPUT"
 
@@ -52,7 +61,12 @@ id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$name&per_page=100"
   [.artifacts[] | select(.expired | not) | select(.workflow_run.head_repository_id == .workflow_run.repository_id)][0].id // empty') || id=
 [[ -n "$id" ]] || { echo "no run has made it yet"; exit 0; }
 work=$(mktemp -d)
-if gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" >"$work/kept.zip" && unzip -q "$work/kept.zip" -d "$work/kept"; then
+mkdir "$work/kept"
+unpack() {
+  # Git's bash on Windows has no unzip, but Windows' own tar reads a zip.
+  if [[ $RUNNER_OS == Windows ]]; then "$(cygpath -S)/tar.exe" -xf "$(cygpath -m "$1")" -C "$(cygpath -m "$2")"; else unzip -q "$1" -d "$2"; fi
+}
+if gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" >"$work/kept.zip" && unpack "$work/kept.zip" "$work/kept"; then
   mkdir -p "$(dirname "$folder")"
   mv "$work/kept" "$folder"
   echo "found=yes" | tee -a "$GITHUB_OUTPUT"
