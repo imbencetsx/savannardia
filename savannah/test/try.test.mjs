@@ -1,4 +1,8 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { lock, pick } from "../try/open.mjs";
 import { same, seal } from "../try/serve.mjs";
@@ -25,4 +29,13 @@ test("a try uses this commit's build, then this branch's newest, then main's", (
   const fork = artifact("b1", "mine", "2026-01-02");
   fork.workflow_run.head_repository_id = 2;
   assert.equal(pick([fork], "b1", "mine"), undefined);
+});
+
+test("it also starts from a folder that is reached through a link", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "savannah-link-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  symlinkSync(resolve("savannah/try"), join(dir, "try"));
+  const { status, stderr } = spawnSync(process.execPath, [join(dir, "try/open.mjs"), "nowhere"], { encoding: "utf8" });
+  assert.equal(status, 1);
+  assert.match(stderr, /try windows\|linux/);
 });

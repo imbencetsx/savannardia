@@ -2,7 +2,7 @@
 // The repo is public, so the address of the machine is locked with a key only this process has.
 import { execFileSync } from "node:child_process";
 import { constants, generateKeyPairSync, privateDecrypt, randomBytes } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -83,6 +83,7 @@ async function main([platform, minutes = "30"]) {
 Anyone with this address can use that machine. Don't share it, and don't sign in to your own accounts there.`);
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+// Node names this file by its real place, also when it was started through a link.
+if (import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   main(process.argv.slice(2)).catch((error) => fail(error.stderr?.toString().trim() || error.message));
 }
