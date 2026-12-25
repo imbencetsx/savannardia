@@ -40,7 +40,6 @@ start() {
 }
 
 part_patches() {
-  local pid app
   start
   works "the first tree needs no patches" tree
   is "savannah/ in the tree is the real one" "$(cat "$ours/build/tree/savannah/src/ours.rs")" ours
@@ -78,6 +77,16 @@ part_patches() {
   is "without a word from git" "$(grep -cE '^(error|fatal)' "$work/said" || true)" 0
   is "and the tree is left as the patches make it" "$(git -C "$ours/build/tree" status --porcelain)" ""
   git -C "$ours" commit -qam 'more of ours'
+}
+
+part_new_ardia() {
+  start_patched
+  swap "$ours/build/tree/src/side.rs" '^item 20$' 'item 20 panel'
+  echo new >"$ours/build/tree/src/panel.rs"
+  tool save 30-panel
+  swap "$ours/build/tree/src/bar.rs" '^line 30$' 'line 30 glow'
+  tool save 10-glow
+  git -C "$ours" add -A && git -C "$ours" commit -qm 'more patches'
 
   swap "$ardia/src/bar.rs" '^line 1$' 'line 1 new'
   sed -i.bak '3,5d' "$ardia/src/bar.rs" && rm "$ardia/src/bar.rs.bak"
@@ -119,7 +128,11 @@ part_patches() {
   works "status answers" status
   said "newest    v1.2.0" || no "status knows the newest release"
   works "replay answers" replay 30
+}
 
+part_stop() {
+  local pid app
+  start
   app="$(cd "$ours" && pwd)/build/app.noindex/[savannardia].app/Contents/MacOS/ardia"
   (exec -a "$app" sleep 60) &
   pid=$!
