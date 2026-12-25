@@ -1,0 +1,14 @@
+#!/bin/sh
+# As install.sh has it: Ubuntu's leave for Chromium's sandbox, and the question that comes before a password is shown.
+set -e
+app=/opt/savannardia
+if [ "$1" = configure ]; then
+  if [ -e /etc/apparmor.d/abi/4.0 ]; then
+    install -m 0644 "$app/apparmor" /etc/apparmor.d/savannardia
+    if [ "$(cat /sys/module/apparmor/parameters/enabled 2>/dev/null)" = Y ] && command -v apparmor_parser >/dev/null; then
+      apparmor_parser -r /etc/apparmor.d/savannardia || true
+    fi
+  fi
+  policy=/usr/share/polkit-1/actions/dev.ardia.linux.policy
+  [ -e "$policy" ] || install -D -m 0644 "$app/policy" "$policy"
+fi
