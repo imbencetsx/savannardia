@@ -18,8 +18,9 @@ export function openSettings(): Settings {
       await rename(`${path}.plugin`, path);
     },
   });
+  const plain = (name: string) => name.replaceAll("\\", "/");
   changed.on((event: { path: string }) => {
-    if (event.path === path) void store.reload();
+    if (plain(event.path) === plain(path)) void store.reload();
   });
   watch(path).catch((error: unknown) => console.error("couldn't watch savannah.json", String(error)));
   opened = store;

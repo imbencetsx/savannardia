@@ -1,4 +1,5 @@
 /** The pictures on the settings' choices, as canvas commands. */
+import { onWindows } from "./platform.ts";
 
 export const PICTURE = { width: 246, height: 40 };
 
@@ -22,7 +23,7 @@ export const sidebarButtons = (size: number, ardias: boolean) => (ink: string): 
   });
   const [x, y] = turn[0];
   return [
-    ...["#ff5f57", "#febc2e", "#28c840"].map((fill, at) => ({ type: "circle" as const, cx: 20 + at * 23, cy: middle, r: 6.5, fill })),
+    ...(onWindows ? [] : ["#ff5f57", "#febc2e", "#28c840"]).map((fill, at) => ({ type: "circle" as const, cx: 20 + at * 23, cy: middle, r: 6.5, fill })),
     { type: "roundedRect" as const, x: left, y: top, ...side, radius: size * 0.18, stroke: ink, width },
     { type: "line" as const, x1: left + side.w * 0.36, y1: top, x2: left + side.w * 0.36, y2: top + side.h, stroke: ink, width },
     arrow(reload - 2 * step, 1),

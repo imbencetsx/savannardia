@@ -1,14 +1,14 @@
 Our plugin's helper extension has nothing to click: keep it out of the toolbar and the extensions menu. Settings still lists it.
 
 diff --git a/crates/ardia-app/src/extensions.rs b/crates/ardia-app/src/extensions.rs
-index b64d17526cb084fc558fafd313a633ab5486eabd..aac9b831641be8d2cc857f5c93b556fcbc8cf526 100644
+index b64d17526cb084fc558fafd313a633ab5486eabd..caa3864400034fd46eb71ef63ff074b83a607d54 100644
 --- a/crates/ardia-app/src/extensions.rs
 +++ b/crates/ardia-app/src/extensions.rs
 @@ -246,6 +246,9 @@ fn parse_rows(
              if id.is_empty() || (private && !flag(row, "incognito")) {
                  return None;
              }
-+            if crate::boot::savannah::is_ours(&text(row, "name")) {
++            if ardia_ui::savannah::is_helper(row) {
 +                return None;
 +            }
              let icon = icon(row);
