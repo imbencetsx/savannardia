@@ -213,15 +213,23 @@ enum Agent: String, CaseIterable {
         process.standardOutput = pipe
         process.standardError = FileHandle.nullDevice
         guard (try? process.run()) != nil else { return Data() }
-        let late = DispatchWorkItem { process.terminate() }
-        DispatchQueue.global().asyncAfter(deadline: .now() + patience, execute: late)
+        let late = Date() + patience
         var output = Data()
-        while case let more = pipe.fileHandleForReading.availableData, !more.isEmpty {
+        while true {
+            // The end of the program isn't the end of what it started, which may hold the pipe for good.
+            var ready = pollfd(fd: pipe.fileHandleForReading.fileDescriptor, events: Int16(POLLIN), revents: 0)
+            let some = poll(&ready, 1, Int32(max(0, late.timeIntervalSinceNow) * 1000))
+            if some < 0, errno == EINTR { continue }
+            guard some > 0 else {
+                process.terminate()
+                break
+            }
+            let more = pipe.fileHandleForReading.availableData
+            if more.isEmpty { break }
             output.append(more)
             if let end = end.map({ Data($0.utf8) }), let first = output.range(of: end),
                output.range(of: end, in: first.upperBound..<output.endIndex) != nil { break }
         }
-        late.cancel()
         return output
     }
 }
