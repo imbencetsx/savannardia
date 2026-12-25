@@ -25,8 +25,9 @@ const TYPED = "Lions rest 20 hours a day; (really!) \"yes\" ~ é 🦁 ok";
 const env = windows
   ? { ...process.env, LOCALAPPDATA: home }
   : { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, ".config"), XDG_DATA_HOME: join(home, ".local/share"), XDG_CURRENT_DESKTOP: "" };
-Object.assign(env, { ARDIA_TEST_INPUT: "1" });
-for (const name of ["ARDIA_DATA_DIR", "ARDIA_BACKGROUND"]) delete env[name];
+// Its own folder, but named: a browser started so lets this program in without asking somebody at the screen.
+Object.assign(env, { ARDIA_TEST_INPUT: "1", ARDIA_DATA_DIR: data });
+delete env.ARDIA_BACKGROUND;
 
 /** One PowerShell for the screen, the clipboard and the keys: each new one takes a second to start. */
 function powershell() {

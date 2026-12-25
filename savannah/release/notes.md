@@ -6,7 +6,7 @@ when that is how the package was signed. Try it with a dry run, see README.md.
 savannardia is [Ardia {{version}}](https://github.com/ardia-browser/ardia/releases/tag/v{{version}}), a browser on Chromium, with Savannah's changes. It is a personal fork, not made or supported by the Ardia team. It goes beside an installed Ardia and keeps a profile of its own.
 
 > [!WARNING]
-> **AI agents act without asking you first.** On Mac and Linux, the terminal beside the page starts them with **Never ask** on. They can use this browser, with the sites you're logged in to, and files in their own folder. A web page could trick one. To make them ask, turn off **Settings → Automations → Terminal and AI agents → Never ask**, then restart the agents that are running. Windows has no AI terminal yet.
+> **AI agents act without asking you first.** The terminal beside the page starts them with **Never ask** on. On Mac and Linux they can use this browser, with the sites you're logged in to; everywhere they can use files in their own folder. A web page could trick one. To make them ask, turn off **Settings → Automations → Terminal and AI agents → Never ask**, then restart the agents that are running. Windows has no AI terminal yet.
 
 > [!NOTE]
 > **Windows and Linux are experimental:** usable, but not ready to be your everyday browser yet. The Mac app is the main one. What is missing is under [Known limits](#known-limits).
@@ -17,7 +17,7 @@ This is the first release with packages for macOS, Linux and Windows.
 
 - **Your colors.** A color wheel for profile themes, a glow in those colors while a page loads, and tinted glass pop-ups.
 - **A calmer window.** Sidebar buttons in the size you like, a compact site panel, a longer address bar and a new tab bar in the middle of the window.
-- **AI agents beside the page,** on Mac and Linux, in a terminal of their own. They know which page you're on.
+- **AI agents beside the page,** in a terminal of their own. On Mac and Linux they know which page you're on.
 - **Small tools.** Spoof Mode for sites that want another browser, Type Clipboard for fields that refuse a paste, and timed reloads.
 
 Each of these can be changed in Settings.
@@ -73,7 +73,7 @@ sudo apt install ./savannardia-linux-x64.deb
 
 - It doesn't update itself. Come back here for a new version, and quit savannardia before you install it.
 - **Windows and Linux:** no Liquid Glass, pop-in animations only on the new tab bar, and Chromium's own page menu and share window.
-- **Windows:** no `savannardia` command, and its program file is still called Ardia.exe.
+- **Windows:** no `savannardia` command, so agents in the terminal (Ctrl+Win+T) can't see or use the browser yet, and its program file is still called Ardia.exe.
 - There is no package for Intel Macs, or for Windows and Linux on ARM.
 - The packages are tested on GitHub's machines. Real graphics cards, screen sharing and long use have had much less testing.
 - A profile that a newer version has opened may not work in an older one.
