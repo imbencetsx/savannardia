@@ -174,7 +174,9 @@ test("every law names checks that exist, and every check here is in a law", () =
   for (const [, name, path] of named) {
     const there = path.endsWith(".rs")
       ? new RegExp(`#\\[(gpui::)?test\\]\\s+(#\\[[^\\]]+\\]\\s+)*fn ${name}\\(`).test(read(path))
-      : read(path).includes(`test("${name}"`);
+      : path.endsWith(".sh")
+        ? read(path).includes(`\n${name}() {`)
+        : read(path).includes(`test("${name}"`);
     assert.ok(there, `${path} has no test “${name}”`);
   }
   const here = [...read("test/laws.test.mjs").matchAll(/^test\("([^"]+)"/gm)].map(([, name]) => name);
