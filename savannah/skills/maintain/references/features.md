@@ -16,6 +16,7 @@ noted. If this list and the folders disagree, the folders are right: fix the lis
 | Share row in Spoof Mode | `share.rs` | `45-share-as` | `spoof.shareAs`, `spoof.features.screenshare` |
 | Hidden helper extension | none | `50-hide-helper` | none |
 | Pop-in animations | `pop.rs` | `60-pop-in` | `popIn` |
+| Address in the sidebar by default, on a Mac only | none | `55-address-place` | Ardia's: Address bar |
 | Longer address bar | `address.rs` | `65-long-address` | `longAddress` |
 | Pop-ups | `popup.rs` | `70-pop-ups` | `popUps`, `tintedGlass` |
 | New tab bar | `bar.rs` | `75-new-tab-bar` | `newTabBar` |
