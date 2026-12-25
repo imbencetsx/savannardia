@@ -1,4 +1,4 @@
-//! Links Ghostty's library, which savannah/linux/terminal.sh builds first.
+//! Links Ghostty's library, which build.sh beside this makes first.
 fn main() {
     println!("cargo:rerun-if-env-changed=GHOSTTY_VT");
     if let Ok(folder) = std::env::var("GHOSTTY_VT") {

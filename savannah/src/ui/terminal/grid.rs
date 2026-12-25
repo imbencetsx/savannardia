@@ -1,9 +1,9 @@
-//! The terminal as Linux draws it. The terminal program (`savannah/terminal/linux`)
-//! says which letters are where, this draws them, and hands on what the user does.
+//! The terminal as the browser draws it on Linux and Windows. Its program
+//! (`savannah/terminal/program`) says which letters are where, this draws them, and hands on what the user does.
 //!
 //! Only what the user really did is handed on: keys come from the desktop and never
 //! from a page, which has its own, or from the browser's command. A browser started
-//! to be tested by made-up keys has no terminal (`savannah/src/terminal_linux.rs`).
+//! to be tested by made-up keys has no terminal (`savannah/src/terminal_drawn.rs`).
 
 use std::borrow::Cow;
 use std::cell::RefCell;
@@ -20,7 +20,7 @@ use ardia_state::{Action, NewTab};
 use futures::StreamExt as _;
 use gpui::{
     App, AppContext as _, Bounds, ClipboardItem, Context, CursorStyle, ElementInputHandler, Entity, EntityInputHandler,
-    FocusHandle, Focusable, Font, FontStyle, FontWeight, Hsla, InteractiveElement as _, IntoElement, KeyUpEvent,
+    FocusHandle, Focusable, Font, FontStyle, FontWeight, Hsla, InputPreference, InteractiveElement as _, IntoElement, KeyUpEvent,
     Keystroke, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels, Point,
     Render, ScrollDelta, ScrollEvent, ShapedLine, SharedString, StrikethroughStyle, Styled as _, TextAlign, TextRun,
     UTF16Selection, UnderlineStyle, WeakEntity, Window, canvas, div, fill, font, outline, point, px, size,
@@ -36,15 +36,34 @@ const FONT_SIZE: f32 = 12.5;
 const PADDING: (f32, f32) = (10.0, 4.0);
 /// What the program is given of the browser's surroundings: who the user is, and what an
 /// agent needs to open a page to log in. The rest it asks the login shell for.
+#[cfg(not(target_os = "windows"))]
 const PASSED: [&str; 21] = [
     "HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "LANG", "LC_ALL", "LC_CTYPE", "LC_MESSAGES", "DISPLAY", "WAYLAND_DISPLAY",
     "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR", "XDG_SESSION_TYPE", "XDG_CURRENT_DESKTOP",
     "XDG_DATA_DIRS", "XDG_CONFIG_DIRS", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME",
 ];
+/// The same on Windows, where no program starts without some of these. PATH the program finds out itself.
+#[cfg(target_os = "windows")]
+const PASSED: [&str; 28] = [
+    "SystemRoot", "SystemDrive", "windir", "ComSpec", "PATHEXT", "OS", "TEMP", "TMP", "USERPROFILE", "USERNAME", "USERDOMAIN",
+    "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "ALLUSERSPROFILE", "ProgramData", "PUBLIC", "ProgramFiles",
+    "ProgramFiles(x86)", "ProgramW6432", "CommonProgramFiles", "CommonProgramFiles(x86)", "CommonProgramW6432",
+    "COMPUTERNAME", "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE", "PSModulePath",
+];
+
+/// The folders every system has, for `PATH` until the program knows better, and one to start in.
+fn system_places() -> (std::ffi::OsString, PathBuf) {
+    if cfg!(target_os = "windows") {
+        let windows = PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into()));
+        (windows.join("System32").into_os_string(), windows)
+    } else {
+        ("/usr/local/bin:/usr/bin:/bin".into(), "/".into())
+    }
+}
 
 pub type View = Entity<Grid>;
 
-/// The app's half (`savannah/src/terminal_linux.rs`): the program, and the browser's data folder.
+/// The app's half (`savannah/src/terminal_drawn.rs`): the program, and the browser's data folder.
 pub struct Terminal {
     pub program: PathBuf,
     pub data: PathBuf,
@@ -92,6 +111,7 @@ impl Terminal {
                 cx.stop_propagation();
             } else if let Some(view) = shown(window)
                 && view.read(cx).focus.is_focused(window)
+                && !is_text(event.input_preference)
                 && press(&view, &event.keystroke, event.is_held, cx)
             {
                 cx.stop_propagation();
@@ -157,9 +177,15 @@ impl Terminal {
             return;
         }
         let mut command = Command::new(&self.program);
-        command.env_clear().env("PATH", "/usr/local/bin:/usr/bin:/bin").env("ARDIA_DATA_DIR", &self.data);
+        let (path, folder) = system_places();
+        command.env_clear().env("PATH", path).env("ARDIA_DATA_DIR", &self.data);
         command.envs(PASSED.iter().filter_map(|name| Some((name, std::env::var_os(name)?))));
-        command.current_dir("/").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+        command.current_dir(folder).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+        #[cfg(target_os = "windows")]
+        {
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            std::os::windows::process::CommandExt::creation_flags(&mut command, CREATE_NO_WINDOW);
+        }
         let mut child = match command.spawn() {
             Ok(child) => child,
             Err(problem) => return log::warn!("[savannah] the terminal didn't start: {problem}"),
@@ -238,6 +264,8 @@ enum Heard {
     Pointer(u8),
     Frame,
     Agents([i32; 4]),
+    /// Whether agents have no way to the browser.
+    Blind(bool),
     Copied(String),
     Open(String),
 }
@@ -290,6 +318,7 @@ fn hear(line: &str) -> Option<Heard> {
             let numbers: Option<Vec<i32>> = rest.iter().map(|word| word.parse().ok()).collect();
             Heard::Agents(numbers?.try_into().ok()?)
         }
+        ("blind", [blind @ ("0" | "1")]) => Heard::Blind(*blind == "1"),
         ("copied", [text]) => Heard::Copied(unhex(text)?),
         ("open", [page]) => Heard::Open(unhex(page)?),
         _ => return None,
@@ -323,6 +352,7 @@ fn unhex(digits: &str) -> Option<String> {
 fn follow(heard: Heard, cx: &mut App) {
     match heard {
         Heard::Agents([installed, running, kept, picked]) => super::changed(installed, running, kept, picked),
+        Heard::Blind(blind) => super::BLIND.store(blind, std::sync::atomic::Ordering::Relaxed),
         Heard::Copied(text) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
         heard => {
             let view = GRID.with_borrow(|grid| grid.as_ref()?.1.upgrade());
@@ -335,7 +365,7 @@ fn follow(heard: Heard, cx: &mut App) {
 
 // MARK: Keys
 
-/// Ctrl+Super+T, and nothing else, opens it. It isn't one of the browser's commands, which can be run in other ways.
+/// Ctrl+Super+T (Windows' key is Super), and nothing else, opens it. It isn't one of the browser's commands, which can be run in other ways.
 fn opens(key: &Keystroke) -> bool {
     let Modifiers { control, alt, shift, platform, .. } = key.modifiers;
     key.key == "t" && control && platform && !alt && !shift
@@ -390,6 +420,12 @@ fn order(key: &Keystroke) -> Option<Order> {
     ) || name.strip_prefix('f').is_some_and(|number| number.parse::<u8>().is_ok());
     let letter = key.key_char.is_some() || ((control || alt) && name.chars().count() == 1);
     Some(if named || letter { Order::Type } else { Order::Nothing })
+}
+
+/// Whether Windows makes text of a key, by itself or with the next one: AltGr is Ctrl and Alt there, and an
+/// accent waits for its letter. What it makes comes as from an input method.
+fn is_text(preference: InputPreference) -> bool {
+    cfg!(target_os = "windows") && matches!(preference, InputPreference::CharacterInput)
 }
 
 fn mods(held: &Modifiers) -> u8 {
@@ -850,6 +886,7 @@ mod tests {
         assert_eq!((runs[1].column, runs[1].color, runs[1].behind), (9, 0x0a0b0c, Some(0x102030)));
         assert_eq!(hear("row 0"), Some(Heard::Row(0, vec![])));
         assert_eq!(hear("agents 15 1 1 -1"), Some(Heard::Agents([15, 1, 1, -1])));
+        assert_eq!(hear("blind 1"), Some(Heard::Blind(true)));
         assert_eq!(hear("at 4 5 1"), Some(Heard::Cursor(Cursor { column: 4, row: 5, style: 1 })));
         for line in ["", "row", "row x", "row 1 0:1:ffffff:-:0", "row 1 0:1:zz:-:0:41", "agents 1 2 3", "copied 4", "copied zz", "at 1"] {
             assert_eq!(hear(line), None, "{line}");

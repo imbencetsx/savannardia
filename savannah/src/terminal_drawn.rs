@@ -1,11 +1,15 @@
-//! The app's half of Savannah's terminal on Linux: finds its program for the
+//! The app's half of Savannah's terminal on Linux and Windows: finds its program for the
 //! panel in `ui/terminal.rs`.
 
 use std::path::Path;
 
 use ardia_ui::savannah::terminal as panel;
 
-const PROGRAM: &str = "Resources/Savannah/terminal/terminal";
+const PROGRAM: &str = if cfg!(target_os = "windows") {
+    "Resources/Savannah/terminal/terminal.exe"
+} else {
+    "Resources/Savannah/terminal/terminal"
+};
 
 pub fn prepare(data_dir: &Path) {
     // With this, others than the user can press keys here (`synthetic_input.rs`).

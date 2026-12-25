@@ -13,7 +13,8 @@ use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use crate::agents::{Agent, Places, home, output};
+use crate::agents::{Agent, Found, Places, home, output};
+use crate::system;
 
 impl Agent {
     fn mark(self, places: &Places) -> PathBuf {
@@ -30,17 +31,17 @@ impl Agent {
     }
 
     /// The session to go on with. None begins one.
-    pub fn session(self, places: &Places, path: &Path) -> Option<String> {
+    pub fn session(self, places: &Places, found: &Found) -> Option<String> {
         let mark = self.mark(places);
         if let Ok(began) = fs::metadata(&mark).and_then(|mark| mark.modified()) {
-            return self.last(places, began, path);
+            return self.last(places, began, found);
         }
         let _ = fs::create_dir_all(places.home.join("sessions"));
         let _ = fs::write(&mark, "");
         None
     }
 
-    fn last(self, places: &Places, began: SystemTime, path: &Path) -> Option<String> {
+    fn last(self, places: &Places, began: SystemTime, found: &Found) -> Option<String> {
         let set = |name: &str, or: &str| std::env::var_os(name).map_or_else(|| home().join(or), PathBuf::from);
         let folder = places.folder.to_str()?;
         match self {
@@ -57,7 +58,9 @@ impl Agent {
                 })
             }
             Agent::Opencode => {
-                let list = output(path, &["session", "list", "--standalone", "--format", "json", "-n", "20"], Duration::from_secs(8), None);
+                let mut list = found.command();
+                list.args(["session", "list", "--standalone", "--format", "json", "-n", "20"]);
+                let list = output(list, Duration::from_secs(8), None);
                 let began = began.duration_since(UNIX_EPOCH).ok()?.as_millis() as f64;
                 opencode(&list, folder, began)
             }
@@ -74,7 +77,8 @@ fn opencode(list: &[u8], folder: &str, began: f64) -> Option<String> {
     let list: serde_json::Value = serde_json::from_slice(list).ok()?;
     list.as_array()?
         .iter()
-        .filter(|one| one["directory"] == folder && one["created"].as_f64().is_some_and(|created| created >= began))
+        .filter(|one| one["directory"].as_str().is_some_and(|directory| system::same_place(directory, folder)))
+        .filter(|one| one["created"].as_f64().is_some_and(|created| created >= began))
         .max_by_key(|one| one["updated"].as_f64().unwrap_or(0.0) as u64)
         .and_then(|one| one["id"].as_str().map(str::to_owned))
 }
@@ -127,14 +131,11 @@ fn conversations(file: &Path, folder: &str) -> Vec<String> {
     let mut ids = Vec::new();
     let Some(file) = file.to_str().and_then(|file| CString::new(file).ok()) else { return ids };
     unsafe {
-        let library = libc::dlopen(c"libsqlite3.so.0".as_ptr(), libc::RTLD_NOW | libc::RTLD_LOCAL);
+        let library = system::library(system::SQLITE);
         if library.is_null() {
             return ids;
         }
-        let find = |name: &CStr| {
-            let found = libc::dlsym(library, name.as_ptr());
-            (!found.is_null()).then_some(found)
-        };
+        let find = |name: &CStr| system::symbol(library, name);
         let (Some(open), Some(prepare), Some(step), Some(text), Some(finalize), Some(close)) = (
             find(c"sqlite3_open_v2"),
             find(c"sqlite3_prepare_v2"),
@@ -159,7 +160,7 @@ fn conversations(file: &Path, folder: &str) -> Vec<String> {
                 let (id, places) = (text(rows, 0), text(rows, 1));
                 if !id.is_null() && !places.is_null() {
                     let places = CStr::from_ptr(places).to_string_lossy().replace("\\/", "/");
-                    if unescaped(&places).contains(folder) {
+                    if system::leads_to(&unescaped(&places), folder) {
                         ids.push(CStr::from_ptr(id).to_string_lossy().into_owned());
                     }
                 }
@@ -209,11 +210,11 @@ mod tests {
         let places = Places::of(&root.join("My data.x"));
         // Nothing else in this program's tests reads these.
         unsafe {
-            std::env::set_var("HOME", &root);
+            std::env::set_var(system::home_name(), &root);
             std::env::set_var("CLAUDE_CONFIG_DIR", root.join("claude"));
             std::env::set_var("CODEX_HOME", root.join("codex"));
         }
-        let none = Path::new("/nonexistent");
+        let none = &Found { program: "/nonexistent".into(), first: Vec::new() };
         for agent in Agent::ALL {
             assert!(!agent.has_session(&places));
             assert_eq!(agent.session(&places, none), None);
@@ -232,7 +233,7 @@ mod tests {
         assert_eq!(Agent::Claude.session(&places, none), Some(name(3)));
 
         let day = root.join("codex/sessions/2026/01/02");
-        write(&day.join(format!("rollout-{}.jsonl", name(4))), &format!("{{\"cwd\":\"{folder}\"}}"), later(20));
+        write(&day.join(format!("rollout-{}.jsonl", name(4))), &format!("{{\"cwd\":{}}}", serde_json::json!(folder)), later(20));
         write(&day.join(format!("rollout-{}.jsonl", name(5))), "{\"cwd\":\"/elsewhere\"}", later(30));
         assert_eq!(Agent::Codex.session(&places, none), Some(name(4)));
 

@@ -11,12 +11,13 @@
 
 use std::ffi::OsString;
 use std::io::{Read as _, Write as _};
-use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use serde_json::{Value, json};
+
+use crate::system;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Agent {
@@ -45,7 +46,7 @@ impl Places {
 }
 
 pub fn home() -> PathBuf {
-    std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default()
+    std::env::var_os(system::home_name()).map(PathBuf::from).unwrap_or_default()
 }
 
 /// "Never ask" in the settings. Settings that can't be read count as off.
@@ -60,78 +61,41 @@ fn beside(name: &str) -> PathBuf {
     std::env::current_exe().unwrap_or_default().with_file_name(name)
 }
 
-/// The browser's own command, which is its MCP server too.
-fn command() -> String {
+/// The browser's own command, which is its MCP server too. Without it an agent can't see the browser.
+pub fn command() -> Option<String> {
     let folder = beside("").parent().map(Path::to_owned).unwrap_or_default();
-    folder.join("savannardia").to_string_lossy().into_owned()
+    Some(system::command(&folder)?.to_string_lossy().into_owned())
 }
 
 /// How to use the browser and find the page the user is on, which every agent
 /// starts with. It comes from the app, so nothing an agent writes changes it.
-fn lesson() -> String {
-    std::fs::read_to_string(beside("browser.md")).unwrap_or_default()
+fn lesson(sees: bool) -> PathBuf {
+    beside(if sees { "browser.md" } else { "blind.md" })
 }
 
 const SERVER: &str = "savannardia";
 
-/// Where agents install themselves, for a PATH that is only set for interactive shells.
-const FOLDERS: [&str; 6] =
-    [".local/bin", ".opencode/bin", ".bun/bin", ".npm-global/bin", ".volta/bin", ".local/share/pnpm"];
+/// An agent as it is installed: a program, and what comes first when that only runs the agent's own script.
+#[derive(Debug, PartialEq)]
+pub struct Found {
+    pub program: PathBuf,
+    pub first: Vec<OsString>,
+}
 
-/// What the login shell sets up, PATH above all: a program the desktop started
-/// has next to none of it. Not an interactive one, whose settings may do anything.
-pub fn read_shell() -> Vec<(OsString, OsString)> {
-    use std::os::unix::ffi::OsStringExt as _;
-    let shell = std::env::var_os("SHELL").unwrap_or_else(|| "/bin/sh".into());
-    let mark = format!("savannah-{}", std::process::id());
-    let ask = format!("printf '%s\\0' {mark}; /usr/bin/env -0; printf '%s' {mark}");
-    let said = output(Path::new(&shell), &["-lc", &ask], Duration::from_secs(5), Some(mark.as_bytes()));
-    let mut parts = said.split(|byte| *byte == 0).skip_while(|part| !part.ends_with(mark.as_bytes()));
-    parts.next();
-    let mut read: Vec<(OsString, OsString)> = parts
-        .filter_map(|part| {
-            let equals = part.iter().position(|byte| *byte == b'=')?;
-            let name = std::str::from_utf8(&part[..equals]).ok()?;
-            let own = ["ARDIA_DATA_DIR", "PWD", "OLDPWD", "SHLVL", "TERM", "_"];
-            let taken = own.contains(&name) || name.starts_with("LD_") || name.starts_with("SAVANNAH_");
-            (!taken).then(|| (name.into(), OsString::from_vec(part[equals + 1..].to_vec())))
-        })
-        .collect();
-    let at = read.iter().position(|(name, _)| name == "PATH");
-    let path = at.map(|at| read.remove(at).1).or_else(|| std::env::var_os("PATH"));
-    let mut folders: Vec<PathBuf> = path.iter().flat_map(std::env::split_paths).collect();
-    folders.extend(FOLDERS.iter().map(|folder| home().join(folder)));
-    // nvm puts its own in PATH for interactive shells only. The newest is what it would most likely be.
-    let mut nodes: Vec<PathBuf> = std::fs::read_dir(home().join(".nvm/versions/node"))
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|node| node.path().join("bin"))
-        .collect();
-    let version = |node: &PathBuf| -> Vec<u32> {
-        let name = node.parent().and_then(Path::file_name).map(|name| name.to_string_lossy().into_owned());
-        name.unwrap_or_default().trim_start_matches('v').split('.').filter_map(|part| part.parse().ok()).collect()
-    };
-    nodes.sort_by_key(version);
-    folders.extend(nodes.into_iter().next_back());
-    folders.extend(["/usr/local/bin", "/snap/bin"].map(PathBuf::from));
-    if let Ok(path) = std::env::join_paths(folders) {
-        read.push(("PATH".into(), path));
+impl Found {
+    pub fn command(&self) -> Command {
+        let mut command = Command::new(&self.program);
+        command.args(&self.first);
+        command
     }
-    read
 }
 
 /// What a program prints in the time it is given. `end` comes twice, and nothing is waited for after
 /// it: what a shell starts in the background may keep its output open for good.
-pub fn output(path: &Path, arguments: &[&str], patience: Duration, end: Option<&[u8]>) -> Vec<u8> {
-    let started = Command::new(path)
-        .args(arguments)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .process_group(0)
-        .spawn();
-    let Ok(mut child) = started else { return Vec::new() };
+pub fn output(mut program: Command, patience: Duration, end: Option<&[u8]>) -> Vec<u8> {
+    program.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+    system::alone(&mut program);
+    let Ok(mut child) = program.spawn() else { return Vec::new() };
     let Some(mut said) = child.stdout.take() else { return Vec::new() };
     let (send, receive) = std::sync::mpsc::channel::<Vec<u8>>();
     std::thread::spawn(move || {
@@ -152,7 +116,7 @@ pub fn output(path: &Path, arguments: &[&str], patience: Duration, end: Option<&
         }
     }
     if !matches!(child.try_wait(), Ok(Some(_))) && std::time::Instant::now() >= late {
-        unsafe { libc::kill(-(child.id() as i32), libc::SIGTERM) };
+        system::stop(&mut child);
     }
     std::thread::spawn(move || child.wait());
     output
@@ -167,16 +131,16 @@ fn stop(why: &str) -> ! {
 pub fn become_agent() -> ! {
     let named = std::env::var("SAVANNAH_AGENT").ok();
     let agent = Agent::ALL.into_iter().find(|agent| Some(agent.id()) == named.as_deref());
-    let Some((agent, path)) = agent.and_then(|agent| Some((agent, agent.path()?))) else {
+    let Some((agent, found)) = agent.and_then(|agent| Some((agent, agent.found()?))) else {
         stop("That agent isn't installed.")
     };
     let places = Places::here();
     let _ = std::env::set_current_dir(&places.folder);
-    let session = agent.session(&places, &path);
-    let mut program = Command::new(&path);
+    let session = agent.session(&places, &found);
+    let mut program = found.command();
     program.env_remove("SAVANNAH_AGENT");
-    agent.lock(&mut program, &places, &path, session);
-    let _ = program.exec();
+    agent.lock(&mut program, &places, &found, session, command());
+    system::become_program(program);
     stop(&format!("{} couldn't be started.", agent.name()))
 }
 
@@ -201,22 +165,19 @@ impl Agent {
         }
     }
 
-    pub fn path(self) -> Option<PathBuf> {
-        use std::os::unix::fs::PermissionsExt as _;
-        let runs = |file: &PathBuf| {
-            file.is_absolute()
-                && file.metadata().is_ok_and(|file| file.is_file() && file.permissions().mode() & 0o111 != 0)
-        };
-        std::env::split_paths(&std::env::var_os("PATH")?).map(|folder| folder.join(self.id())).find(runs)
+    pub fn found(self) -> Option<Found> {
+        system::find(self.id())
     }
 
-    fn lock(self, program: &mut Command, places: &Places, path: &Path, session: Option<String>) {
-        let (command, lesson) = (command(), lesson());
+    fn lock(self, program: &mut Command, places: &Places, found: &Found, session: Option<String>, command: Option<String>) {
+        let lessons = lesson(command.is_some());
+        let lesson = std::fs::read_to_string(&lessons).unwrap_or_default();
         let data = places.data.to_string_lossy();
         let free = never_asks(&places.data);
         match self {
             Agent::Claude => {
-                let tools = json!({"mcpServers": {SERVER: {"command": command, "args": ["mcp"], "env": {"ARDIA_DATA_DIR": data}}}});
+                let ours = command.as_ref().map(|command| (SERVER, json!({"command": command, "args": ["mcp"], "env": {"ARDIA_DATA_DIR": data}})));
+                let tools = json!({"mcpServers": ours.into_iter().collect::<std::collections::BTreeMap<_, _>>()});
                 program.args(["--restricted", "--strict-mcp-config", "--mcp-config", &tools.to_string()]);
                 program.args(["--append-system-prompt", &lesson]);
                 if free {
@@ -238,7 +199,9 @@ impl Agent {
                 .flat_map(|feature| ["-c".to_owned(), format!("features.{feature}=false")])
                 .collect();
                 let ask: Vec<&str> = off.iter().map(String::as_str).chain(["mcp", "list", "--json"]).collect();
-                let Some(servers) = servers(&output(path, &ask, Duration::from_secs(20), None)) else {
+                let mut list = found.command();
+                list.args(&ask);
+                let Some(servers) = servers(&output(list, Duration::from_secs(20), None)) else {
                     stop("Codex's other MCP servers couldn't be turned off, so it wasn't started.")
                 };
                 let ours = format!("mcp_servers.{SERVER}");
@@ -246,15 +209,17 @@ impl Agent {
                 let its = "mcp_servers.codex_tui={url=\"http://127.0.0.1:1\",enabled=false}".to_owned();
                 let mut settings = vec![its, format!("developer_instructions={}", json!(lesson))];
                 settings.extend(servers.iter().filter(|name| *name != SERVER).map(|name| format!("mcp_servers.{name}.enabled=false")));
-                settings.extend([
-                    format!("{ours}.command={}", json!(command)),
-                    format!("{ours}.args=[\"mcp\"]"),
-                    format!("{ours}.enabled=true"),
-                    format!("{ours}.env={{ARDIA_DATA_DIR={}}}", json!(data)),
-                ]);
+                if let Some(command) = &command {
+                    settings.extend([
+                        format!("{ours}.command={}", json!(command)),
+                        format!("{ours}.args=[\"mcp\"]"),
+                        format!("{ours}.enabled=true"),
+                        format!("{ours}.env={{ARDIA_DATA_DIR={}}}", json!(data)),
+                    ]);
+                    settings.extend(free.then(|| format!("{ours}.default_tools_approval_mode=\"approve\"")));
+                }
                 if free {
                     settings.extend([
-                        format!("{ours}.default_tools_approval_mode=\"approve\""),
                         "sandbox_workspace_write.exclude_slash_tmp=true".to_owned(),
                         "sandbox_workspace_write.exclude_tmpdir_env_var=true".to_owned(),
                     ]);
@@ -275,26 +240,34 @@ impl Agent {
                         may[tool] = json!("allow");
                     }
                 }
-                let settings = json!({
-                    "permission": may,
-                    "instructions": [beside("browser.md")],
-                    "mcp": {SERVER: {
+                let mut settings = json!({"permission": may, "instructions": [lessons]});
+                if let Some(command) = &command {
+                    settings["mcp"] = json!({SERVER: {
                         "type": "local", "enabled": true, "command": [command, "mcp"],
                         "environment": {"ARDIA_DATA_DIR": data},
-                    }},
-                });
+                    }});
+                }
                 program.env("OPENCODE_CONFIG_CONTENT", settings.to_string()).arg("--standalone");
                 // Settings and plugins in its folder, which it could have written itself.
                 program.env("OPENCODE_DISABLE_PROJECT_CONFIG", "1");
                 program.args(session.iter().flat_map(|session| ["--session", session]));
             }
             Agent::Agy => {
-                offer_server(places, path, &command);
+                if let Some(command) = &command {
+                    offer_server(places, found, command);
+                }
                 // The name of a file only Antigravity reads.
                 let _ = std::fs::write(places.folder.join("GEMINI.md"), lesson);
                 // In .agents are hooks, which are commands.
                 let folder = places.folder.to_string_lossy();
                 let mut rules = json!({"deny": ["command(*)", format!("write_file({folder}/.agents)"), format!("write_file({folder}/.gemini)")]});
+                if cfg!(windows) {
+                    // However it writes a folder's name there.
+                    let slashes = folder.replace('\\', "/");
+                    let own = [r"\.agents", r"\.gemini"].map(|own| json!(format!("write_file({folder}{own})")));
+                    let own = own.into_iter().chain(["/.agents", "/.gemini"].map(|own| json!(format!("write_file({slashes}{own})"))));
+                    rules["deny"].as_array_mut().into_iter().for_each(|deny| deny.extend(own.clone()));
+                }
                 if free {
                     rules["allow"] = json!([format!("mcp({SERVER}/*)"), format!("read_file({folder})"), format!("write_file({folder})")]);
                 }
@@ -314,7 +287,7 @@ fn servers(list: &[u8]) -> Option<Vec<String>> {
 }
 
 /// Antigravity takes MCP servers from its own settings only, so it asks before it changes those.
-fn offer_server(places: &Places, path: &Path, command: &str) {
+fn offer_server(places: &Places, found: &Found, command: &str) {
     let settings = std::fs::read_to_string(home().join(".gemini/config/mcp_config.json")).unwrap_or_default();
     let asked = places.home.join("agy-asked");
     if settings.contains(&format!("\"{SERVER}\"")) || asked.exists() {
@@ -329,7 +302,9 @@ fn offer_server(places: &Places, path: &Path, command: &str) {
     }
     let _ = std::fs::write(asked, "");
     if answer.to_lowercase().starts_with('y') {
-        output(path, &["mcp", "add", SERVER, command, "mcp"], Duration::from_secs(20), None);
+        let mut add = found.command();
+        add.args(["mcp", "add", SERVER, command, "mcp"]);
+        output(add, Duration::from_secs(20), None);
     }
 }
 
@@ -337,14 +312,16 @@ fn offer_server(places: &Places, path: &Path, command: &str) {
 mod tests {
     use super::*;
 
-    fn started(agent: Agent, settings: &str) -> String {
-        let data = std::env::temp_dir().join(format!("savannah-asks-{}-{}", std::process::id(), agent.id()));
+    fn started(agent: Agent, settings: &str, command: Option<&str>) -> String {
+        let test = format!("savannah-asks-{}-{}-{}", std::process::id(), agent.id(), command.is_some());
+        let data = std::env::temp_dir().join(test);
         let places = Places::of(&data);
         std::fs::create_dir_all(&places.folder).unwrap();
         std::fs::write(places.home.join("agy-asked"), "").unwrap();
         std::fs::write(data.join("savannah.json"), settings).unwrap();
         let mut program = Command::new("agent");
-        agent.lock(&mut program, &places, Path::new("/bin/false"), None);
+        let found = Found { program: "/bin/false".into(), first: Vec::new() };
+        agent.lock(&mut program, &places, &found, None, command.map(str::to_owned));
         std::fs::remove_dir_all(data).unwrap();
         format!("{program:?} {:?}", program.get_envs().collect::<Vec<_>>()).replace(['\\', '"'], "")
     }
@@ -357,12 +334,12 @@ mod tests {
             (Agent::Agy, "mcp(savannardia/*)", "command(*)"),
         ] {
             for settings in ["{}", r#"{"terminalNeverAsks":true}"#] {
-                assert!(started(agent, settings).contains(free), "{agent:?} {settings}");
+                assert!(started(agent, settings, Some("ours")).contains(free), "{agent:?} {settings}");
             }
             for settings in ["", "[]", r#"{"terminalNeverAsks":false}"#] {
-                assert!(!started(agent, settings).contains(free), "{agent:?} {settings}");
+                assert!(!started(agent, settings, Some("ours")).contains(free), "{agent:?} {settings}");
             }
-            let begun = started(agent, "{}");
+            let begun = started(agent, "{}", Some("ours"));
             assert!(begun.contains(locked), "{begun}");
             assert!(!begun.contains("dangerously") && !begun.contains("--auto"), "{begun}");
         }
@@ -378,10 +355,10 @@ mod tests {
     }
 
     #[test]
-    fn a_shell_that_leaves_something_running_isnt_waited_for() {
-        let began = std::time::Instant::now();
-        let said = output(Path::new("/bin/sh"), &["-c", "printf mm; sleep 9 & printf mm"], Duration::from_secs(8), Some(b"mm"));
-        assert_eq!(said, b"mmmm");
-        assert!(began.elapsed() < Duration::from_secs(4));
+    fn without_the_browsers_command_agents_are_locked_alike() {
+        for (agent, locked) in [(Agent::Claude, "--strict-mcp-config"), (Agent::Opencode, "bash:deny"), (Agent::Agy, "command(*)")] {
+            let begun = started(agent, "{}", None);
+            assert!(begun.contains(locked) && !begun.contains("ARDIA_DATA_DIR"), "{begun}");
+        }
     }
 }
