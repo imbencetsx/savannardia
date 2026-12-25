@@ -125,9 +125,10 @@ done
 if [[ "$(uname)" == Linux ]]; then
   running=$(cat build/linux/pid)
 else
+  # Read to its end: ps fails when nobody reads the rest of what it says.
   running=$(ps -axo pid=,command= | app="$app/Contents/MacOS/" awk '
     { pid = $1; sub(/^ *[0-9]+ +/, "") }
-    index(tolower($0), tolower(ENVIRON["app"])) == 1 { print pid; exit }')
+    !found && index(tolower($0), tolower(ENVIRON["app"])) == 1 { print pid; found = 1 }')
 fi
 test -n "$running"
 grep -Fx "version: $version" "$work/status"
