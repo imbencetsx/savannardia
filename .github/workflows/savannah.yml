@@ -264,7 +264,8 @@ jobs:
         if: always()
         shell: bash
         run: savannah/release/sccache.sh --worth-saving
-      - if: always() && steps.made.outputs.save == 'yes'
+      # Or when there was nothing to start from: the terminal's library alone takes minutes.
+      - if: always() && steps.kept.outputs.cache-primary-key && (steps.made.outputs.save == 'yes' || !steps.kept.outputs.cache-matched-key)
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: *kept
