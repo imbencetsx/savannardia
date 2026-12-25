@@ -367,6 +367,9 @@ start_built() {
   sed "s|/Applications/|$apps/|g" "$here/savannah.sh" >"$ours/savannah.sh"
   echo new >"$ours/build/app.noindex/[savannardia].app/Contents/version"
   echo old >"$apps/[savannardia].app/Contents/version"
+  # Never the Dock of the Mac this runs on. In this one the app is pinned.
+  instead defaults <<<'echo com.imbencetsx.savannardia'
+  instead killall <<<"echo \"\$1\" >>'$work/restarted'"
 }
 
 installed() { cat "$apps/[savannardia].app/Contents/version" 2>&1; }
@@ -381,6 +384,19 @@ CP
   works "a copy that stops halfway is made again" install
   is "and is whole" "$(installed) $(ls "$apps/[savannardia].app")" "new Contents"
   is "with nothing beside it" "$(ls "$apps")" "[savannardia].app"
+  is "a Dock that never saw its icon plug-in starts again" "$(cat "$work/restarted")" Dock
+
+  # These are only on a Mac, and this runs on GitHub's Linux too.
+  if [[ "$(uname)" == Darwin ]]; then
+    rm "$work/restarted"
+    plutil -create xml1 "$apps/[savannardia].app/Contents/Info.plist"
+    plutil -insert NSDockTilePlugIn -string DockTile.plugin "$apps/[savannardia].app/Contents/Info.plist"
+    echo picked >"$apps/[savannardia].app/Icon"$'\r'
+    xattr -wx com.apple.FinderInfo "$(printf '0%.0s' {1..16})0400$(printf '0%.0s' {1..44})" "$apps/[savannardia].app"
+    works "an app with a picked icon is replaced" install
+    is "and has that icon still" "$(cat "$apps/[savannardia].app/Icon"$'\r') $(xattr -px com.apple.FinderInfo "$apps/[savannardia].app" | tr -d ' \n' | cut -c17-20)" "picked 0400"
+    is "with the Dock left alone" "$(ls "$work/restarted" 2>/dev/null)" ""
+  fi
 
   echo newer >"$ours/build/app.noindex/[savannardia].app/Contents/version"
   instead mv <<'MV'
@@ -400,7 +416,7 @@ MV
 part_build() {
   local apps step
   start
-  mkdir -p "$ardia/scripts" "$ardia/crates/ardia-app/resources" "$ours/savannah/"{icons/savannah.icon,cli,release,terminal,plugin/savannah}
+  mkdir -p "$ardia/scripts" "$ardia/crates/ardia-app/resources" "$ours/savannah/"{icons/savannah.icon,cli,release,terminal,dock,plugin/savannah}
   cat >"$ardia/scripts/build-gpui-macos.sh" <<'BUILD'
 #!/usr/bin/env bash
 for out; do :; done
@@ -412,7 +428,7 @@ BUILD
   printf 'ARDIA_VERSION=1.1.0\nARDIA_BUILD=2\n' >"$ardia/version.env"
   release v1.1.0
   touch "$ours/savannah/icons/AppIcon.icns" "$ours/savannah/cli/savannardia" "$ours/savannah/plugin/savannah/plugin.json"
-  for step in cli/build.sh release/licences.sh terminal/build.sh; do printf '#!/bin/sh\n[ ! -e "%s/broken" ]\n' "$work" >"$ours/savannah/$step"; chmod +x "$ours/savannah/$step"; done
+  for step in cli/build.sh release/licences.sh terminal/build.sh dock/build.sh; do printf '#!/bin/sh\n[ ! -e "%s/broken" ]\n' "$work" >"$ours/savannah/$step"; chmod +x "$ours/savannah/$step"; done
   git -C "$ours" add -A && git -C "$ours" commit -qm 'parts'
   for step in plutil xcrun codesign caffeinate; do instead "$step" <<<'exit 0'; done
   instead cp <<'CP'

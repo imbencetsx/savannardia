@@ -111,6 +111,7 @@ case "$(uname)" in
     test "$(plutil -extract CFBundleShortVersionString raw "$plist")" = "$version"
     test "$(plutil -extract ArdiaEngineMatch raw "$plist")" = exact
     test -x "$app/Contents/Helpers/Terminal.app/Contents/MacOS/Terminal"
+    test -x "$app/Contents/PlugIns/DockTile.plugin/Contents/MacOS/DockTile"
     has_licences "$app/Contents/Resources/Licenses"
     codesign --verify --deep --strict "$app"
     savannah/release/downloaded.sh "$app" "$how"
