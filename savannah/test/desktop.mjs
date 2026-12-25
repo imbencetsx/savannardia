@@ -241,9 +241,11 @@ await check("Spoof Mode's command turns it off and on, and the file keeps the re
   await command("savannah.toggleSpoof");
   await until("off", () => settings().spoof.sites.length === 0);
   await sleep(800);
+  const before = visits.length;
   await command("savannah.toggleSpoof");
   await until("on", () => settings().spoof.sites[0]?.host === "127.0.0.1");
   assert.equal(settings().spoof.browser, "edge");
+  await until("the page as that browser again", () => seen("/plains", before).at(-1)?.platform === "MacIntel");
 });
 // On Linux the folder of its own gives the plugin a clipboard of its own, which nothing can be put on from here.
 if (windows) await check("Type Clipboard types with its own keys", async () => {
@@ -268,9 +270,14 @@ async function clickField() {
   await sleep(500);
 }
 await check("the page's menu has Reload Every", async () => {
+  // Not while it loads: no menu comes then, and Escape stops the loading, even one that starts a moment later.
+  await sleep(1500);
+  const page = await shoot("page");
   await machine.rightClick("900", "640");
-  await shoot("page-menu");
+  const changed = difference(page, await shoot("page-menu"));
   await machine.escape();
+  await sleep(700);
+  assert.ok(changed > 5000, `no menu: only ${changed} pixels changed`);
 });
 
 const reloading = Date.now();
