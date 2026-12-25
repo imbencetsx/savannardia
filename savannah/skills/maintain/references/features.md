@@ -19,6 +19,7 @@ noted. If this list and the folders disagree, the folders are right: fix the lis
 | Longer address bar | `address.rs` | `65-long-address` | `longAddress` |
 | Pop-ups | `popup.rs` | `70-pop-ups` | `popUps`, `tintedGlass` |
 | New tab bar | `bar.rs` | `75-new-tab-bar` | `newTabBar` |
+| App icon, its choices and tint | `../icon.rs`, `../desktop_icon.rs`, art in `savannah/icons/` | `97-icons` | Ardia's: App Icon and its tint |
 | Spoof Mode | none | uses `45` and `50` | `spoof` |
 | Type Clipboard | none | none | `typing.speed` |
 | Reload Every | none | none | none, lives with the tab |
@@ -44,6 +45,10 @@ same for Linux. Keep those. Type Clipboard's keys for each system are in the plu
   It also holds the Spoof Mode action. The patch adds `Savannah.swift` among Ardia's popovers.
 - **Share row**: also `share_starts` in `savannah/src/app.rs`, the page's side in `ext/page/sharing.js`,
   and two switches in `src/spoof-mode.tsx`.
+- **App icon**: all art comes from `icons/savannah.icon` through `icons/make.py`; run it after changing either.
+  `icon_into` in `savannah.sh` puts it in the Mac app and must name it `AppIcon`: under Ardia's `AppIcon-Dev` the
+  picker and the tint do nothing. Linux: `linux/commands.sh`, `linux/install.sh`; a pick there goes into the
+  person's own desktop entries. Windows: `release/windows.ps1`, `release/setup.iss`. The tint is for the Mac only.
 - **Pop-in**: covers the new tab bar, the site panel and downloads. The last two use the Mac's own popover
   animation, which the patch turns on.
 - **Pop-ups**: two rows, one for shape and place, one for the tint. It reaches into many of Ardia's views,

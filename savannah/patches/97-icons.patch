@@ -1,0 +1,155 @@
+Savannah's icon in place of Ardia's: the choices in Settings, the one tinted from the profile, a new tab's mark and a Linux dock.
+
+diff --git a/crates/ardia-app/src/app_icon_choice/mod.rs b/crates/ardia-app/src/app_icon_choice/mod.rs
+index 32e361994d87eb8a57bb8cf2228bca4515f54c73..4d08c7c0695ba192e07619bcaf801277cc84ceb9 100644
+--- a/crates/ardia-app/src/app_icon_choice/mod.rs
++++ b/crates/ardia-app/src/app_icon_choice/mod.rs
+@@ -21,12 +21,12 @@ pub struct Variant {
+ 
+ macro_rules! art {
+     ($name:literal) => {
+-        Some(include_bytes!(concat!("../../resources/app-icons/", $name, ".png")) as &'static [u8])
++        Some(include_bytes!(concat!("../../../../savannah/icons/choices/", $name, ".png")) as &'static [u8])
+     };
+ }
+ 
+ pub const DEFAULT_ARTWORK: &[u8] =
+-    include_bytes!("../../resources/AppIcon.appiconset/icon_128x128_2x.png");
++    include_bytes!("../../../../savannah/icons/default.png");
+ 
+ pub static VARIANTS: [Variant; 14] = [
+     Variant {
+@@ -202,7 +202,7 @@ impl Previews {
+                 }
+                 ardia_ui::AppIconChoice {
+                     id: variant.id.to_owned(),
+-                    name: variant.name.to_owned(),
++                    name: ardia_theme::savannah::icon::name(variant.id).to_owned(),
+                     flat: variant.flat,
+                     preview,
+                 }
+@@ -444,7 +444,7 @@ pub fn note_instance(scratch: bool) {
+     SCRATCH_INSTANCE.store(scratch, Ordering::Relaxed);
+ }
+ 
+-fn changes_the_bundle() -> bool {
++pub(crate) fn changes_the_bundle() -> bool {
+     crate::bundle_icon::bundle_changes_allowed(SCRATCH_INSTANCE.load(Ordering::Relaxed))
+ }
+ 
+diff --git a/crates/ardia-app/src/app_icon_choice/platform.rs b/crates/ardia-app/src/app_icon_choice/platform.rs
+index 747058a215e88873b80a80cffac71a55c3177509..9e53c1f0472c92377734b6a7cbdc52ab07affd75 100644
+--- a/crates/ardia-app/src/app_icon_choice/platform.rs
++++ b/crates/ardia-app/src/app_icon_choice/platform.rs
+@@ -318,7 +318,8 @@ pub fn apply_to_windows(cx: &mut gpui::App, again: impl FnOnce() + Send + 'stati
+         Step::Prepare(id) => prepare(id, again),
+         Step::Apply(icon) => {
+             backend::show_on_taskbar(icon.as_ref().and_then(|icon| icon.taskbar.clone()));
+-            if record(shown, cx.set_window_icon(icon.map(|icon| icon.image))) {
++            let taken = cx.set_window_icon(icon.map(|icon| icon.image));
++            if record(shown, crate::boot::savannah::desktop_icon::follow(shown, taken)) {
+                 ardia_telemetry::counts::count("app_icon_window_icon_refusals");
+                 cx.refresh_windows();
+             }
+diff --git a/crates/ardia-app/src/app_icon_theme.rs b/crates/ardia-app/src/app_icon_theme.rs
+index 5f7807861cf973d40be13bfee91eab623d9109c3..bd82b67afdc7231dc124fbc5dc797d0bc320dead 100644
+--- a/crates/ardia-app/src/app_icon_theme.rs
++++ b/crates/ardia-app/src/app_icon_theme.rs
+@@ -164,7 +164,7 @@ pub(crate) fn sync_theme(seed: Option<(RgbaColor, bool)>) -> bool {
+ impl AppCoordinator {
+     fn app_icon_theme_seed(&self) -> Option<(RgbaColor, bool)> {
+         let state = self.store.snapshot();
+-        if !state.settings.app_icon_tint_with_theme {
++        if !ardia_theme::savannah::icon::tinted(state.settings.app_icon_tint_with_theme) {
+             return None;
+         }
+         let system_dark = self.system_dark();
+diff --git a/crates/ardia-ui/src/ntp/mod.rs b/crates/ardia-ui/src/ntp/mod.rs
+index b270226b5ed275ad9d070b50bd162a794df7de23..61f7854c094e38d4d8c5632654c2b06ded55aba6 100644
+--- a/crates/ardia-ui/src/ntp/mod.rs
++++ b/crates/ardia-ui/src/ntp/mod.rs
+@@ -49,7 +49,7 @@ pub fn mark_image() -> Arc<Image> {
+     Arc::clone(MARK.get_or_init(|| {
+         Arc::new(Image::from_bytes(
+             ImageFormat::Svg,
+-            include_bytes!("../../assets/ardia-mark.svg").to_vec(),
++            include_bytes!("../../../../savannah/icons/mark.svg").to_vec(),
+         ))
+     }))
+ }
+diff --git a/crates/ardia-ui/src/onboarding/source.rs b/crates/ardia-ui/src/onboarding/source.rs
+index 73923b21294a9bd4f0b8f8ed675a87cb967d4665..63d498c9fcb3efb15d480043de938cf2a293210a 100644
+--- a/crates/ardia-ui/src/onboarding/source.rs
++++ b/crates/ardia-ui/src/onboarding/source.rs
+@@ -364,7 +364,7 @@ pub fn app_icon() -> Arc<Image> {
+     Arc::clone(ICON.get_or_init(|| {
+         Arc::new(Image::from_bytes(
+             ImageFormat::Png,
+-            include_bytes!("../../assets/onboarding/app-icon.png").to_vec(),
++            include_bytes!("../../../../savannah/icons/tile.png").to_vec(),
+         ))
+     }))
+ }
+diff --git a/crates/ardia-ui/src/primitives/favicon.rs b/crates/ardia-ui/src/primitives/favicon.rs
+index 0494b441073ba3e6d52f199d7b59c4e40fc271ed..62940ee9623c7ab8f479e5e32122180f9bbb3f66 100644
+--- a/crates/ardia-ui/src/primitives/favicon.rs
++++ b/crates/ardia-ui/src/primitives/favicon.rs
+@@ -704,7 +704,7 @@ pub fn letter_tile(letter: char, side: f32, p: &Palette) -> AnyElement {
+         .into_any_element()
+ }
+ 
+-const NEW_TAB_MARK_PNG: &[u8] = include_bytes!("../../assets/new-tab-mark.png");
++const NEW_TAB_MARK_PNG: &[u8] = include_bytes!("../../../../savannah/icons/new-tab.png");
+ 
+ pub fn new_tab_mark(side: f32, color: gpui::Hsla) -> AnyElement {
+     crate::primitives::symbol_glyphs::tinted_png_mask(NEW_TAB_MARK_PNG, side, color)
+diff --git a/crates/ardia-ui/src/winter_icon.rs b/crates/ardia-ui/src/winter_icon.rs
+index 6f8c0ace166a1b70d3e7e99d19b232a2940215a0..8443d6df8971170004abd533933836775456d5ed 100644
+--- a/crates/ardia-ui/src/winter_icon.rs
++++ b/crates/ardia-ui/src/winter_icon.rs
+@@ -1,7 +1,7 @@
+ use std::sync::{Arc, OnceLock};
+ 
+ use ardia_theme::RgbaColor;
+-use ardia_theme::winter_icon::{WinterIconPalette, WinterIconThemeKey, WinterMarkLayer};
++use ardia_theme::winter_icon::{WinterIconThemeKey, WinterMarkLayer};
+ use gpui::{Image, ImageFormat};
+ use image::codecs::png::{CompressionType, FilterType, PngEncoder};
+ use image::{ColorType, ImageEncoder, RgbaImage};
+@@ -87,8 +87,7 @@ pub fn themed_app_icon_svg(accent: RgbaColor, dark: bool) -> Arc<Image> {
+     if let Some(cached) = svg_cache().lock().get(&key) {
+         return cached;
+     }
+-    let svg =
+-        WinterIconPalette::from_theme(key.accent(), key.dark).render_svg_with_size(IN_APP_SVG_SIZE);
++    let svg = ardia_theme::savannah::icon::tile(key.accent(), key.dark, IN_APP_SVG_SIZE);
+     let image = Arc::new(Image::from_bytes(ImageFormat::Svg, svg.into_bytes()));
+     svg_cache().lock().insert(key, Arc::clone(&image));
+     image
+@@ -99,8 +98,7 @@ pub fn themed_mark_layer_svg(accent: RgbaColor, dark: bool, layer: WinterMarkLay
+     if let Some(cached) = mark_cache().lock().get(&key) {
+         return cached;
+     }
+-    let svg =
+-        WinterIconPalette::from_theme(key.0.accent(), key.0.dark).render_mark_layer_svg(layer);
++    let svg = ardia_theme::savannah::icon::mark(key.0.accent(), key.0.dark, layer);
+     let image = Arc::new(Image::from_bytes(ImageFormat::Svg, svg.into_bytes()));
+     mark_cache().lock().insert(key, Arc::clone(&image));
+     image
+@@ -126,7 +124,7 @@ pub fn rasterize_svg_rgba(svg: &str, size: u32) -> Option<RgbaImage> {
+ }
+ 
+ pub fn rasterize_themed_tile_rgba(accent: RgbaColor, dark: bool, size: u32) -> Option<RgbaImage> {
+-    let svg = WinterIconPalette::from_theme(accent, dark).render_svg();
++    let svg = ardia_theme::savannah::icon::tile(accent, dark, 1024);
+     rasterize_svg_rgba(&svg, size)
+ }
+ 
+@@ -266,6 +264,7 @@ pub fn rasterize_themed_mac_icon_png(accent: RgbaColor, dark: bool, size: u32) -
+ mod tests {
+     use super::*;
+     use ardia_theme::ProfileColor;
++    use ardia_theme::winter_icon::WinterIconPalette;
+ 
+     fn mean_luminance(image: &RgbaImage, x0: u32, y0: u32, x1: u32, y1: u32) -> f64 {
+         let mut sum = 0.0;

@@ -23,6 +23,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 UninstallFilesDir={app}\Uninstall
 UninstallDisplayIcon={#Icon}
 UninstallDisplayName={#Name}
+SetupIconFile={#SetupIcon}
 OutputBaseFilename=savannardia-windows-x64
 Compression=lzma2/fast
 SolidCompression=yes
