@@ -39,6 +39,6 @@ for left in "$app" /usr/local/bin/savannardia "$share/applications/savannardia.d
   /usr/share/polkit-1/actions/dev.ardia.linux.policy "$share/icons/hicolor/256x256/apps/savannardia.png"; do
   is "gone: $left" gone "$left"
 done
-is "the profile stays" test -d "$profile/Chromium"
+is "the profile stays" test -s "$profile/savannah.json"
 is "a stock Ardia's entry is as it was" test "$stock" = "$(cksum <"$share/applications/ardia.desktop")"
 exit $status

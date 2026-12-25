@@ -4,7 +4,8 @@
 //   node savannah/test/desktop.mjs LAUNCHER HOME OUT     HOME takes the place of the person's data folders
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -15,8 +16,7 @@ import { difference, picture } from "./picture.mjs";
 
 const windows = process.platform === "win32";
 const [launcher, home, out] = process.argv.slice(2).map((path) => resolve(path));
-// Not where it keeps its data by itself on Linux: only then does it let a program in without asking somebody at the screen.
-const data = windows ? join(home, "savannardia") : join(home, ".local/share/savannardia-driven");
+const data = join(windows ? home : join(home, ".local/share"), "savannardia");
 for (const folder of [data, out]) mkdirSync(folder, { recursive: true });
 const file = join(data, "savannah.json");
 const TYPED = "Lions rest 20 hours a day; (really!) \"yes\" ~ é 🦁 ok";
@@ -26,8 +26,8 @@ const TYPED = "Lions rest 20 hours a day; (really!) \"yes\" ~ é 🦁 ok";
 const env = windows
   ? { ...process.env, LOCALAPPDATA: home }
   : { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, ".config"), XDG_DATA_HOME: join(home, ".local/share"), XDG_CURRENT_DESKTOP: "" };
-Object.assign(env, { ARDIA_TEST_INPUT: "1", ARDIA_DATA_DIR: data });
-delete env.ARDIA_BACKGROUND;
+Object.assign(env, { ARDIA_TEST_INPUT: "1" });
+for (const name of ["ARDIA_DATA_DIR", "ARDIA_BACKGROUND"]) delete env[name];
 
 /** One PowerShell for the screen, the clipboard and the keys: each new one takes a second to start. */
 function powershell() {
@@ -119,6 +119,12 @@ writeFileSync(
     settings: { defaultProfileId: "default", onboardingCompleted: true, cliControl: true, warnBeforeQuitting: false, warnBeforeClosingWindow: false, appearance: "light" },
   }),
 );
+if (!windows) {
+  // Nobody is at the screen to let this program in, as the browser asks for there.
+  const path = realpathSync(process.execPath);
+  const key = `code:${createHash("sha256").update(readFileSync(path)).digest("hex")}:${path}`;
+  writeFileSync(join(data, "ArdiaControlApprovals.json"), JSON.stringify([{ key, name: "node", signedBy: "", path, added: 1 }]), { mode: 0o600 });
+}
 const set = (doc) => {
   writeFileSync(`${file}.test`, JSON.stringify(doc));
   renameSync(`${file}.test`, file);
@@ -251,7 +257,13 @@ await check("Type Clipboard types with its own keys", async () => {
   await until("the page to load again", () => seen("/plains").at(-1).platform === "MacIntel");
   await clickField();
   await machine.typeClipboard();
-  await until(`"${TYPED}"`, () => field === TYPED || (console.log(`      typed so far: ${field}`), false), 30);
+  await shoot("typing");
+  if (!field) {
+    await command("savannah.typeClipboard");
+    await until("anything at all, by the keys or the command", () => field, 10);
+    throw new Error("its command types, its keys don't");
+  }
+  await until(`"${TYPED}"`, () => field === TYPED, 30).catch((error) => assert.fail(`${error.message}; typed: ${field}`));
   return `${[...TYPED].length} characters`;
 });
 async function clickField() {
@@ -290,7 +302,7 @@ await check("the new tab bar", async () => {
   const notes = [];
   for (const [name, change] of [
     ["bar-lifted-wide", { barLift: 30, barWidth: 900 }],
-    ["bar-colorful", { glassColor: 200 }],
+    ["bar-colorless", { glassColor: 0 }],
     ["bar-untinted", { tintedGlass: false }],
     ["bar-start-none", { startPages: "none" }],
   ]) notes.push(`${name} ${await shows(name, { ...spoofed, ...change }, base)}`);
