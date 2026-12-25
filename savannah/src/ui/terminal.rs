@@ -339,8 +339,8 @@ pub fn card(c: &Chrome, room: Rect, window: &mut Window, cx: &mut App) -> Option
             .w(px(room.w))
             .h(px(room.h))
             .rounded(px(radius))
-            // As solid as the words are drawn on.
-            .bg(p.card.alpha(1.0))
+            // Share the window backdrop with the terminal while an agent is open.
+            .when(picked.is_none(), |card| card.bg(p.card))
             .flex()
             .flex_col()
             .child(header(c, &mine, picked))
