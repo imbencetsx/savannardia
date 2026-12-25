@@ -73,7 +73,7 @@ sudo apt install ./savannardia-linux-x64.deb
 
 - It doesn't update itself. Come back here for a new version, and quit savannardia before you install it.
 - **Windows and Linux:** no Liquid Glass, pop-in animations only on the new tab bar, and Chromium's own page menu and share window.
-- **Windows:** no `savannardia` command, so agents in the terminal (Ctrl+Win+T) can't see or use the browser yet, and its program file is still called Ardia.exe.
+- **Windows:** no `savannardia` command, so agents in the terminal (Ctrl+Win+A) can't see or use the browser yet, and its program file is still called Ardia.exe.
 - There is no package for Intel Macs, or for Windows and Linux on ARM.
 - The packages are tested on GitHub's machines. Real graphics cards, screen sharing and long use have had much less testing.
 - A profile that a newer version has opened may not work in an older one.

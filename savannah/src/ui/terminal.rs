@@ -49,7 +49,7 @@ pub use native::{Act, Make};
 const KEY: &str = if cfg!(target_os = "macos") {
     "⌃⌘T"
 } else if cfg!(target_os = "windows") {
-    "Ctrl+Win+T"
+    "Ctrl+Win+A"
 } else {
     "Ctrl+Super+T"
 };

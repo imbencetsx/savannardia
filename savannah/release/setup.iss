@@ -114,6 +114,19 @@ begin
   end;
 end;
 
+{ The browser may still be on its way out when Windows says it is closed, and its files can't be replaced then. }
+procedure CurStepChanged(Step: TSetupStep);
+var
+  Waited: Integer;
+begin
+  Waited := 0;
+  while (Step = ssInstall) and Running and (Waited < 20000) do
+  begin
+    Sleep(250);
+    Waited := Waited + 250;
+  end;
+end;
+
 function InitializeUninstall: Boolean;
 begin
   Result := True;

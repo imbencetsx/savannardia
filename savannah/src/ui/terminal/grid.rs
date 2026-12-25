@@ -365,10 +365,14 @@ fn follow(heard: Heard, cx: &mut App) {
 
 // MARK: Keys
 
-/// Ctrl+Super+T (Windows' key is Super), and nothing else, opens it. It isn't one of the browser's commands, which can be run in other ways.
+/// Windows keeps its key with Ctrl and T, E, P and V to itself. A is for the agents there.
+const LETTER: &str = if cfg!(target_os = "windows") { "a" } else { "t" };
+
+/// Ctrl+Super with that letter (Windows' key is Super), and nothing else, opens it. It isn't one of the browser's
+/// commands, which can be run in other ways.
 fn opens(key: &Keystroke) -> bool {
     let Modifiers { control, alt, shift, platform, .. } = key.modifiers;
-    key.key == "t" && control && platform && !alt && !shift
+    key.key == LETTER && control && platform && !alt && !shift
 }
 
 #[derive(Debug, PartialEq)]

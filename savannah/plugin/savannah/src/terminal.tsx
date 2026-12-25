@@ -6,7 +6,7 @@ import { setAgent } from "./schema.ts";
 import { useAgents } from "./use-agents.ts";
 import { useSettings } from "./use-settings.ts";
 
-const KEY = onMac ? "⌃⌘T" : onWindows ? "Ctrl+Win+T" : "Ctrl+Super+T";
+const KEY = onMac ? "⌃⌘T" : onWindows ? "Ctrl+Win+A" : "Ctrl+Super+T";
 const terminal = (blind: boolean): Feature[] => [
   ["terminal", "Terminal", `${KEY} opens your AI agents beside the page. ${blind ? "On Windows they can’t see or use the browser yet." : "They see which page you’re on."}`],
 ];

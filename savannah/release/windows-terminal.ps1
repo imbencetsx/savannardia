@@ -61,9 +61,9 @@ try {
         [Win.Keys]::GetWindowThreadProcessId([Win.Keys]::GetForegroundWindow(), [ref]$process) | Out-Null
         $process -eq $browser.Id
     } | Out-Null
-    # Ctrl+Win+T
-    Send-Keys 0x11, 0x5B, 0x54
-    Wait-For 'the terminal after Ctrl+Win+T' 20 $running | Out-Null
+    # Ctrl+Win+A
+    Send-Keys 0x11, 0x5B, 0x41
+    Wait-For 'the terminal after Ctrl+Win+A' 20 $running | Out-Null
     $ids = Wait-For 'the agent' 30 { Get-Content "$npm/node_modules/fake/pids" -ErrorAction SilentlyContinue }
     Start-Sleep 2
     # ver>p
@@ -83,4 +83,4 @@ $left = { !(& $running) -and !(Get-Process -Id ($ids -split ' ') -ErrorAction Si
 Wait-For 'the end of all in the terminal' 15 $left | Out-Null
 Get-Process Ardia -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq (Join-Path $Installed 'Ardia.exe') } | Stop-Process -Force
 Start-Sleep 2
-Write-Host 'Ctrl+Win+T opened the terminal, a shell in it took what was typed, and nothing stayed'
+Write-Host 'Ctrl+Win+A opened the terminal, a shell in it took what was typed, and nothing stayed'

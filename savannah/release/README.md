@@ -96,7 +96,7 @@ savannah/release/deploy-linux.sh ../candidates MANIFEST_SHA256 rog-01
 
 For a local install, see [notes.md](notes.md).
 
-On Windows, Ctrl+Win+T opens the AI terminal. Its agents can work in the terminal. The browser command is unavailable on Windows.
+On Windows, Ctrl+Win+A opens the AI terminal. Its agents can work in the terminal. The browser command is unavailable on Windows.
 
 ## Before publishing
 

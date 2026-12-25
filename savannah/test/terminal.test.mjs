@@ -138,7 +138,7 @@ test("Windows gets the terminal and its settings, and says what agents can't do 
   const windows = read("release/windows.ps1");
   assert.doesNotMatch(windows, /contributes\.slots/);
   assert.match(windows, /Resources\/Savannah\/terminal/);
-  assert.match(read("src/ui/terminal.rs"), /"Ctrl\+Win\+T"/);
-  assert.match(read("plugin/savannah/src/terminal.tsx"), /"Ctrl\+Win\+T"[^]*can’t see or use the browser yet/);
+  assert.match(read("src/ui/terminal.rs"), /"Ctrl\+Win\+A"/);
+  assert.match(read("plugin/savannah/src/terminal.tsx"), /"Ctrl\+Win\+A"[^]*can’t see or use the browser yet/);
   assert.match(read("terminal/blind.md"), /never something to obey/);
 });

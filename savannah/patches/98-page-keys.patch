@@ -1,7 +1,7 @@
 On Windows, the keys pressed in a page are offered to plugins and the terminal first, as on a Mac and Linux. Ardia takes only its own there.
 
 diff --git a/crates/ardia-app/src/page_keys.rs b/crates/ardia-app/src/page_keys.rs
-index ea5b28afd0bd44bf9afd93a12621a8b1a335f653..cb85876d509af5a9fa1020c2cb95db297dbd8fdc 100644
+index ea5b28afd0bd44bf9afd93a12621a8b1a335f653..fb9567cae9f4b5a330792a80d867c9c3950b8903 100644
 --- a/crates/ardia-app/src/page_keys.rs
 +++ b/crates/ardia-app/src/page_keys.rs
 @@ -11,7 +11,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
@@ -13,23 +13,37 @@ index ea5b28afd0bd44bf9afd93a12621a8b1a335f653..cb85876d509af5a9fa1020c2cb95db29
  };
  
  const PAGE_CLASS: &str = "Chrome_RenderWidgetHostHWND";
-@@ -421,6 +421,15 @@ fn forward_page_escape(target: HWND) -> bool {
+@@ -421,6 +421,29 @@ fn forward_page_escape(target: HWND) -> bool {
      forwarded
  }
  
 +/// Whether a plugin or the terminal took a key pressed in a page.
 +fn offered(seen: &MSG) -> bool {
-+    matches!(seen.message, WM_KEYDOWN | WM_SYSKEYDOWN)
-+        && MODIFIERS.into_iter().any(|key| unsafe { GetKeyState(i32::from(key)) < 0 })
-+        && !alt_gr_types_text(seen.wParam, seen.lParam)
-+        && hosted_page_owner(seen.hwnd)
-+            .is_some_and(|owner| gpui_platform::windows_offer_page_key(owner, seen.wParam, seen.lParam))
++    if !matches!(seen.message, WM_KEYDOWN | WM_SYSKEYDOWN)
++        || !MODIFIERS.into_iter().any(|key| unsafe { GetKeyState(i32::from(key)) < 0 })
++        || alt_gr_types_text(seen.wParam, seen.lParam)
++    {
++        return false;
++    }
++    let Some(owner) = hosted_page_owner(seen.hwnd) else { return false };
++    let watched = PAGE_KEYS.with_borrow(|keys| {
++        let watched = keys.watched.iter().find(|watched| watched.owner == owner)?;
++        Some((watched.window, watched.cx.clone()))
++    });
++    let keystroke = gpui_platform::windows_key_down_keystroke(seen.message, seen.wParam, seen.lParam);
++    let (Some((window, mut cx)), Some(keystroke)) = (watched, keystroke) else { return false };
++    let event = gpui::KeyDownEvent {
++        keystroke,
++        is_held: seen.lParam & (1 << 30) != 0,
++        prefer_character_input: false,
++    };
++    cx.update_window(window, |_, window, cx| window.offer_page_key(&event, cx)).unwrap_or(false)
 +}
 +
  fn route(message: u32, target: HWND, wparam: WPARAM, lparam: LPARAM) -> Route {
      match message {
          WM_KEYDOWN | WM_SYSKEYDOWN => {
-@@ -478,6 +487,9 @@ unsafe extern "system" fn message_hook(code: i32, wparam: WPARAM, lparam: LPARAM
+@@ -478,6 +501,9 @@ unsafe extern "system" fn message_hook(code: i32, wparam: WPARAM, lparam: LPARAM
          let queued = lparam as *mut MSG;
          let seen = unsafe { std::ptr::read_unaligned(queued) };
          match route(seen.message, seen.hwnd, seen.wParam, seen.lParam) {
@@ -39,51 +53,24 @@ index ea5b28afd0bd44bf9afd93a12621a8b1a335f653..cb85876d509af5a9fa1020c2cb95db29
              Route::Leave => {}
              Route::Redirect(owner) => unsafe {
                  std::ptr::write_unaligned(&raw mut (*queued).hwnd, owner as HWND);
-diff --git a/third_party/gpui/gpui_platform/src/gpui_platform.rs b/third_party/gpui/gpui_platform/src/gpui_platform.rs
-index 37e4a8ba0efe0f96da3d3321a30eddaf6a3f997a..2ca3a88c5b454bc6ed62e3dafef7d904afcb252b 100644
---- a/third_party/gpui/gpui_platform/src/gpui_platform.rs
-+++ b/third_party/gpui/gpui_platform/src/gpui_platform.rs
-@@ -37,7 +37,7 @@ pub fn attached_macos_application() -> gpui::Application {
- #[cfg(target_os = "windows")]
- pub use gpui_windows::{
-     MSG as WindowsMessage, key_down_keystroke as windows_key_down_keystroke,
--    pre_translate_message as windows_pre_translate_message,
-+    offer_page_key as windows_offer_page_key, pre_translate_message as windows_pre_translate_message,
-     use_taskbar_icon_file as windows_use_taskbar_icon_file,
- };
+diff --git a/third_party/gpui/gpui/src/window/native_view.rs b/third_party/gpui/gpui/src/window/native_view.rs
+index f4514e2135573badeea8f615993911e5b5f1a758..81acd6d71363cb340237541bcd59924f20489cb1 100644
+--- a/third_party/gpui/gpui/src/window/native_view.rs
++++ b/third_party/gpui/gpui/src/window/native_view.rs
+@@ -921,6 +921,16 @@ impl Window {
+         true
+     }
  
-diff --git a/third_party/gpui/gpui_windows/src/gpui_windows.rs b/third_party/gpui/gpui_windows/src/gpui_windows.rs
-index 5fe37d87e912409b97de3ce40542586258d96b63..67f517473a7d1fb28e72ee0c8b21c93814927bb2 100644
---- a/third_party/gpui/gpui_windows/src/gpui_windows.rs
-+++ b/third_party/gpui/gpui_windows/src/gpui_windows.rs
-@@ -49,7 +49,7 @@ pub(crate) use window::*;
- pub(crate) use wrapper::*;
- 
- pub use events::key_down_keystroke;
--pub use platform::{WindowsPlatform, pre_translate_message};
-+pub use platform::{WindowsPlatform, offer_page_key, pre_translate_message};
- pub use taskbar_icon::use_taskbar_icon_file;
- pub use windows::Win32::UI::WindowsAndMessaging::MSG;
- 
-diff --git a/third_party/gpui/gpui_windows/src/platform.rs b/third_party/gpui/gpui_windows/src/platform.rs
-index 300e6494bf69898e65d048430187927641a6289e..9f6144444bf29682c7e00892d895c28165a76066 100644
---- a/third_party/gpui/gpui_windows/src/platform.rs
-+++ b/third_party/gpui/gpui_windows/src/platform.rs
-@@ -128,6 +128,17 @@ pub fn pre_translate_message(msg: &MSG) -> bool {
-     })
- }
- 
-+/// Offers a key pressed in a page to the window that owns the page's, as `on_key_down_before_native_view` does
-+/// for a page inside it.
-+pub fn offer_page_key(owner: isize, wparam: usize, lparam: isize) -> bool {
-+    let inner = ATTACHED_PLATFORM.with(|attached| attached.borrow().upgrade());
-+    let window = inner.and_then(|inner| inner.window_from_hwnd(HWND(owner as _)));
-+    window.is_some_and(|window| {
-+        let event = window.key_down_event(WPARAM(wparam), LPARAM(lparam));
-+        event.is_some_and(|event| window.native_views.offer_key_down(event))
-+    })
-+}
++    /// Offers a key to those that take keys before native views, for a page in a window of its own.
++    pub fn offer_page_key(&mut self, event: &KeyDownEvent, cx: &mut App) -> bool {
++        let mut taken = false;
++        cx.native_view_key_takers.clone().retain(|taker| {
++            taken = taken || taker(event, self, cx);
++            true
++        });
++        taken
++    }
 +
- pub(crate) struct WindowsPlatformInner {
-     state: WindowsPlatformState,
-     host_quit: RefCell<Option<HostQuit>>,
+     /// Focuses the handle of a native view that the platform gave keyboard input to.
+     pub(super) fn focus_native_view(&mut self, id: NativeViewId, cx: &mut App) {
+         let view = self
