@@ -209,7 +209,10 @@ enum Agent: String, CaseIterable {
         return String(decoding: data ?? Data(), as: UTF8.self)
     }
 
-    /// What a program prints in the time it is given. `end` comes twice, and nothing is waited for after
+    /// The most of what a program prints that is kept.
+    private static let mostSaid = 16 << 20
+
+    /// What a program prints in the time it is given, however much there is still to read. `end` comes twice, and nothing is waited for after
     /// it: what a shell starts in the background may keep its output open for good.
     static func run(_ path: String, _ arguments: [String], patience: Double, until end: String? = nil) -> Data {
         let process = Process(), pipe = Pipe()
@@ -226,7 +229,7 @@ enum Agent: String, CaseIterable {
             var ready = pollfd(fd: pipe.fileHandleForReading.fileDescriptor, events: Int16(POLLIN), revents: 0)
             let some = poll(&ready, 1, Int32(max(0, late.timeIntervalSinceNow) * 1000))
             if some < 0, errno == EINTR { continue }
-            guard some > 0 else {
+            guard some > 0, late.timeIntervalSinceNow > 0, output.count < mostSaid else {
                 process.terminate()
                 break
             }

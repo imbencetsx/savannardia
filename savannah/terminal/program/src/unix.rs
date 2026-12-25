@@ -377,6 +377,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_program_that_never_stops_talking_has_no_more_time_or_room() {
+        let began = Instant::now();
+        let said = output(Command::new("yes"), Duration::from_secs(1), None);
+        assert!(!said.is_empty() && said.len() < 32 << 20);
+        assert!(began.elapsed() < Duration::from_secs(4));
+    }
+
+    #[test]
     fn a_shell_that_leaves_something_running_isnt_waited_for() {
         let began = Instant::now();
         let mut shell = Command::new("/bin/sh");

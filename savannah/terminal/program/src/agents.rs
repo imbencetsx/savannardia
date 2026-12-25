@@ -93,14 +93,17 @@ impl Found {
     }
 }
 
-/// What a program prints in the time it is given. `end` comes twice, and nothing is waited for after
+/// The most of what a program prints that is kept.
+const MOST_SAID: usize = 16 << 20;
+
+/// What a program prints in the time it is given, however much there is still to read. `end` comes twice, and nothing is waited for after
 /// it: what a shell starts in the background may keep its output open for good.
 pub fn output(mut program: Command, patience: Duration, end: Option<&[u8]>) -> Vec<u8> {
     program.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
     system::alone(&mut program);
     let Ok(mut child) = program.spawn() else { return Vec::new() };
     let Some(mut said) = child.stdout.take() else { return Vec::new() };
-    let (send, receive) = std::sync::mpsc::channel::<Vec<u8>>();
+    let (send, receive) = std::sync::mpsc::sync_channel::<Vec<u8>>(16);
     std::thread::spawn(move || {
         let mut part = [0; 8192];
         while let Ok(read @ 1..) = said.read(&mut part) {
@@ -111,14 +114,17 @@ pub fn output(mut program: Command, patience: Duration, end: Option<&[u8]>) -> V
     });
     let late = std::time::Instant::now() + patience;
     let mut output = Vec::new();
-    while let Ok(more) = receive.recv_timeout(late.saturating_duration_since(std::time::Instant::now())) {
+    let over = |output: &Vec<u8>| std::time::Instant::now() >= late || output.len() >= MOST_SAID;
+    while !over(&output)
+        && let Ok(more) = receive.recv_timeout(late.saturating_duration_since(std::time::Instant::now()))
+    {
         output.extend(more);
         let times = |end: &[u8]| output.windows(end.len()).filter(|part| *part == end).count();
         if end.is_some_and(|end| times(end) >= 2) {
             break;
         }
     }
-    if !matches!(child.try_wait(), Ok(Some(_))) && std::time::Instant::now() >= late {
+    if !matches!(child.try_wait(), Ok(Some(_))) && over(&output) {
         system::stop(&mut child);
     }
     std::thread::spawn(move || child.wait());

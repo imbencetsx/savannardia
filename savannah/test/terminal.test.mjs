@@ -169,6 +169,10 @@ test("an agent is found, asked and locked on the Mac as on the others", { skip: 
     const began = Date.now();
     assert.equal(check(["run"]).stdout, "said\n");
     assert.ok(Date.now() - began < 10_000);
+    // One that never stops talking has no more time than another, and no more room.
+    const flood = check(["flood"]);
+    assert.equal(flood.status, 0, "it was waited for without end");
+    assert.ok(Number(flood.stdout) > 0 && Number(flood.stdout) < 32 << 20, flood.stdout);
 
     const place = join(folder, "Bence's own $HOME", "it");
     script(place, 'echo "started $1"');
