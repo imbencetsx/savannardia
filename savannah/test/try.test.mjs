@@ -15,12 +15,13 @@ test("the address of a test machine opens only with the key that asked for it", 
   for (const wrong of ["", "toke", "Token"]) assert.ok(!same(wrong, "token"));
 });
 
-test("a try uses this commit's build, then this branch's newest, then main's", () => {
+test("a try uses this commit's build, then this branch's newest, then one it was made from, then main's", () => {
   const main = artifact("m", "main", "2026-01-09");
   const older = artifact("b1", "mine", "2026-01-02"), newer = artifact("b2", "mine", "2026-01-03");
   assert.equal(pick([main, older, newer], "b1", "mine"), older);
   assert.equal(pick([main, older, newer], "zz", "mine"), newer);
   assert.equal(pick([main, older], "zz", "other"), main);
+  assert.equal(pick([main, older], "zz", "other", (sha) => sha === "b1"), older);
   assert.equal(pick([artifact("b1", "mine", "2026-01-02", { expired: true })], "b1", "mine"), undefined);
   const fork = artifact("b1", "mine", "2026-01-02");
   fork.workflow_run.head_repository_id = 2;

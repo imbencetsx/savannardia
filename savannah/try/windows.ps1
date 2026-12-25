@@ -17,6 +17,12 @@ foreach ($entry in @{ LoopbackOnly = 1; AllowLoopback = 1; UseVncAuthentication 
 }
 try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { Write-Host "The screen stays at its own size: $_" }
 
+# Without a graphics card Windows 11 leaves out round corners and blur, so this machine wouldn't look like a PC.
+New-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\Dwm' ForceEffectMode -Value 2 -PropertyType DWord -Force | Out-Null
+New-ItemProperty 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Themes\Personalize' EnableTransparency -Value 1 -PropertyType DWord -Force | Out-Null
+Get-Process dwm | Stop-Process -Force
+Start-Sleep 3
+
 $setup = Start-Process "$work/package/savannardia-windows-x64.exe" -Wait -PassThru -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
 if ($setup.ExitCode) { throw "Install failed: $($setup.ExitCode)" }
 $data = New-Item -ItemType Directory "$env:LOCALAPPDATA/savannardia" -Force
