@@ -15,14 +15,17 @@ use futures::StreamExt as _;
 use futures::channel::mpsc::{UnboundedSender, unbounded};
 use gpui::{
     AnyElement, App, Div, DragMoveEvent, Focusable as _, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, Pixels, Point, Stateful, StatefulInteractiveElement, Styled, Window, div, prelude::*,
+    ParentElement, Pixels, Point, ScrollHandle, Stateful, StatefulInteractiveElement, Styled, Window, div,
+    prelude::*,
 };
 
 use super::bar::{glass_button, glassy};
 use crate::host::{NativeMenuItem, UiHost};
 use crate::look::Palette;
+use crate::primitives::a11y::Accessible;
 use crate::primitives::controls::{CloseButton, EmptyDrag, IconButton};
 use crate::primitives::icons::Icon;
+use crate::primitives::theme_bridge::mac_traffic_lights_end;
 use crate::primitives::tokens::typography::TextRole;
 use crate::scale::px;
 use crate::window::chrome::Chrome;
@@ -34,6 +37,8 @@ mod boxes;
 #[cfg(any(not(target_os = "macos"), test))]
 #[cfg_attr(target_os = "macos", allow(dead_code))]
 mod grid;
+#[cfg(all(test, target_os = "macos"))]
+mod laws;
 #[cfg(target_os = "macos")]
 mod native;
 
@@ -64,6 +69,7 @@ const AGENTS: [(&str, &str); 4] = [
 ];
 const HEADER: f32 = 44.0;
 const BUTTON: f32 = 28.0;
+const EDGE: f32 = 10.0;
 const START_WIDTH: f32 = 190.0;
 const MENU_WIDTH: f32 = 150.0;
 const MENU_ROW: f32 = 30.0;
@@ -110,6 +116,9 @@ struct Shown {
     grabbed: f32,
     /// The agent whose menu is open, and where, if the system has no menus to show it in.
     menu: Option<(usize, Point<Pixels>)>,
+    /// How far the row of agents is scrolled, and for which of them in how much room it was.
+    agents: ScrollHandle,
+    in_sight: Option<(usize, f32)>,
 }
 
 thread_local! {
@@ -123,7 +132,16 @@ pub fn connect(terminal: Terminal) {
     let _ = TERMINAL.set(terminal);
 }
 
+/// Ardia's own tests share the program with ours, and have none.
+fn terminal() -> Option<&'static Terminal> {
+    TERMINAL.get().filter(|_| !cfg!(test) || on())
+}
+
 fn on() -> bool {
+    #[cfg(all(test, target_os = "macos"))]
+    if laws::on() {
+        return true;
+    }
     super::on(|savannah| savannah.terminal)
 }
 
@@ -196,8 +214,11 @@ fn listen(terminal: &Terminal, cx: &mut App) {
 /// Takes the terminal's room off the page's in the window it is open in, and
 /// gives that room. The page's own layout is told of it as of any dock.
 pub fn reserve(layout: &mut ChromeLayout, page_full: bool, window: &Window, cx: &mut App) -> Option<Rect> {
-    let terminal = TERMINAL.get()?;
-    listen(terminal, cx);
+    let terminal = terminal()?;
+    // It is one for the program, and each test has its own main thread.
+    if !cfg!(test) {
+        listen(terminal, cx);
+    }
     if !on() {
         if STARTED.swap(false, Ordering::Relaxed) {
             OPEN_IN.store(0, Ordering::Relaxed);
@@ -236,12 +257,27 @@ fn room(layout: &mut ChromeLayout, width: f32) -> Option<Rect> {
     let right = !layout.trailing;
     let sizes = if right { [0.0, width, 0.0, 0.0] } else { [width, 0.0, 0.0, 0.0] };
     let ([on_left, on_right, ..], _) = layout.reserve_docks_and_side_panels(sizes, 0.0);
-    if right { on_right } else { on_left }
+    let room = if right { on_right } else { on_left }?;
+    // The Mac's lights are in our row then, not in Ardia's toolbar.
+    if let Some(lights) = layout.lights.as_mut().filter(|lights| holds(room, **lights)) {
+        lights[1] = room.y + HEADER / 2.0;
+    }
+    Some(room)
+}
+
+fn holds(room: Rect, [x, y]: [f32; 2]) -> bool {
+    (room.x..room.right()).contains(&x) && (room.y..room.bottom()).contains(&y)
+}
+
+/// Where the row of agents starts: after the Mac's lights when they are in it.
+fn row_start(lights: Option<[f32; 2]>, room: Rect) -> f32 {
+    let lights = lights.filter(|lights| holds(room, *lights));
+    lights.map_or(EDGE, |[x, _]| (mac_traffic_lights_end(x, EDGE) - room.x).max(EDGE))
 }
 
 /// Whether the terminal has just gone from this window with the keyboard, which the page then gets back.
 pub fn left(room: Option<Rect>, window: &Window, cx: &App) -> bool {
-    let Some(terminal) = TERMINAL.get().filter(|_| room.is_none()) else {
+    let Some(terminal) = terminal().filter(|_| room.is_none()) else {
         return false;
     };
     SHOWN.with_borrow(|shown| shown.view.is_some()) && {
@@ -310,15 +346,22 @@ impl Mine {
 fn mine(c: &Chrome) -> Mine {
     let profile = c.window.profile_id.suggestion_source();
     let settings = super::get();
+    #[cfg(all(test, target_os = "macos"))]
+    if laws::on() {
+        let all = AGENTS.map(|(name, _)| name.to_owned());
+        return Mine::of(profile.as_str(), &all, INSTALLED.load(Ordering::Relaxed));
+    }
     let chosen = settings.terminal_agents.get(profile.as_str());
     Mine::of(profile.as_str(), chosen.map_or(&[], Vec::as_slice), INSTALLED.load(Ordering::Relaxed))
 }
 
 /// The card, in the room `reserve` gave.
 pub fn card(c: &Chrome, room: Rect, window: &mut Window, cx: &mut App) -> Option<AnyElement> {
-    let terminal = TERMINAL.get()?;
+    let terminal = terminal()?;
     let view = view(terminal, window, cx)?;
     let p = c.p;
+    #[cfg(all(test, target_os = "macos"))]
+    laws::lights(c.layout.lights);
     act(LOOK, i32::from(c.look.dark), rgb(p.card));
     terminal.dress(&view, c, window, cx);
     let radius = c.layout.frame.radius;
@@ -353,6 +396,7 @@ pub fn card(c: &Chrome, room: Rect, window: &mut Window, cx: &mut App) -> Option
     Some(
         div()
             .id("savannah-terminal")
+            .debug_selector(|| "savannah-terminal".into())
             // Ardia drags the window by what is beside the page, which this is over.
             .occlude()
             .absolute()
@@ -366,7 +410,7 @@ pub fn card(c: &Chrome, room: Rect, window: &mut Window, cx: &mut App) -> Option
             .flex()
             .flex_col()
             .children(surface)
-            .child(header(c, &mine, picked))
+            .child(header(c, &mine, picked, room))
             .children(BLIND.load(Ordering::Relaxed).then(|| {
                 let note = TextRole::Supporting.apply(div()).flex_none().px(px(14.0)).pb(px(6.0));
                 note.text_color(p.text_secondary).child(BLIND_NOTE)
@@ -384,9 +428,19 @@ fn rgb(colour: gpui::Hsla) -> i32 {
     part(colour.r) << 16 | part(colour.g) << 8 | part(colour.b)
 }
 
-fn header(c: &Chrome, mine: &Mine, picked: Option<usize>) -> AnyElement {
+fn header(c: &Chrome, mine: &Mine, picked: Option<usize>, room: Rect) -> AnyElement {
     let p = c.p;
     let running = RUNNING.load(Ordering::Relaxed);
+    let start = row_start(c.layout.lights, room);
+    let agents = SHOWN.with_borrow_mut(|shown| {
+        let in_sight = picked.map(|picked| (picked, room.w - start));
+        if std::mem::replace(&mut shown.in_sight, in_sight) != in_sight
+            && let Some(at) = mine.agents.iter().position(|agent| Some(*agent) == picked)
+        {
+            shown.agents.scroll_to_item(at);
+        }
+        shown.agents.clone()
+    });
     div()
         .when(cfg!(target_os = "macos"), |header| header.occlude())
         .h(px(HEADER))
@@ -394,12 +448,16 @@ fn header(c: &Chrome, mine: &Mine, picked: Option<usize>) -> AnyElement {
         .flex()
         .items_center()
         .gap(px(6.0))
-        .px(px(10.0))
+        .pl(px(start))
+        .pr(px(EDGE))
         .child(
             div()
+                .id("terminal-agents")
+                .debug_selector(|| "terminal-agents".into())
                 .flex_1()
                 .min_w_0()
-                .overflow_hidden()
+                .overflow_x_scroll()
+                .track_scroll(&agents)
                 .flex()
                 .items_center()
                 .gap(px(6.0))
@@ -409,7 +467,7 @@ fn header(c: &Chrome, mine: &Mine, picked: Option<usize>) -> AnyElement {
                     let quiet = running & 1 << index == 0;
                     let name = name.split(' ').next().unwrap_or(name);
                     let label = button(name, p, None).when(quiet, |label| label.text_color(p.text_secondary));
-                    let label = label.id(name).on_click(move |_, _, _| pick(&profile, index));
+                    let label = label.id(name).a11y_button(name).on_click(move |_, _, _| pick(&profile, index));
                     agent_button(c, id, with_menu(c, label, index), Some(index) == picked)
                 })),
         )
@@ -527,7 +585,8 @@ fn agent_button(c: &Chrome, id: &'static str, label: Stateful<Div>, main: bool) 
     }
     let ink = c.p.text;
     let (fill, hover) = if main { (0.12, 0.16) } else { (0.05, 0.1) };
-    label.rounded_full().bg(ink.opacity(fill)).hover(move |label| label.bg(ink.opacity(hover))).into_any_element()
+    let label = label.flex_none().rounded_full().bg(ink.opacity(fill));
+    label.hover(move |label| label.bg(ink.opacity(hover))).into_any_element()
 }
 
 /// Starts or shows an agent, which its profile has from then on.
@@ -654,6 +713,8 @@ mod tests {
 
     #[test]
     fn closed_while_its_edge_is_dragged_it_has_the_width_in_the_settings_again() {
+        #[cfg(target_os = "macos")]
+        let _alone = super::laws::alone();
         SHOWN.with_borrow_mut(|shown| shown.dragged = Some(1.0));
         assert_eq!(width(), 1.0);
         toggle(0);
