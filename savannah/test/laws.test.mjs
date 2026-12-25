@@ -129,7 +129,6 @@ test("unsafe code is only where another language is called", () => {
   const known = [
     "src/terminal.rs",
     "src/ui/terminal/native.rs",
-    "src/windows_page.rs",
     "terminal/program/src/main.rs",
     "terminal/program/src/session.rs",
     "terminal/program/src/terminal.rs",
