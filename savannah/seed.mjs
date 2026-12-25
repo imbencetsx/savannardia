@@ -104,7 +104,8 @@ export function seed(fromRepo, toRepo) {
     const copy = spawnSync("cp", ["-cRp", ...there, work], { encoding: "utf8" });
     if (copy.status !== 0) throw new Error(copy.stderr.trim().split("\n")[0]);
     const again = holding(work, fs.realpathSync(fromRepo));
-    for (const unit of again) fs.rmSync(path.join(unit, "fingerprint"), { recursive: true, force: true });
+    // All of it: by what is left, cargo would take the units that use it for ready, and only make them in the build after.
+    for (const unit of again) fs.rmSync(unit, { recursive: true, force: true });
 
     const [a, b] = [from, to].map((dir) => git(dir, "rev-parse", "HEAD")[0].trim());
     const other = new Set([

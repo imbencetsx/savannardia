@@ -65,6 +65,7 @@ test("a new folder keeps the date of what is the same, and nothing that differs 
   for (const file of ["build/tree/src/patched.rs", "build/tree/src/edited.rs", "build/tree/src", "savannah/src/differs.rs"]) assert.ok(dated(path.join(to, file)) >= start, file);
   const made = (name) => fs.existsSync(path.join(tree, "target/dev-fast/build", name, "0123456789abcdef/fingerprint/lib"));
   assert.deepEqual(["ours", "script", "own", "registry", "plain"].map(made), [false, false, true, true, true]);
+  assert.equal(fs.existsSync(path.join(tree, "target/dev-fast/build/script/0123456789abcdef/run/stdout")), false);
   assert.equal(fs.existsSync(path.join(tree, "target/debug")), false);
   assert.equal(fs.existsSync(path.join(from, "build/tree/target/dev-fast/build/ours/0123456789abcdef/fingerprint/lib")), true);
   assert.equal(fs.readFileSync(path.join(to, "build/cli/1.0/bin/ardia"), "utf8"), "command");
