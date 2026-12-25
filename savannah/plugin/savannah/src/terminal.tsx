@@ -1,12 +1,16 @@
 import type { ViewContext } from "ardia/ui";
 import { Group, Row, useControls } from "./controls.tsx";
 import { useFeatures, type Feature } from "./features.tsx";
+import { onMac } from "./platform.ts";
 import { setAgent } from "./schema.ts";
 import { useAgents } from "./use-agents.ts";
 import { useSettings } from "./use-settings.ts";
 
 const TERMINAL: Feature[] = [
-  ["terminal", "Terminal", "⌃⌘T opens your AI agents beside the page. They see which page you’re on."],
+  ["terminal", "Terminal", `${onMac ? "⌃⌘T" : "Ctrl+Super+T"} opens your AI agents beside the page. They see which page you’re on.`],
+];
+const ASKING: Feature[] = [
+  ["terminalNeverAsks", "Never ask", "Agents use this browser, with your logins, and files in their own folder without asking you. A page could trick one, so turn it off before you use them on sites you don’t trust. Counts from an agent’s next start."],
 ];
 
 export default function Terminal(_props: {}, cx: ViewContext<{}>) {
@@ -30,6 +34,7 @@ export default function Terminal(_props: {}, cx: ViewContext<{}>) {
             />
           </Row>
         ))}
+        {rows(ASKING)}
         {slider("terminalWidth", "Terminal width", "You can also drag its edge.")}
       </Group>
     </div>

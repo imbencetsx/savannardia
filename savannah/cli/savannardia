@@ -4,17 +4,29 @@
 #   savannardia mcp install|uninstall|status [--client claude|codex]
 set -eu
 
-support="$HOME/Library/Application Support"
-data="${ARDIA_DATA_DIR:-$support/com.imbencetsx.savannardia}"
+if [ "$(uname)" = Linux ]; then
+  support="${XDG_DATA_HOME:-$HOME/.local/share}" ours=savannardia ardias=ardia-gpui me=/usr/local/bin/savannardia
+else
+  support="$HOME/Library/Application Support" ours=com.imbencetsx.savannardia ardias=Ardia me="$HOME/.local/bin/savannardia"
+fi
+data="${ARDIA_DATA_DIR:-$support/$ours}"
+
+# The same command with our patch (still-shots.patch), where this app has it: for pages, and until Ardia's is installed.
+own="$(dirname "$(readlink "$0" || printf '%s' "$0")")/command/bin/ardia"
 
 cli=
-for home in "$data" "$support/com.imbencetsx.savannardia" "$support/Ardia"; do
+for home in "$data" "$support/$ours" "$support/$ardias"; do
   if [ -x "$home/ProgramsV3/cli/current/bin/ardia" ]; then cli="$home/ProgramsV3/cli/current/bin/ardia"; break; fi
 done
+[ -n "$cli" ] || [ ! -x "$own" ] || cli="$own"
 if [ -z "$cli" ]; then
   echo "savannardia: the command isn't there yet. In [savannardia], open Settings > Plugins and install Command Line." >&2
   exit 1
 fi
+
+case "${1:-}" in
+  mcp | browse | repl) [ ! -x "$own" ] || cli="$own" ;;
+esac
 
 # Ardia's installer would name the server "ardia" and start it for Ardia, so each client adds this one itself.
 mcp_client() {
@@ -35,7 +47,7 @@ mcp_client() {
 if [ "${1:-}" = mcp ]; then
   case "${2:-}" in
     install | uninstall | status)
-      self="$HOME/.local/bin/savannardia"
+      self="$me"
       only=
       case "${3:-}" in
         '') ;;

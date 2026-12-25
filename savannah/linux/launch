@@ -1,0 +1,14 @@
+#!/bin/sh
+# Stands where Ardia's own launcher does (now ardia-launch-base beside it), and names our data folder,
+# as both the engine and `FOLDER` in savannah/src/app.rs need it. A test names one of its own.
+here=$(dirname "$(readlink -f "$0")")
+own=
+[ -z "${ARDIA_DATA_DIR:-}" ] || own=1
+for argument; do
+  case "$argument" in
+    --) break ;;
+    --data-dir | --data-dir=*) own=1 ;;
+  esac
+done
+[ -n "$own" ] || set -- "--data-dir=${XDG_DATA_HOME:-$HOME/.local/share}/savannardia" "$@"
+exec "$here/ardia-launch-base" "$@"

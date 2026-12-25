@@ -1,22 +1,26 @@
-# Ours, and the only workflow of this fork that is on: Ardia's own need its paid runners.
-# Everything here runs on GitHub's standard runners, which are free for a public repo.
-# Each run first merges the newest Ardia release, on its own copy: what it checks is the next
-# ./savannah.sh update. If that will need a hand, GitHub mails you which patch, before you start it.
+# Pushes and manual builds test the exact checkout. Daily builds preview the next merge.
 name: Savannah
+run-name: ${{ inputs.try && format('Try {0} ({1})', inputs.try, inputs.id) || '' }}
 
 on:
   push:
-    branches: [main]
-    paths: ["savannah/**", savannah.sh, .github/workflows/savannah.yml, version.env]
+    branches: [main, "savannah/**"]
   schedule:
     - cron: "23 5 * * *"
   workflow_dispatch:
+    # Leave these empty to build and test. ./savannah.sh try fills them in.
+    inputs:
+      try: { description: "Used by ./savannah.sh try", type: string }
+      build: { description: "Used by ./savannah.sh try", type: string }
+      minutes: { description: "Used by ./savannah.sh try", type: string }
+      key: { description: "Used by ./savannah.sh try", type: string }
+      id: { description: "Used by ./savannah.sh try", type: string }
 
 permissions:
   contents: read
 
 concurrency:
-  group: savannah
+  group: savannah-${{ github.ref }}-${{ github.event_name }}-${{ inputs.try }}
   cancel-in-progress: true
 
 env:
@@ -26,7 +30,54 @@ env:
   GIT_COMMITTER_EMAIL: savannah@localhost
 
 jobs:
+  # Installs the build from an earlier run and shows its desktop to the Mac that asked. Builds nothing.
+  try:
+    if: inputs.try == 'windows' || inputs.try == 'linux'
+    runs-on: ${{ inputs.try == 'windows' && 'windows-2025' || 'ubuntu-24.04' }}
+    timeout-minutes: 150
+    permissions:
+      contents: read
+      actions: read
+    env:
+      TRY_WORK: ${{ github.workspace }}/try-work
+      TRY_KEY: ${{ inputs.key }}
+      TRY_MINUTES: ${{ inputs.minutes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          filter: blob:none
+          sparse-checkout: savannah/try
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: tested-${{ inputs.try }}
+          run-id: ${{ inputs.build }}
+          github-token: ${{ github.token }}
+          path: try-work/package
+      - run: npm install --prefix try-work --ignore-scripts --no-audit --no-fund @novnc/novnc@1.7.0 ws@8.18.3
+      - if: inputs.try == 'linux'
+        timeout-minutes: 10
+        run: bash savannah/try/linux.sh
+      - if: inputs.try == 'windows'
+        timeout-minutes: 10
+        run: ./savannah/try/windows.ps1
+      - name: Put the screen behind an address only that Mac can read
+        timeout-minutes: 5
+        run: node savannah/try/serve.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: address
+          path: try-work/address
+          if-no-files-found: error
+          retention-days: 1
+      - name: Stay open
+        run: node -e "setTimeout(() => {}, Math.min(120, Math.max(5, Number(process.env.TRY_MINUTES) || 30)) * 60000)"
+
   patches:
+    if: ${{ !inputs.try }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     outputs:
@@ -40,11 +91,18 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: 24
-      - name: The newest Ardia merges and takes every patch
+      - name: Check the Ardia tag and every patch
         id: sync
         run: |
           before="$(git rev-parse HEAD)"
-          ./savannah.sh sync
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+            ./savannah.sh sync
+          else
+            git remote add upstream https://github.com/ardia-browser/ardia.git
+            git fetch --quiet upstream main --tags
+            version=$(sed -n 's/^ARDIA_VERSION=//p' version.env)
+            git merge-base --is-ancestor "v$version" HEAD
+          fi
           ./savannah.sh check
           [[ "$(git rev-parse HEAD)" == "$before" ]] || echo merged=yes >>"$GITHUB_OUTPUT"
       - run: ./savannah.sh test
@@ -53,22 +111,117 @@ jobs:
         continue-on-error: true
         run: ./savannah.sh check upstream/main
 
-  compile:
+  desktop:
     needs: patches
-    # A daily run with no new release has nothing that wasn't compiled when it was pushed.
     if: github.event_name != 'schedule' || needs.patches.outputs.merged == 'yes'
-    runs-on: macos-26
-    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            platform: linux
+          - os: windows-2025
+            platform: windows
+          - os: macos-26
+            platform: macos
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
     steps:
+      - name: Keep source files byte-identical on Windows
+        if: runner.os == 'Windows'
+        run: |
+          git config --global core.autocrlf false
+          git config --global core.symlinks false
+          git config --global core.longpaths true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
           filter: blob:none
           persist-credentials: false
-      - run: ./savannah.sh sync
-      - run: ./savannah.sh compile
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+      - name: Prepare the patch stack
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then ./savannah.sh sync; fi
+          ./savannah.sh tree
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            build/ghostty/library-*
+            build/tree/apps/browser/build-ardiacore/prebuilt-linux-x86_64
+            ~/Library/Caches/ardia-engines
+          key: savannah-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'savannah/linux/terminal.sh', 'savannah/terminal/build.sh', 'version.env') }}
+          restore-keys: savannah-${{ runner.os }}-${{ runner.arch }}-
+      - if: runner.os != 'Windows'
+        run: npm install --global bun@1.3.14
+      - if: runner.os == 'Linux'
+        name: Install Linux build and runtime dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential libxcb1-dev libx11-dev libx11-xcb-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libfontconfig-dev libfreetype-dev libasound2-dev libssl-dev lld mold zstd xvfb xauth dbus-x11 libgtk-3-0t64 libnss3 libgbm1 libxss1
+      - if: runner.os == 'Linux'
+        name: Build, test the terminal, install the archive and launch on X11
+        run: dbus-run-session -- xvfb-run -a bash savannah/release/unix.sh
+      - if: runner.os == 'macOS'
+        name: Test native code, sign and launch the Mac build
+        run: |
+          ./savannah.sh test --rust
+          bash savannah/release/unix.sh
+      - if: runner.os == 'Windows'
+        uses: ./.github/actions/ubo
+        with:
+          out_dir: ${{ runner.temp }}/gpui-ubo
+      - if: runner.os == 'Windows'
+        name: Build, check DLLs, install and load a local page
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./savannah/release/windows.ps1
+      - if: failure() && runner.os != 'Windows'
+        run: tail -100 build/build.log || true
+      - if: runner.os != 'macOS' && github.event_name != 'schedule'
+        name: Save tested package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: tested-${{ matrix.platform }}
+          path: dist/savannardia-*
+          if-no-files-found: error
+          # ./savannah.sh try opens these.
+          retention-days: 30
+
+  candidates:
+    name: Verify release candidates
+    needs: [patches, desktop]
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: tested-*
+          merge-multiple: true
+          path: candidates
+      - name: Bind both installers to the tested commit
+        run: |
+          python3 savannah/release/verify.py candidates --record
+          python3 savannah/release/verify.py candidates >> "$GITHUB_STEP_SUMMARY"
+          sha256sum candidates/SHA256.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: savannardia-${{ github.sha }}
+          path: candidates/
+          if-no-files-found: error
+          retention-days: 30
 
   quiet:
+    if: github.ref == 'refs/heads/main' && !inputs.try
     # Workflows that come in with a new Ardia start out on. This turns them off again.
     runs-on: ubuntu-latest
     timeout-minutes: 5

@@ -20,12 +20,18 @@ globalThis.savannahModel = (() => {
     linux64: ["X11; Linux x86_64", "Linux x86_64", "Linux", "6.6.0", "X11"],
     macos64: ["Macintosh; Intel Mac OS X 10_15_7", "MacIntel", "macOS", "14.5.0", "Macintosh"],
   };
+  // True in the worker only: a page learns it as a flag, since its own answer may be changed already.
+  const onLinux = !!globalThis.navigator?.platform?.startsWith("Linux");
+  const onWindows = !!globalThis.navigator?.platform?.startsWith("Win");
   function normalize(input = {}) {
     const features = {};
     for (const [name, fallback] of Object.entries(defaults)) {
       const value = input.features?.[name];
       features[name] = typeof value === "boolean" ? value : fallback;
     }
+    features.onLinux = onLinux;
+    features.onWindows = onWindows;
+    features.shareAsTab = (onLinux || onWindows) && input.shareAs === "tab";
     const sites = [];
     for (const site of Array.isArray(input.sites) ? input.sites : []) {
       const host = String(site?.host ?? "")
@@ -68,7 +74,7 @@ globalThis.savannahModel = (() => {
     }
   }
   function options({ features, platform, browser }, major) {
-    if (!features.osPlatform) platform = "macos64";
+    if (!features.osPlatform) platform = features.onLinux ? "linux64" : features.onWindows ? "win64" : "macos64";
     if (!features.browserIdentity) browser = "chrome";
     const [token, nav, uadPlatform, platformVersion, os] = platforms[platform];
     const fullVersion = major + ".0.0.0";

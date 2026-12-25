@@ -35,6 +35,9 @@ nothing else. Hook inside a small, old function, not in a list of modules, setti
 in `savannah/src`, follow the renamed API there. If Ardia now does the same thing itself, delete
 our patch and file.
 
+The whole procedure, with going back and dropping a feature, is the `maintain` skill:
+`savannah/skills/maintain/SKILL.md` (`.agents/skills/maintain` links to it).
+
 ## Settings
 
 One file, `<data>/savannah.json`. Native code reads it through `ardia_theme::savannah::get()`; the

@@ -9,8 +9,9 @@
 #   ./savannah.sh sync [REF]      merge the newest Ardia release (or REF, e.g. upstream/main)
 #   ./savannah.sh check [REF]     do the patches still apply (on REF, before merging it)?
 #   ./savannah.sh build [--fast]  build the app into build/ (--fast: quick, unoptimised)
-#   ./savannah.sh install         put the built app in /Applications
+#   ./savannah.sh install         put the built app in /Applications (Linux: /opt/savannardia)
 #   ./savannah.sh run             open the built app hidden, on a scratch profile (stop: quit it)
+#   ./savannah.sh try windows     use the Windows build from this Mac, on a free GitHub machine (or: linux, stop)
 #   ./savannah.sh compile         only see whether it all still compiles (what CI does)
 #   ./savannah.sh test [--rust]   the plugin's and the tool's own tests (--rust: our Rust's too)
 #
@@ -248,8 +249,13 @@ cmd_build() {
   if [[ "${1:-}" == --fast ]]; then flags=(--dev-fast); kind=fast; fi
   if running "$app" >/dev/null; then fail "the last build is still open: ./savannah.sh stop"; fi
   if edited; then say "building build/tree as it stands, with edits that aren't in a patch yet"; else cmd_tree; fi
-  say "building ($kind); the whole log is build/build.log"
-  if ! (cd "$tree" && ARDIACORE_ENGINE_COMMIT="$(upstream_base)" scripts/build-gpui-macos.sh "${flags[@]}" --out "$out") >"$root/build/build.log" 2>&1; then
+  # Ardia's local build uses the Cargo version. Follow its release archive for both the binary and the Mac bundle.
+  local version build_number
+  version="$(sed -n 's/^ARDIA_VERSION=//p' "$tree/version.env")"
+  build_number="$(sed -n 's/^ARDIA_BUILD=//p' "$tree/version.env")"
+  [[ -n "$version" && -n "$build_number" ]] || fail "missing Ardia version or build number in version.env"
+  say "building $version ($kind); the whole log is build/build.log"
+  if ! (cd "$tree" && ARDIA_RELEASE_VERSION="$version" ARDIACORE_ENGINE_COMMIT="$(upstream_base)" scripts/build-gpui-macos.sh "${flags[@]}" --out "$out") >"$root/build/build.log" 2>&1; then
     grep -E -A6 '^(error|build-gpui-macos: )' "$root/build/build.log" | head -60 >&2 || tail -20 "$root/build/build.log" >&2
     fail "the build failed (above). savannah/src is ours; Ardia's side is build/tree"
   fi
@@ -261,6 +267,8 @@ cmd_build() {
   plutil -replace CFBundleIdentifier -string "$bundle_id" "$plist"
   plutil -replace CFBundleName -string "$app_name" "$plist"
   plutil -replace CFBundleDisplayName -string "$app_name" "$plist"
+  plutil -replace CFBundleShortVersionString -string "$version" "$plist"
+  plutil -replace CFBundleVersion -string "$build_number" "$plist"
   # Ardia's updater would put Ardia back over this app. Without a feed it stays off.
   local key
   for key in SUFeedURL SUPublicEDKey SUEnableAutomaticChecks SUAutomaticallyUpdate; do
@@ -269,6 +277,7 @@ cmd_build() {
   plutil -replace SavannahCommit -string "$(git rev-parse --short HEAD)" "$plist"
   plugin_into "$app/Contents/Resources/Savannah/plugin"
   cp savannah/cli/savannardia "$app/Contents/Resources/Savannah/savannardia"
+  savannah/cli/build.sh "$tree" "$root/build/cli" "$app/Contents/Resources/Savannah/command"
   identity="$(signing_identity)"
   SAVANNAH_IDENTITY="${identity:--}" savannah/terminal/build.sh "$app/Contents/Helpers/Terminal.app" 2>>"$root/build/build.log" || fail "the terminal didn't build: build/build.log"
   codesign --force --sign "${identity:--}" --entitlements "$tree/crates/ardia-app/resources/Ardia.entitlements" "$app" 2>/dev/null
@@ -280,7 +289,7 @@ cmd_build() {
 running() {
   ps -axo pid=,command= | at="$1/Contents/MacOS/" awk '
     { pid = $1; sub(/^ *[0-9]+ +/, "") }
-    index($0, ENVIRON["at"]) == 1 { print pid; found = 1 }
+    index(tolower($0), tolower(ENVIRON["at"])) == 1 { print pid; found = 1 }
     END { exit !found }'
 }
 
@@ -322,6 +331,8 @@ cmd_update() {
   cmd_install
 }
 
+cmd_try() { node "$root/savannah/try/open.mjs" "$@"; }
+
 # Without Apple's Metal compiler, the app would compile its shaders as it starts. For a check that's the same.
 cmd_compile() {
   local shaders=()
@@ -347,7 +358,7 @@ cmd_status() {
   local base; base="$(upstream_base)"
   say "Ardia     $(git show "$base:version.env" | sed -n 's/ARDIA_VERSION=//p') ($(git log -1 --format='%h, %cd' --date=short "$base"))"
   say "newest    $(newest_release || true)"
-  if [[ -d "/Applications/$app_name.app" ]]; then
+  if [[ -n "$(installed_commit)" ]]; then
     say "installed $(installed_commit) (here: $(git rev-parse --short HEAD))"
   else
     say "installed no"
@@ -376,11 +387,13 @@ cmd_replay() {
   done
 }
 
+if [[ "$(uname)" == Linux && -f savannah/linux/commands.sh ]]; then . savannah/linux/commands.sh; fi
+
 main() {
   local command="${1:-status}"
   [[ $# -eq 0 ]] || shift
   case "$command" in
-    tree | check | save | fix | sync | compile | build | install | run | stop | update | test | status | replay) "cmd_$command" "$@" ;;
+    tree | check | save | fix | sync | compile | build | install | run | stop | try | update | test | status | replay) "cmd_$command" "$@" ;;
     -h | --help | help) sed -n '2,/^set -euo/p' "$root/savannah.sh" | sed '$d; s/^# \{0,1\}//' ;;
     *) fail "no command '$command'. ./savannah.sh help lists them" ;;
   esac

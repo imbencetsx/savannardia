@@ -4,17 +4,25 @@
 pub mod address;
 pub mod bar;
 pub mod glow;
+pub mod lights;
+pub mod marks;
 pub mod nav;
 pub mod panel;
 pub mod pop;
 pub mod popup;
 pub mod share;
+#[cfg_attr(target_os = "windows", path = "terminal_windows.rs")]
 pub mod terminal;
 
 use futures::StreamExt as _;
 use gpui::{App, Global};
 
 pub use ardia_theme::savannah::{get, on};
+
+/// What Linux groups windows by, and finds their desktop entry with (`savannah/linux`).
+pub fn window_name(ardias: &str) -> String {
+    ardias.replacen("ardia", "savannardia", 1)
+}
 
 struct Live;
 impl Global for Live {}

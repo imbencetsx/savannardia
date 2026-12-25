@@ -2,12 +2,11 @@
 //! the sidebar isn't on. ⌃⌘T opens and closes it, and what runs in it goes on
 //! while it is closed.
 //!
-//! What it shows is drawn by a program of its own (`savannah/terminal`), started
-//! the first time it is opened. This draws the card and the buttons over it.
+//! What runs in it runs in a program of its own (`savannah/terminal`), started the
+//! first time it is opened. On a Mac that draws it too (`native.rs`), on Linux the
+//! browser does (`grid.rs`). This draws the card and the buttons over it.
 
 use std::cell::RefCell;
-use std::ffi::c_void;
-use std::ptr::NonNull;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicIsize, Ordering};
 
@@ -15,20 +14,39 @@ use ardia_theme::tokens::icon_button;
 use futures::StreamExt as _;
 use futures::channel::mpsc::{UnboundedSender, unbounded};
 use gpui::{
-    AnyElement, App, Div, DragMoveEvent, Focusable as _, InteractiveElement, IntoElement, MouseButton, NativeView,
-    ParentElement, Stateful, StatefulInteractiveElement, Styled, Window, div, prelude::*,
+    AnyElement, App, Div, DragMoveEvent, Focusable as _, InteractiveElement, IntoElement, MouseButton,
+    ParentElement, Pixels, Point, Stateful, StatefulInteractiveElement, Styled, Window, div, prelude::*,
 };
 
-use super::bar::glass_button;
+use super::bar::{glass_button, glassy};
 use crate::host::{NativeMenuItem, UiHost};
 use crate::look::Palette;
-use crate::popovers::side_panel::body_corners;
 use crate::primitives::controls::{CloseButton, EmptyDrag, IconButton};
 use crate::primitives::icons::Icon;
 use crate::primitives::tokens::typography::TextRole;
 use crate::scale::px;
 use crate::window::chrome::Chrome;
 use crate::window::layout::{ChromeLayout, Rect};
+
+#[cfg(any(target_os = "linux", test))]
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+mod boxes;
+#[cfg(any(target_os = "linux", test))]
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+mod grid;
+#[cfg(not(target_os = "linux"))]
+mod native;
+
+#[cfg(target_os = "linux")]
+use grid as place;
+#[cfg(not(target_os = "linux"))]
+use native as place;
+pub use place::{Terminal, View};
+#[cfg(target_os = "macos")]
+pub use native::{Act, Make};
+
+/// The key that opens it.
+const KEY: &str = if cfg!(target_os = "macos") { "⌃⌘T" } else { "Ctrl+Super+T" };
 
 /// As in `savannah/terminal/Agents.swift`, in its order, and by its names, which
 /// `terminalAgents` in the settings has too.
@@ -41,13 +59,14 @@ const AGENTS: [(&str, &str); 4] = [
 const HEADER: f32 = 44.0;
 const BUTTON: f32 = 28.0;
 const START_WIDTH: f32 = 190.0;
+const MENU_WIDTH: f32 = 150.0;
+const MENU_ROW: f32 = 30.0;
+const MENU_PAD: f32 = 5.0;
 /// The least of the page that is left beside it.
 const PAGE: f32 = 360.0;
 /// How much of its card its edge can be grabbed by.
 const INSIDE: f32 = 4.0;
 
-pub type View = unsafe extern "C" fn() -> *mut c_void;
-pub type Act = unsafe extern "C" fn(i32, i32, i32);
 const END: i32 = 0;
 const PICK: i32 = 1;
 const AGAIN: i32 = 2;
@@ -55,18 +74,9 @@ const LOOK: i32 = 3;
 const UNLOAD: i32 = 4;
 const QUIT: i32 = 5;
 
-/// The app's half (`savannah/src/terminal.rs`).
-pub struct Terminal {
-    pub prepare: Box<dyn Fn() + Send + Sync>,
-    /// The number macOS has for a window.
-    pub window: fn(&Window) -> isize,
-    pub view: View,
-    pub act: Act,
-}
-
 static TERMINAL: OnceLock<Terminal> = OnceLock::new();
 static WAKE: OnceLock<UnboundedSender<()>> = OnceLock::new();
-/// The number of the window it is open in, or 0.
+/// The number of the window it is open in, or 0. A Mac's are its own, elsewhere they are GPUI's.
 static OPEN_IN: AtomicIsize = AtomicIsize::new(0);
 static STARTED: AtomicBool = AtomicBool::new(false);
 /// A bit for each agent that is there (-1 until it has looked), for each that runs,
@@ -80,7 +90,7 @@ static ASKED: AtomicBool = AtomicBool::new(false);
 
 #[derive(Default)]
 struct Shown {
-    view: Option<(isize, NativeView)>,
+    view: Option<(isize, View)>,
     /// Whether it still has to be given the keyboard.
     opening: bool,
     /// The profile whose agent it was last opened with, none when it has just been opened.
@@ -88,6 +98,8 @@ struct Shown {
     /// The width while its edge is dragged, and how far off the edge it was grabbed.
     dragged: Option<f32>,
     grabbed: f32,
+    /// The agent whose menu is open, and where, if the system has no menus to show it in.
+    menu: Option<(usize, Point<Pixels>)>,
 }
 
 thread_local! {
@@ -117,6 +129,7 @@ fn toggle(window: isize) {
     OPEN_IN.store(if open { window } else { 0 }, Ordering::Relaxed);
     SHOWN.with_borrow_mut(|shown| {
         shown.opening = open;
+        shown.menu = None;
         shown.profile.clear();
     });
     wake();
@@ -148,7 +161,7 @@ fn wake() {
 
 fn act(what: i32, first: i32, second: i32) {
     if let Some(terminal) = TERMINAL.get() {
-        unsafe { (terminal.act)(what, first, second) };
+        terminal.act(what, first, second);
     }
 }
 
@@ -159,7 +172,7 @@ fn listen(terminal: &Terminal, cx: &mut App) {
     }
     let (wake, mut woken) = unbounded();
     let _ = WAKE.set(wake);
-    (terminal.prepare)();
+    terminal.listen(cx);
     cx.spawn(async move |cx| {
         while woken.next().await.is_some() {
             cx.update(|cx| cx.refresh_windows());
@@ -190,7 +203,7 @@ pub fn reserve(layout: &mut ChromeLayout, page_full: bool, window: &Window, cx: 
 fn here(terminal: &Terminal, window: &Window) -> bool {
     match OPEN_IN.load(Ordering::Relaxed) {
         0 => false,
-        open => (terminal.window)(window) == open,
+        open => terminal.number(window) == open,
     }
 }
 
@@ -217,26 +230,28 @@ pub fn left(room: Option<Rect>, window: &Window, cx: &App) -> bool {
         return false;
     };
     SHOWN.with_borrow(|shown| shown.view.is_some()) && {
-        let number = (terminal.window)(window);
+        let number = terminal.number(window);
         SHOWN.with_borrow_mut(|shown| {
             let gone = shown.view.take_if(|(shown_in, _)| *shown_in == number);
-            gone.is_some_and(|(_, view)| view.focus_handle(cx).contains_focused(window, cx))
+            gone.is_some_and(|(_, view)| {
+                terminal.hide();
+                view.focus_handle(cx).contains_focused(window, cx)
+            })
         })
     }
 }
 
 /// The view with the terminal in it, in this window from now on.
-fn view(terminal: &Terminal, window: &mut Window, cx: &mut App) -> Option<NativeView> {
-    let number = (terminal.window)(window);
+fn view(terminal: &Terminal, window: &mut Window, cx: &mut App) -> Option<View> {
+    let number = terminal.number(window);
     let kept = SHOWN.with_borrow(|shown| shown.view.clone());
     let view = match kept {
         Some((shown_in, view)) if shown_in == number => view,
         old => {
             SHOWN.with_borrow_mut(|shown| shown.view = None);
             drop(old);
-            let raw = NonNull::new(unsafe { (terminal.view)() })?;
             STARTED.store(true, Ordering::Relaxed);
-            let view = unsafe { NativeView::new(raw, window, cx) }.ok()?;
+            let view = terminal.view(window, cx)?;
             SHOWN.with_borrow_mut(|shown| shown.view = Some((number, view.clone())));
             view
         }
@@ -286,13 +301,12 @@ fn mine(c: &Chrome) -> Mine {
 
 /// The card, in the room `reserve` gave.
 pub fn card(c: &Chrome, room: Rect, window: &mut Window, cx: &mut App) -> Option<AnyElement> {
-    let view = view(TERMINAL.get()?, window, cx)?;
+    let terminal = TERMINAL.get()?;
+    let view = view(terminal, window, cx)?;
     let p = c.p;
     act(LOOK, i32::from(c.look.dark), rgb(p.card));
-    view.set_background(p.card, cx);
-    view.set_round_visible_clip(true);
+    terminal.dress(&view, c, window, cx);
     let radius = c.layout.frame.radius;
-    window.set_native_view_corner_radius(&view, body_corners(radius));
     let mine = mine(c);
     let picked = PICKED.load(Ordering::Relaxed);
     if INSTALLED.load(Ordering::Relaxed) >= 0 {
@@ -310,7 +324,7 @@ pub fn card(c: &Chrome, room: Rect, window: &mut Window, cx: &mut App) -> Option
         && let Some(agent) = picked
     {
         let host = c.host.clone();
-        window.defer(cx, move |_, cx| menu(&*host, agent, cx));
+        window.defer(cx, move |window, cx| menu(&*host, agent, window.mouse_position(), cx));
     }
     let body = div().flex_1().min_h_0().relative();
     let body = if picked.is_some() { body.child(view) } else { body.child(start(c, &mine)) };
@@ -325,12 +339,14 @@ pub fn card(c: &Chrome, room: Rect, window: &mut Window, cx: &mut App) -> Option
             .w(px(room.w))
             .h(px(room.h))
             .rounded(px(radius))
-            .bg(p.card)
+            // As solid as the words are drawn on.
+            .bg(p.card.alpha(1.0))
             .flex()
             .flex_col()
             .child(header(c, &mine, picked))
             .child(body)
             .child(edge(c, room))
+            .children(drawn_menu(c, room))
             .into_any_element(),
     )
 }
@@ -366,7 +382,7 @@ fn header(c: &Chrome, mine: &Mine, picked: Option<usize>) -> AnyElement {
                     let name = name.split(' ').next().unwrap_or(name);
                     let label = button(name, p, None).when(quiet, |label| label.text_color(p.text_secondary));
                     let label = label.id(name).on_click(move |_, _, _| pick(&profile, index));
-                    glass_button(id, with_menu(c, label, index), c.look, Some(index) == picked)
+                    agent_button(c, id, with_menu(c, label, index), Some(index) == picked)
                 })),
         )
         .when(picked.is_some(), |row| {
@@ -379,41 +395,111 @@ fn header(c: &Chrome, mine: &Mine, picked: Option<usize>) -> AnyElement {
         })
         .child(
             CloseButton::new("terminal-close", p)
-                .tooltip("Hide (⌃⌘T)")
+                .tooltip(format!("Hide ({KEY})"))
                 .on_click(|_, _, _| toggle(0)),
         )
         .into_any_element()
 }
 
 /// What a right click offers: to end the agent and keep its session, or both.
-fn menu(host: &dyn UiHost, agent: usize, cx: &mut App) {
+fn offers(agent: usize) -> Vec<(&'static str, &'static str, i32, &'static str)> {
     let has = |of: &AtomicI32| of.load(Ordering::Relaxed) & 1 << agent != 0;
-    let mut items = Vec::new();
+    let mut offers = Vec::new();
     if has(&RUNNING) {
-        items.push(NativeMenuItem::new("unload", "Unload", "moon.zzz"));
+        offers.push(("unload", "Unload", UNLOAD, "moon.zzz"));
     }
     if has(&RUNNING) || has(&KEPT) {
-        items.push(NativeMenuItem::new("quit", "Quit Session", "xmark"));
+        offers.push(("quit", "Quit Session", QUIT, "xmark"));
     }
-    if items.is_empty() {
+    offers
+}
+
+fn menu(host: &dyn UiHost, agent: usize, at: Point<Pixels>, cx: &mut App) {
+    let offers = offers(agent);
+    if offers.is_empty() {
         return;
     }
+    let items = offers.iter().map(|(id, name, _, mark)| NativeMenuItem::new(*id, *name, *mark)).collect();
     let Some(chosen) = host.show_menu(items) else {
-        return;
+        SHOWN.with_borrow_mut(|shown| shown.menu = Some((agent, at)));
+        return wake();
     };
-    cx.spawn(async move |_| match chosen.await {
-        Ok(Some(id)) => act(if id == "unload" { UNLOAD } else { QUIT }, agent as i32, 0),
-        _ => {}
+    cx.spawn(async move |_| {
+        if let Ok(Some(chosen)) = chosen.await
+            && let Some((_, _, what, _)) = offers.iter().find(|(id, ..)| *id == chosen)
+        {
+            act(*what, agent as i32, 0);
+        }
     })
     .detach();
 }
 
+/// The same menu where the system has none, as on Linux.
+fn drawn_menu(c: &Chrome, room: Rect) -> Option<AnyElement> {
+    let (agent, at) = SHOWN.with_borrow(|shown| shown.menu)?;
+    let p = c.p;
+    let left = (crate::scale::points(at.x) - room.x).min(room.w - MENU_WIDTH - MENU_PAD).max(MENU_PAD);
+    let rows = offers(agent).into_iter().map(|(id, name, what, _)| {
+        TextRole::Body
+            .apply(div())
+            .id(id)
+            .h(px(MENU_ROW))
+            .px(px(10.0))
+            .flex()
+            .items_center()
+            .rounded(px(7.0))
+            .text_color(p.text)
+            .hover(|row| row.bg(p.menu_hover))
+            .child(name)
+            .on_click(move |_, _, _| {
+                close_menu();
+                act(what, agent as i32, 0);
+            })
+    });
+    let panel = p
+        .popover_panel("savannah-terminal-menu", 12.0)
+        .absolute()
+        .left(px(left))
+        .top(px((crate::scale::points(at.y) - room.y).max(MENU_PAD)))
+        .w(px(MENU_WIDTH))
+        .p(px(MENU_PAD))
+        .flex()
+        .flex_col()
+        .children(rows);
+    let away = div().id("savannah-terminal-menu-away").absolute().inset_0().occlude();
+    let close = |_: &gpui::MouseDownEvent, _: &mut Window, cx: &mut App| {
+        cx.stop_propagation();
+        close_menu();
+    };
+    let away = away.on_mouse_down(MouseButton::Left, close).on_mouse_down(MouseButton::Right, close);
+    Some(away.child(panel).into_any_element())
+}
+
+/// Whether it was open.
+fn close_menu() -> bool {
+    let open = SHOWN.with_borrow_mut(|shown| shown.menu.take()).is_some();
+    if open {
+        wake();
+    }
+    open
+}
+
 fn with_menu(c: &Chrome, button: Stateful<Div>, agent: usize) -> Stateful<Div> {
     let host = c.host.clone();
-    button.on_mouse_down(MouseButton::Right, move |_, _, cx| {
+    button.on_mouse_down(MouseButton::Right, move |event, _, cx| {
         cx.stop_propagation();
-        menu(&*host, agent, cx);
+        menu(&*host, agent, event.position, cx);
     })
+}
+
+/// On Liquid Glass, or on a plain fill where there is none.
+fn agent_button(c: &Chrome, id: &'static str, label: Stateful<Div>, main: bool) -> AnyElement {
+    if glassy(c.look) {
+        return glass_button(id, label, c.look, main);
+    }
+    let ink = c.p.text;
+    let (fill, hover) = if main { (0.12, 0.16) } else { (0.05, 0.1) };
+    label.rounded_full().bg(ink.opacity(fill)).hover(move |label| label.bg(ink.opacity(hover))).into_any_element()
 }
 
 /// Starts or shows an agent, which its profile has from then on.
@@ -471,7 +557,7 @@ fn start(c: &Chrome, mine: &Mine) -> AnyElement {
             let (id, name) = AGENTS[index];
             let profile = mine.profile.clone();
             let label = button(name, c.p, Some(START_WIDTH)).id(name).on_click(move |_, _, _| pick(&profile, index));
-            glass_button(id, with_menu(c, label, index), c.look, false)
+            agent_button(c, id, with_menu(c, label, index), false)
         }))
         .children(note.map(|note| TextRole::Supporting.apply(div()).text_color(c.p.text_secondary).child(note)))
         .into_any_element()

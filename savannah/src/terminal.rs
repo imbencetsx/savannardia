@@ -38,7 +38,7 @@ fn connect(data_dir: &Path) -> Option<()> {
     let (prepare, view, act) = unsafe {
         (
             std::mem::transmute::<*mut c_void, Prepare>(find(c"savannah_terminal_prepare")?),
-            std::mem::transmute::<*mut c_void, panel::View>(find(c"savannah_terminal_view")?),
+            std::mem::transmute::<*mut c_void, panel::Make>(find(c"savannah_terminal_view")?),
             std::mem::transmute::<*mut c_void, panel::Act>(find(c"savannah_terminal_do")?),
         )
     };

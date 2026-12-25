@@ -146,9 +146,10 @@ globalThis.savannahPage.sharing = ({ w, d, opt, patch, capture, refresh, cleanup
     marker.style.background = "";
   }
   // Says of a track what the share window was told to say. `report` and
-  // `itself` come from there (`savannah/src/ui/share.rs`).
+  // `itself` come from there (`savannah/src/ui/share.rs`), but not on Linux or Windows:
+  // the window is Chromium's own there, and Spoof Mode's settings say it.
   function disguise(track, ownTab) {
-    const surface = capture.report ?? "monitor";
+    const surface = capture.report ?? (opt.shareAsTab ? "browser" : "monitor");
     const asTab = surface === "browser";
     const source = asTab ? "web-contents-media-stream://100:1" : "screen:0:0";
     if (track.kind === "audio") {
@@ -163,13 +164,34 @@ globalThis.savannahPage.sharing = ({ w, d, opt, patch, capture, refresh, cleanup
   const devices = w.MediaDevices?.prototype;
   const share = devices?.getDisplayMedia;
   if (!share) return;
+  // Whether the tab shared is this one: it then has the mark this page was just given.
+  const chromiumPicker = opt.onLinux || opt.onWindows;
+  async function sharesItself(track, mark) {
+    if (!chromiumPicker) return capture.itself;
+    for (let tries = 0; tries < 5; tries++) {
+      const handle = track?.getCaptureHandle?.()?.handle;
+      if (handle) return handle === mark;
+      await new Promise((done) => w.setTimeout(done, 20));
+    }
+    return false;
+  }
   patch(devices, "getDisplayMedia", {
     writable: true,
     value: async function (options = {}) {
       if (!w.isSecureContext) throw new DOMException("Sharing requires HTTPS.", "NotAllowedError");
-      const stream = await share.call(this, { ...options, preferCurrentTab: true, selfBrowserSurface: "include" });
+      const mark = String(Math.random());
+      const marked = chromiumPicker;
+      if (marked) this.setCaptureHandleConfig?.({ handle: mark, permittedOrigins: [w.location.origin] });
+      let stream, ownTab;
+      try {
+        // Chromium's own window offers nothing but this tab where that is preferred.
+        stream = await share.call(this, { ...options, preferCurrentTab: !chromiumPicker, selfBrowserSurface: "include" });
+        const [picture] = stream.getVideoTracks();
+        ownTab = picture?.getSettings().displaySurface === "browser" && (await sharesItself(picture, mark));
+      } finally {
+        if (marked) this.setCaptureHandleConfig?.({});
+      }
       const [picture] = stream.getVideoTracks();
-      const ownTab = capture.itself && picture?.getSettings().displaySurface === "browser";
       for (const track of stream.getTracks()) disguise(track, ownTab);
       capture.refresh();
       if (ownTab && crop) await frame(picture);

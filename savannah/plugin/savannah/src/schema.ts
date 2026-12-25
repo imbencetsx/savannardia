@@ -16,6 +16,7 @@ export type Adjustable = keyof typeof NUMBERS;
 
 /** What the new tab bar offers before anything is typed. */
 export const START_PAGES = ["pinned", "recent", "both", "none"] as const;
+export const SHARES = ["screen", "tab"] as const;
 export const BROWSERS = ["chrome", "edge", "firefox", "safari"] as const;
 
 /** The terminal's agents, by the names `savannah/terminal/Agents.swift` has for them. */
@@ -38,6 +39,7 @@ export const SWITCHES = [
   "newTabBar",
   "longAddress",
   "terminal",
+  "terminalNeverAsks",
 ] as const;
 export type Switchable = (typeof SWITCHES)[number];
 
@@ -70,6 +72,8 @@ export type SavannahSettings = Record<Switchable, boolean> & Record<Adjustable, 
     features: Record<Feature, boolean>;
     platform: (typeof PLATFORMS)[number];
     browser: (typeof BROWSERS)[number];
+    /** What a share is reported as. On a Mac the share window asks; elsewhere the settings do. */
+    shareAs: (typeof SHARES)[number];
   };
 };
 export type Document = Record<string, unknown>;
@@ -123,6 +127,7 @@ export function readSettings(doc: Document): SavannahSettings {
       ) as Record<Feature, boolean>,
       platform: oneOf(spoof.platform, PLATFORMS),
       browser: oneOf(spoof.browser, BROWSERS),
+      shareAs: oneOf(spoof.shareAs, SHARES),
     },
   };
 }
@@ -170,8 +175,8 @@ export function spoofs(settings: SavannahSettings, url: string): boolean {
 export function spoofChanged(before: SavannahSettings, after: SavannahSettings, url: string) {
   const on = spoofs(after, url);
   if (on !== spoofs(before, url)) return true;
-  const { sites: _, ...old } = before.spoof;
-  const { sites: __, ...next } = after.spoof;
+  const { sites: _, shareAs: ___, ...old } = before.spoof;
+  const { sites: __, shareAs: ____, ...next } = after.spoof;
   return on && JSON.stringify(old) !== JSON.stringify(next);
 }
 

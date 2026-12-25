@@ -104,7 +104,7 @@ fn centred(window: (f32, f32), height: f32, widest: f32, lift: f32) -> Frame {
     }
 }
 
-fn glassy(look: &Look) -> bool {
+pub(super) fn glassy(look: &Look) -> bool {
     look.p.glass && super::popup::on()
 }
 

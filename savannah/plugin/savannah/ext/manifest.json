@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Savannah Spoof Mode",
   "version": "1.0.0",
-  "permissions": ["storage", "tabs", "scripting", "webNavigation", "declarativeNetRequestWithHostAccess"],
+  "permissions": ["storage", "contextMenus", "tabs", "scripting", "webNavigation", "declarativeNetRequestWithHostAccess"],
   "host_permissions": ["http://*/*", "https://*/*"],
   "background": { "service_worker": "worker.js" }
 }

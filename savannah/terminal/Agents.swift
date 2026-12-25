@@ -4,6 +4,10 @@
 // talk it into things. So each starts without a shell and without the other
 // servers of its user, in a folder of its own. That is what keeps a page from
 // running anything here, so an agent that can't be started like that isn't.
+// Within that they work without asking, unless `terminalNeverAsks` is off:
+// with the browser, and with files in their own folder. Never pass a flag that
+// skips every question: those also allow what isn't named here.
+// Linux has the same in linux/src/agents.rs; change both together.
 
 import Foundation
 
@@ -36,6 +40,13 @@ enum Agent: String, CaseIterable {
     /// starts with. It comes from the app, so nothing an agent writes changes it.
     private static let lessons = Bundle.main.url(forResource: "browser", withExtension: "md")
     private static var lesson: String { lessons.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? "" }
+
+    /// "Never ask" in the settings. Settings that can't be read count as off.
+    private static var neverAsks: Bool {
+        guard let text = FileManager.default.contents(atPath: data + "/savannah.json") else { return true }
+        guard let settings = try? JSONSerialization.jsonObject(with: text) as? [String: Any] else { return false }
+        return settings["terminalNeverAsks"] as? Bool ?? true
+    }
 
     var path: String? {
         for folder in (getenv("PATH").map { String(cString: $0) } ?? "").split(separator: ":") {
@@ -102,12 +113,15 @@ enum Agent: String, CaseIterable {
 
     private func locked(_ path: String, _ session: String?) -> [String] {
         let tools: [String: Any] = ["command": Agent.command, "args": ["mcp"], "env": ["ARDIA_DATA_DIR": Agent.data]]
+        let free = Agent.neverAsks
         switch self {
         case .claude:
+            // What isn't in the list is refused then.
+            let allowed = "mcp__\(Agent.server),Read,Glob,Grep,Edit,Write,WebSearch"
             return [
                 "--restricted", "--strict-mcp-config", "--mcp-config", json(["mcpServers": [Agent.server: tools]]),
                 "--append-system-prompt", Agent.lesson,
-            ] + (session.map { ["--resume", $0] } ?? [])
+            ] + (free ? ["--permission-mode", "dontAsk", "--allowed-tools", allowed] : []) + (session.map { ["--resume", $0] } ?? [])
 
         case .codex:
             // It adds to the servers in its settings, so the others are turned off by name.
@@ -127,15 +141,22 @@ enum Agent: String, CaseIterable {
             let settings = [its, "developer_instructions=\(json(Agent.lesson))"] + servers.filter { $0 != Agent.server }.map { "mcp_servers.\($0).enabled=false" } + [
                 "\(ours).command=\(json(Agent.command))", "\(ours).args=[\"mcp\"]", "\(ours).enabled=true",
                 "\(ours).env={ARDIA_DATA_DIR=\(json(Agent.data))}",
-            ]
-            return (session.map { ["resume", $0] } ?? []) + ["--sandbox", "read-only", "--ask-for-approval", "on-request", "--no-daemon"] + off + settings.flatMap { ["-c", $0] }
+            ] + (free ? [
+                "\(ours).default_tools_approval_mode=\"approve\"",
+                "sandbox_workspace_write.exclude_slash_tmp=true", "sandbox_workspace_write.exclude_tmpdir_env_var=true",
+            ] : [])
+            let limits = free ? ["--sandbox", "workspace-write", "--ask-for-approval", "never"] : ["--sandbox", "read-only", "--ask-for-approval", "on-request"]
+            return (session.map { ["resume", $0] } ?? []) + limits + ["--no-daemon"] + off + settings.flatMap { ["-c", $0] }
 
         case .opencode:
+            var may = [
+                "*": "ask", "read": "allow", "list": "allow", "glob": "allow", "grep": "allow",
+                "bash": "deny", "webfetch": "deny", "external_directory": "deny",
+            ]
+            // The servers of the user's own settings are there too, and still ask.
+            if free { for tool in ["\(Agent.server)_*", "edit", "websearch", "task", "todowrite", "question"] { may[tool] = "allow" } }
             let settings: [String: Any] = [
-                "permission": [
-                    "*": "ask", "read": "allow", "list": "allow", "glob": "allow", "grep": "allow",
-                    "bash": "deny", "webfetch": "deny", "external_directory": "deny",
-                ],
+                "permission": may,
                 "instructions": [Agent.lessons?.path ?? ""],
                 "mcp": [Agent.server: [
                     "type": "local", "enabled": true, "command": [Agent.command, "mcp"],
@@ -143,13 +164,18 @@ enum Agent: String, CaseIterable {
                 ]],
             ]
             setenv("OPENCODE_CONFIG_CONTENT", json(settings), 1)
+            // Settings and plugins in its folder, which it could have written itself.
+            setenv("OPENCODE_DISABLE_PROJECT_CONFIG", "1", 1)
             return ["--standalone"] + (session.map { ["--session", $0] } ?? [])
 
         case .agy:
             offerServer(path)
             // The name of a file only Antigravity reads.
             try? Agent.lesson.write(toFile: Agent.folder + "/GEMINI.md", atomically: true, encoding: .utf8)
-            return ["--sandbox", "--settings", json(["permissions": ["deny": ["command(*)"]], "enableTerminalSandbox": true])]
+            // In .agents are hooks, which are commands.
+            var rules = ["deny": ["command(*)", "write_file(\(Agent.folder)/.agents)", "write_file(\(Agent.folder)/.gemini)"]]
+            if free { rules["allow"] = ["mcp(\(Agent.server)/*)", "read_file(\(Agent.folder))", "write_file(\(Agent.folder))"] }
+            return ["--sandbox", "--settings", json(["permissions": rules, "enableTerminalSandbox": true])]
                 + (session.map { ["--conversation", $0] } ?? [])
         }
     }

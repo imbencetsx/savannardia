@@ -1,0 +1,51 @@
+# Our features, and what each is made of
+
+Native files are in `savannah/src/ui/`, patches in `savannah/patches/`, plugin files in
+`savannah/plugin/savannah/`. A setting is its key in `savannah.json`; the switches are listed in
+`src/schema.ts` and read in `savannah/src/theme.rs`. Their rows are in `src/appearance.tsx`, except where
+noted. If this list and the folders disagree, the folders are right: fix the list.
+
+| Feature | Native file | Patch | Setting |
+| --- | --- | --- | --- |
+| Shared start and modules | `../app.rs`, `../theme.rs`, `mod.rs` | `00-core` | keep, always |
+| Navigation icon size | `nav.rs` | `10-nav-icons` | `navIconSize` (null is Ardia's) |
+| Glow while loading | `glow.rs` | `20-loading-glow` | `loadingGlow` |
+| Accent colours | `../accent.rs` | `25-accent` | `accentColors` |
+| Colour wheel | `wheel.rs` | `35-color-wheel` | `wheelProfiles`, `colorWheel` |
+| Compact site panel | `panel.rs`, `panel.swift`, `panel/` | `40-site-panel` | `compactSitePanel` |
+| Share row in Spoof Mode | `share.rs` | `45-share-as` | `spoof.shareAs`, `spoof.features.screenshare` |
+| Hidden helper extension | none | `50-hide-helper` | none |
+| Pop-in animations | `pop.rs` | `60-pop-in` | `popIn` |
+| Longer address bar | `address.rs` | `65-long-address` | `longAddress` |
+| Pop-ups | `popup.rs` | `70-pop-ups` | `popUps`, `tintedGlass` |
+| New tab bar | `bar.rs` | `75-new-tab-bar` | `newTabBar` |
+| Spoof Mode | none | uses `45` and `50` | `spoof` |
+| Type Clipboard | none | none | `typing.speed` |
+| Reload Every | none | none | none, lives with the tab |
+
+Numbers to tune (sizes, springs, amounts of colour) are the constants at the top of each native file.
+
+## Catches when removing one
+
+- **Navigation icons**: its patch holds a `keep_live(cx)` call, which redraws windows when *any* setting
+  changes. Move that call to another patch on a path that is always drawn first. Two rows go, the size and
+  "Ardia's navigation icons".
+- **Accent colours**: the module line is `pub mod accent;` in `savannah/src/theme.rs`, not `mod.rs`.
+- **Colour wheel**: no line in `mod.rs` (the patch declares it) and no row in `appearance.tsx`. The choice
+  is made per profile, in the theme editor.
+- **Compact site panel**: Swift draws the native popover; Rust picks its content and draws the stand-in.
+  It also holds the Spoof Mode action. The patch adds `Savannah.swift` among Ardia's popovers.
+- **Share row**: also `share_starts` in `savannah/src/app.rs`, the page's side in `ext/page/sharing.js`,
+  and two switches in `src/spoof-mode.tsx`.
+- **Pop-in**: covers the new tab bar, the site panel and downloads. The last two use the Mac's own popover
+  animation, which the patch turns on.
+- **Pop-ups**: two rows, one for shape and place, one for the tint. It reaches into many of Ardia's views,
+  so check the find bar, toasts, share window, permission questions, dialogs and hover cards afterwards.
+- **Spoof Mode**: `src/spoof.ts` and its start in `src/main.ts`, `ext/` and its registration in
+  `plugin.json`, `45-share-as` and `50-hide-helper` with what belongs to them, the panel's action, and its
+  rows in `src/spoof-mode.tsx`. Type Clipboard works only on Spoof Mode's sites: keep the site list for it,
+  or drop it too.
+- **Type Clipboard**: `src/typing.ts`, `src/keystrokes.ts`, the start in `src/main.ts`, the speed group in
+  `src/spoof-mode.tsx`, the command and shortcut in `plugin.json`.
+- **Reload Every**: `src/reload-menu.tsx`, `src/reload.ts`, `src/reloads.ts`, the start in `src/main.ts`,
+  the page menu entry and the `savannah.reload.*` commands in `plugin.json`.
