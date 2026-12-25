@@ -131,6 +131,33 @@ part_patches() {
   said "isn't running" || no "it says there was nothing"
 }
 
+# Patches 10-glow, and 20-more on top of it.
+start_patched() {
+  start
+  tool tree
+  swap "$ours/build/tree/src/bar.rs" '^line 10$' 'line 10 glow'
+  tool save 10-glow
+  swap "$ours/build/tree/src/bar.rs" '^line 10 glow$' 'line 10 glow more'
+  tool save 20-more
+  git -C "$ours" add -A && git -C "$ours" commit -qm 'patches'
+}
+
+sums() { (cd "$ours/savannah/patches" && find . -type f -exec cksum {} + | LC_ALL=C sort -k3); }
+
+part_wrong_ref() {
+  start
+  refuses "check on what isn't there says so" "no commit nowhere" check nowhere
+  tool tree && echo new >"$ours/build/tree/src/panel.rs" && tool save 10-new
+  refuses "also when every patch only adds files" "no commit nowhere" check nowhere
+  local head
+  git -C "$ours" add -A && git -C "$ours" commit -qm patch
+  head="$(git -C "$ours" rev-parse HEAD)"
+  refuses "and so does sync" "no commit nowhere" sync nowhere
+  is "which stays where it was" "$(git -C "$ours" rev-parse HEAD)" "$head"
+  works "no days are no commits" replay 0
+  said "0 Ardia commits" || no "it says none"
+}
+
 parts() { declare -F | sed -n 's/^declare -f part_//p'; }
 
 if [[ $# -gt 0 ]]; then

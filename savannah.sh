@@ -51,22 +51,28 @@ commit() {
     git commit-tree "$@"
 }
 
+# Bash forgets `set -e` inside $(...), and in all that runs in an `if` or before `||`. So what can fail there says so itself.
+is_commit() { git rev-parse -q --verify "$1^{commit}" >/dev/null || fail "there is no commit $1"; }
+
 # Ardia's files at a commit, with savannah/ a link back to the one being worked on.
 base_tree() {
   local index="$scratch/base.index" link
   rm -f "$index"
-  in_index "$index" read-tree "$1"
-  in_index "$index" rm -rqf --cached --ignore-unmatch savannah savannah.sh >/dev/null
-  link="$(printf '%s' ../../savannah | git hash-object -w --stdin)"
-  in_index "$index" update-index --add --cacheinfo "120000,$link,savannah"
-  in_index "$index" write-tree
+  in_index "$index" read-tree "$1" &&
+    in_index "$index" rm -rqf --cached --ignore-unmatch savannah savannah.sh >/dev/null &&
+    link="$(printf '%s' ../../savannah | git hash-object -w --stdin)" &&
+    in_index "$index" update-index --add --cacheinfo "120000,$link,savannah" &&
+    in_index "$index" write-tree
 }
 
 # Tree $1 with patch file $2 on it. Prints the new tree, or fails and leaves why in $scratch/why.
 # The index stays for the next patch, which mostly goes on the tree this one gave.
 apply_to() {
   local index="$scratch/apply.index" has="$scratch/apply.tree" next
-  if [[ "$(cat "$has" 2>/dev/null)" != "$1" ]]; then rm -f "$index"; in_index "$index" read-tree "$1"; fi
+  if [[ "$(cat "$has" 2>/dev/null)" != "$1" ]]; then
+    rm -f "$has" "$index"
+    in_index "$index" read-tree "$1" || return 1
+  fi
   rm -f "$has"
   in_index "$index" apply --cached --3way --whitespace=nowarn "$2" 2>"$scratch/why" || return 1
   next="$(in_index "$index" write-tree)" || return 1
@@ -100,12 +106,11 @@ prime() {
 compose() {
   local at next name parent
   broken=""
-  at="$(base_tree "$1")"
-  parent="$(commit "$at" -m "ardia $(git rev-parse --short "$1")")"
+  at="$(base_tree "$1")" && parent="$(commit "$at" -m "ardia $(git rev-parse --short "$1")")" || fail "couldn't read $1"
   for name in $(names); do
     if next="$(apply_seen "$at" "$patches/$name.patch")"; then
       at="$next"
-      parent="$(commit "$at" -p "$parent" -m "$name")"
+      parent="$(commit "$at" -p "$parent" -m "$name")" || fail "git couldn't keep $name"
       [[ -n "${quiet:-}" ]] || say "  ok      $name"
     else
       broken="$broken $name"
@@ -177,6 +182,7 @@ cmd_tree() {
 
 cmd_check() {
   local ref="${1:-HEAD}"
+  is_commit "$ref"
   say "patches on $ref ($(git log -1 --format='%h, %cd' --date=short "$ref")):"
   compose "$ref"
   local touched
@@ -263,6 +269,7 @@ cmd_sync() {
   ensure_upstream
   git fetch -q --tags upstream
   [[ -n "$ref" ]] || ref="$(newest_release)"
+  is_commit "$ref"
   if git merge-base --is-ancestor "$ref" HEAD; then
     say "already has $ref"
     return 0
@@ -483,12 +490,13 @@ cmd_status() {
   if cmd_check; then say "next      ./savannah.sh update"; else say "next      ./savannah.sh fix$(printf '%s' "$broken" | awk '{print " " $1}')"; fi
 }
 
-# Each patch, alone on the core one, on Ardia as it was each day: how often it would have held.
+# Each patch, alone, on Ardia as it was each day: how often it would have held.
 cmd_replay() {
   local days="${1:-30}" step commits total name held at ref index=0
   prime
   commits="$(git rev-list --first-parent --since="$days days ago" "$(upstream_base)")"
-  total="$(printf '%s\n' "$commits" | wc -l | tr -d ' ')"
+  total="$(printf '%s' "$commits" | grep -c . || true)"
+  [[ "$total" != 0 ]] || { say "0 Ardia commits in $days days"; return; }
   step=$(((total + 59) / 60))
   printf '%s\n' "$commits" | awk -v step="$step" 'NR % step == 1 || step == 1' >"$scratch/replay"
   say "$total Ardia commits in $days days, tried at $(wc -l <"$scratch/replay" | tr -d ' ') of them:"
