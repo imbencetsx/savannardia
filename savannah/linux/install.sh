@@ -58,3 +58,12 @@ PROFILE
   chmod 0644 "$profile"
   [[ "$(cat /sys/module/apparmor/parameters/enabled 2>/dev/null)" != Y ]] || apparmor -r "$profile"
 fi
+
+# Without one of these the app starts and closes again without a word.
+missing=$(LD_LIBRARY_PATH="$app/lib/ardia" ldd "$app/lib/ardia/ardia" "$app/lib/ardia/libardia_app.so" 2>/dev/null | awk '/not found/ && !seen[$1]++ { print "  " $1 }')
+if [[ -n "$missing" ]]; then
+  echo "install.sh: installed, but it can't open until this computer has:
+$missing
+On Ubuntu 24.04: sudo apt install libgtk-3-0t64 libnss3 libgbm1 libxss1 libasound2t64 libxkbcommon-x11-0 libx11-xcb1 libfontconfig1 libvulkan1 mesa-vulkan-drivers" >&2
+  exit 1
+fi
