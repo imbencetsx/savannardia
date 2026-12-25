@@ -16,6 +16,17 @@ The daily run tries the newest stable Ardia in a temporary merge and never produ
 
 Use only the combined **savannardia-COMMIT** artifact from a successful run. The separate tested-* uploads are intermediate files. The combined download expires after 30 days. A failed, cancelled or skipped platform cannot qualify a release. No job publishes a release or accesses your computers.
 
+## Use it from your Mac
+
+```sh
+./savannah.sh try windows      # or linux; add minutes, 5 to 120, for more or less than 30
+./savannah.sh try stop
+```
+
+This installs the newest tested build on a free GitHub machine and opens its desktop in a browser tab. It takes one to two minutes and nothing is stored on the Mac. It uses this commit's build if there is one, or else the branch's newest, and says which. Unpushed changes are never in it. It needs `gh` signed in, and Node.
+
+The machine is deleted when the time is up. The repository is public, so its address reaches your Mac encrypted and the run's log never shows it. The picture goes through Cloudflare. Don't sign in to your own accounts there. There is no sound and no graphics card, so judge smoothness and video on a real computer. How it works: `savannah/try/`.
+
 ## Verify from your Mac
 
 Extract the combined download into a folder named candidates outside your checkout. From a checkout at the exact tested commit, compare the first command's output with the SHA256.json digest in the successful job summary, then verify both packages with Python 3.11 or newer.

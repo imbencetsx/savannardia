@@ -44,6 +44,9 @@ middle of something. `save` folds *every* edit there into the one patch you name
   `./savannah.sh install`. The build is already done.
 - **Committing**, unless they asked for the whole update. Show the diff first. No attribution lines.
 
+To see the Windows or Linux build from the Mac: `./savannah.sh try windows` (or `linux`), see
+`savannah/release/README.md`.
+
 Never test on the live profile. `./savannah.sh run` starts the built app hidden on
 `~/.savannardia-scratch`; `./savannah.sh stop` quits it. One cargo job at a time.
 

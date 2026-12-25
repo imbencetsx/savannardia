@@ -22,7 +22,7 @@ trap 'kill %1 2>/dev/null || true' EXIT
 printf '[Desktop Entry]\nType=Application\nName=Ardia\nExec=ardia %%U\n' | sudo tee "$share/applications/ardia.desktop" >/dev/null
 stock=$(cksum <"$share/applications/ardia.desktop")
 is "its entries are valid" desktop-file-validate "$share"/applications/savannardia*.desktop
-is "no library is missing" bash -c "! sudo '$from/install.sh' 2>&1 | grep lacks"
+is "no library is missing" sudo "$from/install.sh"
 node savannah/test/desktop.mjs "$app/lib/ardia/ardia-launch" "$work/home" "$out" || status=1
 
 HOME="$work/home" XDG_DATA_HOME="$work/home/.local/share" XDG_CONFIG_HOME="$work/home/.config" \
