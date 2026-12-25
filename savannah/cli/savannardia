@@ -52,7 +52,7 @@ if [ "${1:-}" = mcp ]; then
       only=
       case "${3:-}" in
         '') ;;
-        --client) only="${4:-}" ;;
+        --client) only="${4:-none}" ;;
         *) only=other ;;
       esac
       case "$only" in

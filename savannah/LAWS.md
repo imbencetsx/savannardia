@@ -111,6 +111,41 @@ the browser was told bit by bit is what a full redraw shows. What it asks and ne
 - Check: `only_settings_that_say_so_or_say_nothing_never_ask`, in [agents.rs](terminal/program/src/agents.rs)
 - Check: `an agent is found, asked and locked on the Mac as on the others`, in [terminal.test.mjs](test/terminal.test.mjs)
 
-## 12. A law has a check
+## 12. `savannah.sh` loses no work
+
+A save gives back exactly the tree that was edited, or changes no patch at all. Two at once take turns, and what is
+edited meanwhile stays. Killed outright as the patches go in their place, git has the old ones and `build/tree` the edit. The same commit and patches always give the same tree.
+
+- Check: `part_save_laws`, in [tool.sh](test/tool.sh)
+- Check: `part_save_unwritable`, in [tool.sh](test/tool.sh)
+- Check: `part_save_meanwhile`, in [tool.sh](test/tool.sh)
+- Check: `part_save_twice_at_once`, in [tool.sh](test/tool.sh)
+- Check: `part_sync_laws`, in [tool.sh](test/tool.sh)
+
+## 13. There is always a whole app
+
+Stopped anywhere, an install leaves the new app, the old one, or the old one for the next install to put back. Only a
+finished build can be installed.
+
+- Check: `part_install`, in [tool.sh](test/tool.sh)
+- Check: `part_build`, in [tool.sh](test/tool.sh)
+- Check: `part_linux`, in [tool.sh](test/tool.sh)
+
+## 14. A script says when it fails
+
+`set -e` is off inside `$(...)`, in an `if` and before `||`: what can fail there says so itself.
+
+- Check: `part_wrong_ref`, in [tool.sh](test/tool.sh)
+- Check: `part_shells`, in [tool.sh](test/tool.sh)
+- Check: `the job that turns Ardia's workflows off is only green when it did`, in [workflow.test.mjs](test/workflow.test.mjs)
+
+## 15. The workflow can do no more than it must
+
+No `${{ }}` inside a script, every action at a fixed commit, and only the jobs that are listed may write.
+
+- Check: `nothing from outside is put into a script, and every action is one exact version`, in [workflow.test.mjs](test/workflow.test.mjs)
+- Check: `only these jobs may write, and only this`, in [workflow.test.mjs](test/workflow.test.mjs)
+
+## 16. A law has a check
 
 - Check: `every law names checks that exist, and every check here is in a law`, in [laws.test.mjs](test/laws.test.mjs)

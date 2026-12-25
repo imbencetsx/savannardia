@@ -112,8 +112,10 @@ test("./savannah.sh release only tags a pushed, tested commit of main, and only 
 
   mkdirSync(join(ours, "savannah/release"), { recursive: true });
   mkdirSync(join(dir, "bin"));
-  // Stands in for GitHub: a file named green is the address of the run that passed.
-  writeFileSync(join(dir, "bin/gh"), `#!/bin/sh\ncat "${dir}/green" 2>/dev/null || true\n`);
+  // Stands in for GitHub: answers with the runs in this file, through the filter it is given.
+  const runs = (...workflow_runs) => writeFileSync(join(dir, "runs"), JSON.stringify({ workflow_runs }));
+  const html_url = "https://github.com/me/savannardia/actions/runs/1";
+  writeFileSync(join(dir, "bin/gh"), `#!/bin/sh\nfor filter; do :; done\nexec jq -r "$filter" "${dir}/runs"\n`);
   chmodSync(join(dir, "bin/gh"), 0o755);
   for (const file of ["release.sh", "notes.md"]) cpSync(join("savannah/release", file), join(ours, "savannah/release", file));
   writeFileSync(join(ours, "version.env"), "ARDIA_VERSION=1.2.3\n");
@@ -124,8 +126,12 @@ test("./savannah.sh release only tags a pushed, tested commit of main, and only 
   git("commit", "-qm", "one");
   git("push", "-q", "origin", "main");
 
+  runs();
   refuses(/no green run/);
-  writeFileSync(join(dir, "green"), "https://github.com/me/savannardia/actions/runs/1\n");
+  runs({ event: "schedule", display_title: "Savannah", html_url }, { event: "workflow_dispatch", display_title: "Try linux (0a1b2c)", html_url });
+  refuses(/no green run/);
+  // A push is called after its commit, whatever that says.
+  runs({ event: "push", display_title: "Try the new icons", html_url });
   refuses(/hasn't been checked on a Mac/, "--yes");
   const checked = () => writeFileSync(join(ours, ".git/savannah-mac-checked"), `${git("rev-parse", "HEAD^{tree}")}\n`);
   checked();

@@ -36,4 +36,5 @@ if [ ! -x "$cache/$key/bin/ardia-core" ]; then
   mv "$work/built" "$cache/$key"
 fi
 mkdir -p "$(dirname "$out")"
-cp -cR "$cache/$key" "$out" 2>/dev/null || cp -R "$cache/$key" "$out"
+# What a copy that stopped halfway left goes first, or the next would end up inside it.
+cp -cR "$cache/$key" "$out" 2>/dev/null || { rm -rf "${out:?}"; cp -R "$cache/$key" "$out"; }

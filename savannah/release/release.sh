@@ -41,7 +41,7 @@ already=$(git ls-remote --tags --refs origin 'refs/tags/savannardia-v*' | awk -v
 [[ -z "$already" ]] || fail "this commit is already $already: https://github.com/$repo/releases"
 # A run that made the packages, not a daily preview or one that only opened a test machine.
 run=$(gh api "repos/$repo/actions/workflows/savannah.yml/runs?head_sha=$commit&status=success&per_page=100" --jq '
-  [.workflow_runs[] | select((.event == "push" or .event == "workflow_dispatch") and (.display_title | startswith("Try ") | not))][0].html_url // empty') ||
+  [.workflow_runs[] | select(.event == "push" or (.event == "workflow_dispatch" and (.display_title | startswith("Try ") | not)))][0].html_url // empty') ||
   fail "GitHub didn't say how this commit did: gh auth status"
 [[ -n "$run" ]] || fail "this commit has no green run yet: https://github.com/$repo/actions/workflows/savannah.yml
 A change to the docs alone starts none: gh workflow run savannah.yml -R $repo --ref main"

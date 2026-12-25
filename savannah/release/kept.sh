@@ -31,7 +31,7 @@ case "$2" in
       git -C build/tree ls-tree -r HEAD | grep -v $'\t\\.github/workflows/savannah\\.yml$'
       git -C build/tree status --porcelain
       for part in "${ours[@]}"; do git rev-parse "HEAD:savannah/$part"; done
-      echo "$ImageOS $ImageVersion"
+      echo "${ImageOS:?} ${ImageVersion:?}"
       # What compiles and links, and what it is compiled against. The rest differs from machine to machine: Ubuntu
       # hands an update to a few of them at a time.
       if [[ $RUNNER_OS == Linux ]]; then

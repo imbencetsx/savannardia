@@ -22,18 +22,23 @@ function two(context) {
   const tree = path.join(from, "build/tree");
   for (const name of ["same.rs", "patched.rs", "edited.rs"]) put(path.join(tree, "src", name), name);
   put(path.join(tree, "still/same.rs"), "still");
+  put(path.join(tree, "fewer/kept.rs"), "kept");
+  put(path.join(tree, "fewer/gone.rs"), "gone");
   put(path.join(tree, ".gitignore"), "target*\n");
   git(work, "init", "-q", tree);
   git(tree, "add", "-A");
   git(tree, "commit", "-qm", "one");
   git(tree, "worktree", "add", "-q", "--detach", path.join(to, "build/tree"));
   put(path.join(to, "build/tree/src/patched.rs"), "patched here");
+  fs.rmSync(path.join(to, "build/tree/fewer/gone.rs"));
   git(path.join(to, "build/tree"), "commit", "-qam", "two");
   put(path.join(tree, "src/edited.rs"), "edited there");
-  for (const name of ["src/same.rs", "src/patched.rs", "src/edited.rs", "still/same.rs", "src", "still"]) fs.utimesSync(path.join(tree, name), old, old);
+  for (const name of ["src/same.rs", "src/patched.rs", "src/edited.rs", "still/same.rs", "fewer/kept.rs", "src", "still", "fewer"]) fs.utimesSync(path.join(tree, name), old, old);
   for (const [repo, text] of [[from, "theirs"], [to, "ours"]]) {
     put(path.join(repo, "savannah/src/differs.rs"), text, old);
     put(path.join(repo, "savannah/src/same.rs"), "same", repo === from ? old : undefined);
+    put(path.join(repo, "savannah/icons/kept.svg"), "kept", old);
+    if (repo === from) put(path.join(repo, "savannah/icons/gone.svg"), "gone", old);
   }
   const unit = (name, file, text) => put(path.join(tree, "target/dev-fast/build", name, "0123456789abcdef", file), text);
   const root = from.toLowerCase();
@@ -62,7 +67,7 @@ test("a new folder keeps the date of what is the same, and nothing that differs 
   assert.deepEqual(seed(from, to), { differ: 3, again: 2 });
   const tree = path.join(to, "build/tree");
   for (const file of ["build/tree/src/same.rs", "build/tree/still/same.rs", "build/tree/still", "savannah/src/same.rs"]) assert.equal(dated(path.join(to, file)), old.getTime(), file);
-  for (const file of ["build/tree/src/patched.rs", "build/tree/src/edited.rs", "build/tree/src", "savannah/src/differs.rs"]) assert.ok(dated(path.join(to, file)) >= start, file);
+  for (const file of ["build/tree/src/patched.rs", "build/tree/src/edited.rs", "build/tree/src", "savannah/src/differs.rs", "build/tree/fewer", "savannah/icons"]) assert.ok(dated(path.join(to, file)) >= start, file);
   const made = (name) => fs.existsSync(path.join(tree, "target/dev-fast/build", name, "0123456789abcdef/fingerprint/lib"));
   assert.deepEqual(["ours", "script", "own", "registry", "plain"].map(made), [false, false, true, true, true]);
   assert.equal(fs.existsSync(path.join(tree, "target/dev-fast/build/script/0123456789abcdef/run/stdout")), false);
