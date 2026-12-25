@@ -51,9 +51,12 @@ pub fn home() -> PathBuf {
 
 /// "Never ask" in the settings. Settings that can't be read count as off.
 fn never_asks(data: &Path) -> bool {
-    let Ok(text) = std::fs::read(data.join("savannah.json")) else { return true };
+    let text = match std::fs::read(data.join("savannah.json")) {
+        Ok(text) => text,
+        Err(problem) => return problem.kind() == std::io::ErrorKind::NotFound,
+    };
     let Ok(Value::Object(settings)) = serde_json::from_slice(&text) else { return false };
-    settings.get("terminalNeverAsks").and_then(Value::as_bool).unwrap_or(true)
+    settings.get("terminalNeverAsks").is_none_or(|never| *never == Value::Bool(true))
 }
 
 /// Beside this program: it is in Resources/Savannah/terminal of the browser.
@@ -360,5 +363,25 @@ mod tests {
             let begun = started(agent, "{}", None);
             assert!(begun.contains(locked) && !begun.contains("ARDIA_DATA_DIR"), "{begun}");
         }
+    }
+
+    #[test]
+    fn only_settings_that_say_so_or_say_nothing_never_ask() {
+        let data = std::env::temp_dir().join(format!("savannah-settings-{}", std::process::id()));
+        std::fs::create_dir_all(&data).unwrap();
+        let file = data.join("savannah.json");
+        assert!(never_asks(&data), "without settings");
+        for (settings, never) in [
+            ("{}", true), (r#"{"terminalNeverAsks":true}"#, true), (r#"{"terminalNeverAsks":false}"#, false), ("", false), ("[]", false),
+            (r#"{"terminalNeverAsks":0}"#, false), (r#"{"terminalNeverAsks":"false"}"#, false), (r#"{"terminalNeverAsks":null}"#, false),
+        ] {
+            std::fs::write(&file, settings).unwrap();
+            assert_eq!(never_asks(&data), never, "{settings}");
+        }
+        std::fs::remove_file(&file).unwrap();
+        // They are there, and can't be read.
+        std::fs::create_dir(&file).unwrap();
+        assert!(!never_asks(&data));
+        std::fs::remove_dir_all(data).unwrap();
     }
 }
