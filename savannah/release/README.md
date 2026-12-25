@@ -2,6 +2,8 @@
 
 The [Savannah workflow](https://github.com/imbencetsx/savannardia/actions/workflows/savannah.yml) builds, tests and packages all three systems. A `savannardia-v…` tag on main makes it put a **draft** release together. You read the draft and publish it.
 
+The Mac app is the main one. Windows and Linux ship as **experimental**: they have to install, start, load pages, keep their data apart from a stock Ardia's and uninstall cleanly. Smaller gaps don't hold a release up, but belong under Known limits in the notes.
+
 ## Make a release
 
 1. Change "What's new" in [notes.md](notes.md), merge everything to main, and wait for its green run.

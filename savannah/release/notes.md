@@ -8,6 +8,9 @@ savannardia is [Ardia {{version}}](https://github.com/ardia-browser/ardia/releas
 > [!WARNING]
 > **AI agents act without asking you first.** On Mac and Linux, the terminal beside the page starts them with **Never ask** on. They can use this browser, with the sites you're logged in to, and files in their own folder. A web page could trick one. To make them ask, turn off **Settings → Automations → Terminal and AI agents → Never ask**, then restart the agents that are running. Windows has no AI terminal yet.
 
+> [!NOTE]
+> **Windows and Linux are experimental:** usable, but not ready to be your everyday browser yet. The Mac app is the main one. What is missing is under [Known limits](#known-limits).
+
 ## What's new
 
 This is the first release with packages for macOS, Linux and Windows.
@@ -26,9 +29,9 @@ Each of these can be changed in Settings.
 | System | File |
 | --- | --- |
 | macOS 14 or newer, Apple silicon | [savannardia-macos-arm64.dmg]({{files}}/savannardia-macos-arm64.dmg) |
-| Windows 10 or 11, x64 | [savannardia-windows-x64.exe]({{files}}/savannardia-windows-x64.exe) |
-| Ubuntu 24.04 or newer, x64 | [savannardia-linux-x64.deb]({{files}}/savannardia-linux-x64.deb) |
-| Other x64 Linux with glibc 2.39 or newer | [savannardia-linux-x64.tar.gz]({{files}}/savannardia-linux-x64.tar.gz) |
+| Windows 10 or 11, x64 (experimental) | [savannardia-windows-x64.exe]({{files}}/savannardia-windows-x64.exe) |
+| Ubuntu 24.04 or newer, x64 (experimental) | [savannardia-linux-x64.deb]({{files}}/savannardia-linux-x64.deb) |
+| Other x64 Linux with glibc 2.39 or newer (experimental) | [savannardia-linux-x64.tar.gz]({{files}}/savannardia-linux-x64.tar.gz) |
 
 ### macOS
 
@@ -50,7 +53,7 @@ xattr -dr com.apple.quarantine "/Applications/[savannardia].app"
 macOS may ask for camera, microphone and other permissions again after each update.
 <!-- end -->
 
-### Windows
+### Windows (experimental)
 
 Run the installer. It installs for you alone and needs no administrator.
 
@@ -58,7 +61,7 @@ Run the installer. It installs for you alone and needs no administrator.
 The installer isn't signed, so Windows may show "Windows protected your PC". Click **More info**, then **Run anyway**. If Smart App Control is on, Windows blocks it with no way past; don't turn that off just for this.
 <!-- end -->
 
-### Linux
+### Linux (experimental)
 
 ```sh
 sudo apt install ./savannardia-linux-x64.deb
@@ -69,7 +72,8 @@ sudo apt install ./savannardia-linux-x64.deb
 ## Known limits
 
 - It doesn't update itself. Come back here for a new version, and quit savannardia before you install it.
-- Windows is experimental and has no AI terminal. Its program file is still called Ardia.exe.
+- **Windows and Linux:** no Liquid Glass, pop-in animations only on the new tab bar, and Chromium's own page menu and share window.
+- **Windows:** no `savannardia` command, and its program file is still called Ardia.exe.
 - There is no package for Intel Macs, or for Windows and Linux on ARM.
 - The packages are tested on GitHub's machines. Real graphics cards, screen sharing and long use have had much less testing.
 - A profile that a newer version has opened may not work in an older one.
