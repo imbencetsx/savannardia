@@ -233,6 +233,7 @@ pub const OPT_SCROLLBACK_LINES: c_int = 28;
 pub const OPT_CLIPBOARD_WRITE_MOST: c_int = 39;
 pub const OPT_HOLD: c_int = 41;
 
+pub const GET_COLUMNS: c_int = 1;
 pub const GET_SCREEN: c_int = 6;
 pub const GET_MOUSE_TRACKING: c_int = 11;
 #[cfg(test)]

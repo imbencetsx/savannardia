@@ -252,6 +252,11 @@ impl Terminal {
 
     fn hear(&mut self, part: &[u8]) {
         unsafe { vt::ghostty_terminal_vt_write(self.vt, part.as_ptr(), part.len()) };
+        // A program may ask for 80 or 132 columns, and there are as many as the panel has.
+        let size = self.heard.size.get();
+        if self.get(vt::GET_COLUMNS, 0) != Some(size.cols) {
+            self.fit_library(size);
+        }
         self.touch();
     }
 

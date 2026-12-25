@@ -186,3 +186,13 @@ fn what_is_above_the_screen_has_an_end() {
     }
     close(terminal);
 }
+
+#[test]
+fn a_program_doesnt_choose_how_wide_the_screen_is() {
+    let (mut terminal, mut shown) = (terminal("wide", sized(40, 3)), Shown::default());
+    for wide in ["\x1b[?40h\x1b[?3h", "\x1b[?3l", "\x1b[8;50;200t"] {
+        terminal.hear(format!("{wide}{}", "a".repeat(100)).as_bytes());
+        hold(&mut terminal, &mut shown);
+    }
+    close(terminal);
+}
