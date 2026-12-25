@@ -445,6 +445,19 @@ MV
   is "and the old one is still there" "$(cat "$work/opt/savannardia/COMMIT")" old
 }
 
+part_command() {
+  export HOME="$work/home" ARDIA_DATA_DIR="$work/data"
+  mkdir -p "$ARDIA_DATA_DIR/ProgramsV3/cli/current/bin"
+  instead ardia <<<'exit 0'
+  cp "$work/bin/ardia" "$ARDIA_DATA_DIR/ProgramsV3/cli/current/bin/ardia"
+  for client in claude codex; do instead "$client" <<<"echo \"$client \$*\" >>\"$work/told\""; done
+  if "$here/savannah/cli/savannardia" mcp install --client >"$work/said" 2>&1; then no "--client without a name is refused"; fi
+  said usage && [[ ! -e "$work/told" ]] || no "--client without a name is refused"
+  ok "--client without a name is refused"
+  "$here/savannah/cli/savannardia" mcp install --client codex >"$work/said" 2>&1 || no "one client is told"
+  is "one client is told, and no other" "$(grep -c claude "$work/told")" 0
+}
+
 parts() { declare -F | sed -n 's/^declare -f part_//p'; }
 
 if [[ $# -gt 0 ]]; then
