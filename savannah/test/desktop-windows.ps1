@@ -11,8 +11,8 @@ $clients = 'HKCU:\Software\Clients\StartMenuInternet'
 $login = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $script:failed = $false
 function Note($line) { Write-Host $line; Add-Content "$Out/installer.txt" $line }
-function Is($what, [scriptblock]$true) {
-    try { $said = & $true } catch { $said = $null; $what += ": $_" }
+function Is($what, [scriptblock]$holds) {
+    try { $said = & $holds } catch { $said = $null; $what += ": $_" }
     if ($said) { Note "ok    $what" } else { Note "FAIL  $what"; $script:failed = $true }
 }
 function Default($key) { (Get-Item -LiteralPath $key).GetValue('') }
