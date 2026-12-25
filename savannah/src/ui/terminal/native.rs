@@ -8,8 +8,10 @@ use std::ptr::NonNull;
 
 use gpui::{App, NativeView, Window};
 
-use crate::popovers::side_panel::body_corners;
+use crate::scale::px;
 use crate::window::chrome::Chrome;
+
+use super::HEADER;
 
 pub type View = NativeView;
 pub type Make = unsafe extern "C" fn() -> *mut c_void;
@@ -46,7 +48,10 @@ impl Terminal {
     pub fn dress(&self, view: &View, c: &Chrome, window: &mut Window, cx: &mut App) {
         view.set_background(c.p.card, cx);
         view.set_round_visible_clip(true);
-        window.set_native_view_corner_radius(view, body_corners(c.layout.frame.radius));
+        let radius = px(c.layout.frame.radius);
+        window.set_native_view_corner_radius(view, radius);
+        window.set_native_view_hole_radius(view, radius);
+        self.act(6, (f32::from(px(HEADER)) * 100.0).round() as i32, 0);
     }
 
     /// macOS tells it that it is out of sight.
