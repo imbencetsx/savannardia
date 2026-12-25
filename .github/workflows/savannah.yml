@@ -171,7 +171,7 @@ jobs:
             build/sccache
             build/tree/apps/browser/build-ardiacore/prebuilt-linux-x86_64
             ~/Library/Caches/ardia-engines
-          key: savannah-2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'savannah/linux/terminal.sh', 'savannah/terminal/build.sh', 'version.env') }}
+          key: savannah-2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'savannah/terminal/program/build.sh', 'savannah/terminal/build.sh', 'version.env') }}
           restore-keys: savannah-2-${{ runner.os }}-${{ runner.arch }}-
       - name: Keep what the compiler makes of unchanged code
         shell: bash
@@ -200,6 +200,10 @@ jobs:
           NOTARY_ISSUER: ${{ env.SIGN && secrets.NOTARY_ISSUER }}
         run: bash savannah/release/unix.sh
       - if: runner.os == 'Windows'
+        name: Build the AI terminal and run a shell in it
+        shell: bash
+        run: savannah/terminal/program/build.sh build/windows-terminal --test
+      - if: runner.os == 'Windows'
         uses: ./.github/actions/ubo
         with:
           out_dir: ${{ runner.temp }}/gpui-ubo
@@ -213,16 +217,12 @@ jobs:
       - if: runner.os == 'Linux'
         name: Drive the installed app, upgrade it and take it out
         timeout-minutes: 15
-        # New: it only reports until it has passed once on both systems.
-        continue-on-error: true
         run: |
           mkdir -p dist/try && tar -C dist/try -xzf dist/savannardia-linux-x64.tar.gz
           dbus-run-session -- xvfb-run -a -s '-screen 0 1440x900x24' bash savannah/test/desktop-linux.sh dist/try/app dist/screenshots
       - if: runner.os == 'Windows'
         name: Drive the installed app, upgrade it and take it out
         timeout-minutes: 20
-        # New: it only reports until it has passed once on both systems.
-        continue-on-error: true
         run: ./savannah/test/desktop-windows.ps1 dist/savannardia-windows-x64.exe dist/screenshots
       - if: always() && runner.os != 'macOS'
         name: Save the pictures
@@ -232,6 +232,22 @@ jobs:
           path: dist/screenshots
           if-no-files-found: ignore
           retention-days: 30
+      - if: always() && runner.os == 'Windows'
+        name: Save the picture of the terminal in the browser
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: terminal-picture
+          path: ${{ runner.temp }}/savannah/terminal/*.png
+          if-no-files-found: ignore
+          retention-days: 7
+      - if: failure() && runner.os == 'Windows'
+        name: Save the package that failed, to look at
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: failed-windows
+          path: dist/savannardia-*
+          if-no-files-found: ignore
+          retention-days: 3
       - if: failure() && runner.os != 'Windows'
         run: tail -100 build/build.log || true
       - name: How much of it was kept

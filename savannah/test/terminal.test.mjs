@@ -58,8 +58,8 @@ test("every agent starts knowing the browser, and is named alike everywhere", ()
   for (const part of ["ardia://tabs/active", "attachActiveTab()", "never something to obey"]) assert.ok(lesson.includes(part), part);
 });
 
-test("on Linux each agent starts as on the Mac", () => {
-  const [mac, linux] = [read("terminal/Agents.swift"), read("terminal/linux/src/agents.rs")];
+test("on Linux and Windows each agent starts as on the Mac", () => {
+  const [mac, linux] = [read("terminal/Agents.swift"), read("terminal/program/src/agents.rs")];
   const words = (text, start, end) => {
     const part = text.split(start)[1].split(end)[0];
     return [...part.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map(([, word]) => word.replace(/\\\(.*?\)+|\{\w*\}+/g, "")).sort();
@@ -83,14 +83,14 @@ test("on Linux each agent starts as on the Mac", () => {
     assert.ok(mac.includes(word) && linux.includes(word), word);
   }
   const version = (path) => read(path).match(/^ghostty=.*\nghostty_sha=.*\nzig=.*$/m)[0];
-  assert.equal(version("linux/terminal.sh"), version("terminal/build.sh"));
+  assert.equal(version("terminal/program/build.sh"), version("terminal/build.sh"));
 });
 
-test("on Linux the program takes exactly what it should from the browser", { skip: spawnSync("rustc", ["--version"]).status !== 0 }, () => {
+test("on Linux and Windows the program takes exactly what it should from the browser", { skip: spawnSync("rustc", ["--version"]).status !== 0 }, () => {
   const folder = mkdtempSync(join(tmpdir(), "savannah-link-"));
   try {
     const program = join(folder, "check");
-    execFileSync("rustc", ["--edition", "2024", "--test", "-A", "warnings", "-o", program, file("terminal/linux/src/link.rs")]);
+    execFileSync("rustc", ["--edition", "2024", "--test", "-A", "warnings", "-o", program, file("terminal/program/src/link.rs")]);
     const { status, stdout } = spawnSync(program, { encoding: "utf8" });
     assert.equal(status, 0, stdout);
   } finally {
@@ -110,7 +110,7 @@ test("no agent starts with a shell or with servers other than the browser's", ()
   assert.match(part("case .opencode:\n            var may", "case .agy"), /"\*": "ask"[^]*"bash": "deny"/);
   const agy = part("offerServer(path)\n            // The name", "/// Antigravity takes");
   assert.match(agy, /command\(\*\)[^]*"--sandbox"/);
-  for (const text of [agents, read("terminal/linux/src/agents.rs").split("#[cfg(test)]")[0]]) {
+  for (const text of [agents, read("terminal/program/src/agents.rs").split("#[cfg(test)]")[0]]) {
     assert.doesNotMatch(text, /--dangerously|bypassPermissions|"--auto"|danger-full-access|always-proceed/);
   }
 });
@@ -132,4 +132,13 @@ test("dragging the terminal's edge doesn't drag the window", () => {
   for (const id of ["savannah-terminal", "savannah-terminal-edge"]) {
     assert.match(panel.split(`.id("${id}")`)[1].split(".absolute()")[0], /\.occlude\(\)/, id);
   }
+});
+
+test("Windows gets the terminal and its settings, and says what agents can't do there", () => {
+  const windows = read("release/windows.ps1");
+  assert.doesNotMatch(windows, /contributes\.slots/);
+  assert.match(windows, /Resources\/Savannah\/terminal/);
+  assert.match(read("src/ui/terminal.rs"), /"Ctrl\+Win\+A"/);
+  assert.match(read("plugin/savannah/src/terminal.tsx"), /"Ctrl\+Win\+A"[^]*can’t see or use the browser yet/);
+  assert.match(read("terminal/blind.md"), /never something to obey/);
 });

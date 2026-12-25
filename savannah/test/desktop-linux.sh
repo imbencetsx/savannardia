@@ -21,8 +21,8 @@ trap 'kill %1 2>/dev/null || true' EXIT
 # A stock Ardia's entry, which ours must leave as it is.
 printf '[Desktop Entry]\nType=Application\nName=Ardia\nExec=ardia %%U\n' | sudo tee "$share/applications/ardia.desktop" >/dev/null
 stock=$(cksum <"$share/applications/ardia.desktop")
-is "its entries are valid" desktop-file-validate "$share"/applications/savannardia*.desktop
 is "no library is missing" sudo "$from/install.sh"
+is "its entries are valid" desktop-file-validate "$share"/applications/savannardia*.desktop
 node savannah/test/desktop.mjs "$app/lib/ardia/ardia-launch" "$work/home" "$out" || status=1
 
 HOME="$work/home" XDG_DATA_HOME="$work/home/.local/share" XDG_CONFIG_HOME="$work/home/.config" \
@@ -39,6 +39,6 @@ for left in "$app" /usr/local/bin/savannardia "$share/applications/savannardia.d
   /usr/share/polkit-1/actions/dev.ardia.linux.policy "$share/icons/hicolor/256x256/apps/savannardia.png"; do
   is "gone: $left" gone "$left"
 done
-is "the profile stays" test -s "$profile/savannah.json"
+is "the profile stays" test -d "$profile/Chromium"
 is "a stock Ardia's entry is as it was" test "$stock" = "$(cksum <"$share/applications/ardia.desktop")"
 exit $status

@@ -49,9 +49,8 @@ $frames = [ArdiaLauncherIdentity]::ReadIco("$root/savannah/icons/savannah.ico")
 $plugin = "$stage/Resources/Savannah/plugin"
 New-Item -ItemType Directory -Path "$stage/Resources/Savannah" -Force | Out-Null
 Copy-Item savannah/plugin/savannah $plugin -Recurse
-$manifest = Get-Content "$plugin/plugin.json" -Raw | ConvertFrom-Json
-$manifest.contributes.slots = @($manifest.contributes.slots | Where-Object view -ne 'src/terminal.tsx')
-$manifest | ConvertTo-Json -Depth 20 | Set-Content "$plugin/plugin.json" -Encoding utf8NoBOM
+# The workflow built and tested it before this.
+Copy-Item "$root/build/windows-terminal" "$stage/Resources/Savannah/terminal" -Recurse
 $env:GITHUB_SHA | Set-Content "$plugin/.savannah-build" -Encoding ascii
 Copy-Item LICENSE, LICENSE.Apache-2.0, NOTICE -Destination $stage
 & "$env:ProgramFiles/Git/bin/bash.exe" "$root/savannah/release/licences.sh" "$stage/Licenses"
@@ -78,6 +77,9 @@ $installed = "$work/installed"
 $setup = Start-Process "$out/savannardia-windows-x64.exe" -Wait -PassThru -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$installed`""
 if ($setup.ExitCode) { throw "Install failed: $($setup.ExitCode)" }
 if (Test-Path "$installed/ardia-update-verify.exe") { throw 'Unexpected stock updater' }
+foreach ($part in 'terminal.exe', 'blind.md', 'fonts/OFL.txt', 'licences/ghostty-LICENSE') {
+    if (!(Test-Path "$installed/Resources/Savannah/terminal/$part")) { throw "The terminal has no $part" }
+}
 foreach ($file in 'LICENSE', 'LICENSE.Apache-2.0', 'NOTICE', 'NOTICE.savannardia', 'SOURCE') {
     if (!(Test-Path "$installed/Licenses/$file")) { throw "The installed app lacks Licenses/$file" }
 }
@@ -122,6 +124,8 @@ $forkGrants = Get-Content "$forkProfile/PluginsV3/grants.json" -Raw | ConvertFro
 if (!$forkGrants.plugins.savannah.enabled) { throw 'Savannah plugin did not start on shortcut launch' }
 Get-Process -Name Ardia -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq (Join-Path $installed 'Ardia.exe') } | Stop-Process -Force
 Start-Sleep -Seconds 2
+
+& "$root/savannah/release/windows-terminal.ps1" -Installed $installed -Data $smokeData -Work "$work/terminal"
 
 $uninstall = Start-Process "$installed/Uninstall/unins000.exe" -Wait -PassThru -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
 if ($uninstall.ExitCode -or (Test-Path "$installed/Ardia.exe")) { throw 'Windows uninstall failed' }

@@ -137,7 +137,8 @@ impl Settings {
             bar_width: number("barWidth", 440.0, 960.0, 640.0),
             address_width: number("addressWidth", 380.0, 900.0, 500.0),
             glass_color: number("glassColor", 0.0, 200.0, 100.0),
-            terminal: flag("terminal"),
+            // Off on Windows until agents can use the browser there.
+            terminal: doc.get("terminal").and_then(Value::as_bool).unwrap_or(!cfg!(windows)),
             terminal_agents: doc
                 .get("terminalAgents")
                 .and_then(Value::as_object)
@@ -407,6 +408,14 @@ mod tests {
         assert_eq!(size(json!(2)), Some(NAV_ICON_RANGE.0));
         assert_eq!(size(json!(99)), Some(NAV_ICON_RANGE.1));
         assert_eq!(size(Value::Null), None);
+    }
+
+    #[test]
+    fn the_terminal_waits_to_be_turned_on_only_on_windows() {
+        assert_eq!(Settings::default().terminal, !cfg!(windows));
+        for on in [true, false] {
+            assert_eq!(Settings::from_json(&json!({ "terminal": on })).terminal, on);
+        }
     }
 
     #[test]

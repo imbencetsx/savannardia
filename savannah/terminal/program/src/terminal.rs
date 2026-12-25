@@ -4,13 +4,11 @@
 use std::cell::{Cell, RefCell};
 use std::ffi::{c_int, c_void};
 use std::fmt::Write as _;
-use std::os::fd::{AsRawFd as _, FromRawFd as _, OwnedFd};
-use std::os::unix::process::CommandExt as _;
-use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use crate::agents::{Agent, Places};
 use crate::link::{LONGEST_PASTE, hex};
+use crate::system::{Ending, LOSES_SHIFT_ENTER, Program, Waker};
 use crate::vt::{self, Handle, OK, Rgb, given, made, pointer};
 
 const SHIFT: u16 = 1;
@@ -69,10 +67,7 @@ struct Heard {
 
 pub struct Terminal {
     pub agent: Agent,
-    child: Child,
-    /// Readable once the program has ended.
-    pub watch: OwnedFd,
-    pub pty: OwnedFd,
+    pub program: Program,
     heard: Box<Heard>,
     vt: Handle,
     state: Handle,
@@ -96,9 +91,7 @@ pub struct Terminal {
     said: String,
     all: bool,
     pub dirty: Option<Instant>,
-    /// Its program has let go of the terminal, and may still be there.
-    pub silent: bool,
-    pub exited: bool,
+    exited: bool,
 }
 
 unsafe extern "C" fn write_pty(_: Handle, heard: *mut c_void, data: *const u8, len: usize) {
@@ -151,39 +144,15 @@ unsafe extern "C" fn copy(_: Handle, heard: *mut c_void, write: *const vt::Write
 }
 
 impl Terminal {
-    pub fn new(agent: Agent, places: &Places, size: Size, look: Look) -> Option<Self> {
-        let (pty, inside) = open_pty(size)?;
-        let mut command = Command::new(std::env::current_exe().ok()?);
-        command
-            .arg("--agent")
-            .env("SAVANNAH_AGENT", agent.id())
-            .env("TERM", "xterm-256color")
-            .env("COLORTERM", "truecolor")
-            .env("TERM_PROGRAM", "ghostty")
-            .env("TERM_PROGRAM_VERSION", "1.4.0")
-            .current_dir(&places.folder)
-            .stdin(Stdio::from(inside.try_clone().ok()?))
-            .stdout(Stdio::from(inside.try_clone().ok()?))
-            .stderr(Stdio::from(inside));
-        unsafe {
-            command.pre_exec(|| {
-                for signal in [libc::SIGPIPE, libc::SIGHUP, libc::SIGINT, libc::SIGQUIT, libc::SIGTERM, libc::SIGCHLD] {
-                    libc::signal(signal, libc::SIG_DFL);
-                }
-                if libc::setsid() < 0 || libc::ioctl(0, libc::TIOCSCTTY, 0) < 0 {
-                    return Err(std::io::Error::last_os_error());
-                }
-                Ok(())
-            });
-        }
-        let child = command.spawn().ok()?;
-        drop(command);
-        let watch = unsafe { libc::syscall(libc::SYS_pidfd_open, child.id() as libc::pid_t, 0) } as c_int;
-        if watch < 0 {
-            hang_up(child);
-            return None;
-        }
-        let watch = unsafe { OwnedFd::from_raw_fd(watch) };
+    pub fn new(agent: Agent, places: &Places, size: Size, look: Look, waker: Waker) -> Option<Self> {
+        let surroundings = [
+            ("SAVANNAH_AGENT", agent.id()),
+            ("TERM", "xterm-256color"),
+            ("COLORTERM", "truecolor"),
+            ("TERM_PROGRAM", "ghostty"),
+            ("TERM_PROGRAM_VERSION", "1.4.0"),
+        ];
+        let program = Program::start(&["--agent"], &surroundings, &places.folder, size, waker)?;
 
         let none = std::ptr::null;
         let heard = Box::new(Heard {
@@ -209,9 +178,7 @@ impl Terminal {
             set(vt::OPT_IMAGES, pointer(&0u64));
             Terminal {
                 agent,
-                child,
-                watch,
-                pty,
+                program,
                 heard,
                 vt,
                 state: made(|out| vt::ghostty_render_state_new(none(), out)),
@@ -233,7 +200,6 @@ impl Terminal {
                 said: String::new(),
                 all: true,
                 dirty: None,
-                silent: false,
                 exited: false,
             }
         };
@@ -261,57 +227,63 @@ impl Terminal {
 
     // MARK: The program
 
-    /// Whether more is waiting to be written to it.
-    pub fn waiting(&self) -> bool {
-        !self.exited && !self.heard.out.borrow().is_empty()
-    }
-
     pub fn flush(&mut self) {
         let mut out = self.heard.out.borrow_mut();
-        while !out.is_empty() {
-            let wrote = unsafe { libc::write(self.pty.as_raw_fd(), out.as_ptr().cast(), out.len()) };
-            match wrote {
-                1.. => drop(out.drain(..wrote as usize)),
-                _ => {
-                    if std::io::Error::last_os_error().kind() != std::io::ErrorKind::WouldBlock {
-                        out.clear();
-                    }
-                    break;
-                }
+        while !out.is_empty() && !self.exited {
+            match self.program.write(&out) {
+                Ok(wrote @ 1..) => drop(out.drain(..wrote)),
+                Err(problem) if problem.kind() == std::io::ErrorKind::WouldBlock => break,
+                _ => out.clear(),
             }
         }
     }
 
-    /// Reads what the program wrote, a part at a time, so what the user does isn't kept waiting.
-    pub fn read(&mut self) -> bool {
-        let mut part = [0u8; 65536];
-        let read = unsafe { libc::read(self.pty.as_raw_fd(), part.as_mut_ptr().cast(), part.len()) };
-        if read <= 0 {
-            return read < 0 && std::io::Error::last_os_error().kind() == std::io::ErrorKind::WouldBlock;
+    /// What has happened in it: what the program wrote, a part at a time, so what the user
+    /// does isn't kept waiting, and whether it has ended.
+    pub fn follow(&mut self) {
+        self.flush();
+        if let Some(part) = self.program.read().filter(|part| !part.is_empty()) {
+            self.hear(&part);
         }
-        unsafe { vt::ghostty_terminal_vt_write(self.vt, part.as_ptr(), read as usize) };
+        if self.program.has_ended() {
+            self.ended();
+        }
+    }
+
+    fn hear(&mut self, part: &[u8]) {
+        unsafe { vt::ghostty_terminal_vt_write(self.vt, part.as_ptr(), part.len()) };
         self.touch();
-        true
     }
 
-    /// The program has ended. What it said last stays until a key is pressed.
-    pub fn ended(&mut self) {
-        while !self.silent && self.read() {
-            let mut more = libc::pollfd { fd: self.pty.as_raw_fd(), events: libc::POLLIN, revents: 0 };
-            if unsafe { libc::poll(&mut more, 1, 0) } <= 0 || more.revents & libc::POLLIN == 0 {
-                break;
-            }
+    /// What it said last stays until a key is pressed.
+    fn ended(&mut self) {
+        for part in self.program.rest() {
+            self.hear(&part);
         }
-        let _ = self.child.try_wait();
         self.exited = true;
-        let last = "\x1b[?1049l\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[0m\r\nIt has ended. Press any key to close it.";
-        unsafe { vt::ghostty_terminal_vt_write(self.vt, last.as_ptr(), last.len()) };
-        self.touch();
+        self.hear(b"\x1b[?1049l\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[0m\r\nIt has ended. Press any key to close it.");
     }
 
     /// Takes the program's end into its own hands.
     pub fn end(self) -> Ending {
-        Ending::of(self)
+        let Terminal { program, vt, state, rows, cells, keys, key, mice, mouse, gesture, gestures, heard, .. } = self;
+        let ending = program.end();
+        unsafe {
+            for event in gestures {
+                vt::ghostty_selection_gesture_event_free(event);
+            }
+            vt::ghostty_selection_gesture_free(gesture, vt);
+            vt::ghostty_mouse_event_free(mouse);
+            vt::ghostty_mouse_encoder_free(mice);
+            vt::ghostty_key_event_free(key);
+            vt::ghostty_key_encoder_free(keys);
+            vt::ghostty_render_state_row_cells_free(cells);
+            vt::ghostty_render_state_row_iterator_free(rows);
+            vt::ghostty_render_state_free(state);
+            vt::ghostty_terminal_free(vt);
+        }
+        drop(heard);
+        ending
     }
 
     pub fn copied(&self) -> Option<String> {
@@ -365,13 +337,7 @@ impl Terminal {
             return;
         }
         self.heard.size.set(size);
-        let window = libc::winsize {
-            ws_row: size.rows,
-            ws_col: size.cols,
-            ws_xpixel: (u32::from(size.cols) * size.width).min(65535) as u16,
-            ws_ypixel: (u32::from(size.rows) * size.height).min(65535) as u16,
-        };
-        unsafe { libc::ioctl(self.pty.as_raw_fd(), libc::TIOCSWINSZ, &window) };
+        self.program.fit(size);
         self.fit_library(size);
         self.redraw();
     }
@@ -419,6 +385,8 @@ impl Terminal {
             match name {
                 Some("left") if mods == ALT => return self.typed(b"\x1bb"),
                 Some("right") if mods == ALT => return self.typed(b"\x1bf"),
+                // As Alt+Enter, which agents take for a new line too.
+                Some("enter") if mods == SHIFT && LOSES_SHIFT_ENTER => return self.typed(b"\x1b\r"),
                 _ => {}
             }
         }
@@ -832,12 +800,12 @@ impl Terminal {
         }
         let _ = write!(out, "row {y}");
         for run in &runs {
-            let shown = if run.behind.is_none() && run.look >> 2 == 0 { run.text.trim_end_matches(' ') } else { &run.text };
+            let (cells, shown) = run.shown();
             if shown.is_empty() {
                 continue;
             }
             let Rgb { r, g, b } = run.color;
-            let _ = write!(out, " {}:{}:{r:02x}{g:02x}{b:02x}:", run.column, run.cells);
+            let _ = write!(out, " {}:{}:{r:02x}{g:02x}{b:02x}:", run.column, cells);
             match run.behind {
                 Some(Rgb { r, g, b }) => drop(write!(out, "{r:02x}{g:02x}{b:02x}")),
                 None => out.push('-'),
@@ -859,6 +827,16 @@ struct Run {
 }
 
 impl Run {
+    /// Without the blanks at its end, which nothing is drawn in. The cells go with
+    /// them: the browser sets a letter on every cell only when there is one for each.
+    fn shown(&self) -> (u16, &str) {
+        if self.behind.is_some() || self.look >> 2 != 0 {
+            return (self.cells, &self.text);
+        }
+        let shown = self.text.trim_end_matches(' ');
+        (self.cells - (self.text.len() - shown.len()) as u16, shown)
+    }
+
     fn takes(&self, next: &Run) -> bool {
         let alike = self.behind == next.behind && self.look == next.look;
         // The colour of nothing doesn't matter.
@@ -887,71 +865,6 @@ fn encoded(encode: impl Fn(*mut u8, usize, *mut usize) -> vt::Result) -> Vec<u8>
     out
 }
 
-fn open_pty(size: Size) -> Option<(OwnedFd, OwnedFd)> {
-    let window = libc::winsize { ws_row: size.rows, ws_col: size.cols, ws_xpixel: 0, ws_ypixel: 0 };
-    let (mut outside, mut inside) = (-1, -1);
-    let none = std::ptr::null_mut();
-    if unsafe { libc::openpty(&mut outside, &mut inside, none, std::ptr::null(), &window) } != 0 {
-        return None;
-    }
-    unsafe {
-        for file in [outside, inside] {
-            libc::fcntl(file, libc::F_SETFD, libc::FD_CLOEXEC);
-        }
-        libc::fcntl(outside, libc::F_SETFL, libc::O_NONBLOCK);
-        let mut how: libc::termios = std::mem::zeroed();
-        if libc::tcgetattr(inside, &mut how) == 0 {
-            how.c_iflag |= libc::IUTF8;
-            libc::tcsetattr(inside, libc::TCSANOW, &how);
-        }
-        Some((OwnedFd::from_raw_fd(outside), OwnedFd::from_raw_fd(inside)))
-    }
-}
-
-fn hang_up(mut child: Child) {
-    unsafe { libc::kill(-(child.id() as i32), libc::SIGKILL) };
-    let _ = child.wait();
-}
-
-/// A program that was told to end, and is made to when it doesn't.
-pub struct Ending {
-    child: Child,
-    late: Instant,
-}
-
-impl Ending {
-    fn of(terminal: Terminal) -> Self {
-        let Terminal { child, vt, state, rows, cells, keys, key, mice, mouse, gesture, gestures, pty, heard, .. } = terminal;
-        unsafe {
-            libc::kill(-(child.id() as i32), libc::SIGHUP);
-            drop(pty);
-            for event in gestures {
-                vt::ghostty_selection_gesture_event_free(event);
-            }
-            vt::ghostty_selection_gesture_free(gesture, vt);
-            vt::ghostty_mouse_event_free(mouse);
-            vt::ghostty_mouse_encoder_free(mice);
-            vt::ghostty_key_event_free(key);
-            vt::ghostty_key_encoder_free(keys);
-            vt::ghostty_render_state_row_cells_free(cells);
-            vt::ghostty_render_state_row_iterator_free(rows);
-            vt::ghostty_render_state_free(state);
-            vt::ghostty_terminal_free(vt);
-        }
-        drop(heard);
-        Ending { child, late: Instant::now() + Duration::from_secs(3) }
-    }
-
-    /// Whether it has. All it started that is still in its group goes with it.
-    pub fn over(&mut self, now: bool) -> bool {
-        let gone = !matches!(self.child.try_wait(), Ok(None));
-        if gone || now || Instant::now() >= self.late {
-            unsafe { libc::kill(-(self.child.id() as i32), libc::SIGKILL) };
-        }
-        gone
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -963,6 +876,25 @@ mod tests {
         for words in ["file:///etc/passwd", "ardia://settings", "javascript:x", "https://", "https:// a", "word"] {
             assert_eq!(web_page(words), None, "{words}");
         }
+    }
+
+    #[test]
+    fn a_run_loses_its_blank_end_and_the_cells_of_it() {
+        let run = |text: &str, cells| Run {
+            column: 0,
+            cells,
+            color: rgb(0),
+            behind: None,
+            look: 0,
+            alone: cells == 2,
+            text: text.to_owned(),
+        };
+        assert_eq!(run("C:\\files>   ", 12).shown(), (9, "C:\\files>"));
+        assert_eq!(run("a b", 3).shown(), (3, "a b"));
+        assert_eq!(run("   ", 3).shown(), (0, ""));
+        assert_eq!(run("界", 2).shown(), (2, "界"));
+        let marked = Run { behind: Some(rgb(0)), ..run("a  ", 3) };
+        assert_eq!(marked.shown(), (3, "a  "));
     }
 
     #[test]

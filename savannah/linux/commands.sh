@@ -33,7 +33,7 @@ cmd_build() {
   plugin_into "$ours/plugin"
   install -m 0755 savannah/cli/savannardia "$ours/savannardia"
   savannah/cli/build.sh "$tree" "$root/build/cli" "$ours/command"
-  savannah/linux/terminal.sh "$ours/terminal"
+  savannah/terminal/program/build.sh "$ours/terminal"
   savannah/release/licences.sh "$stage/lib/ardia/Licenses"
   for entry in "$stage"/share/applications/ardia*.desktop; do
     name="$(basename "$entry")"

@@ -28,7 +28,7 @@ export const AGENTS = [
 ] as const;
 export type Agent = (typeof AGENTS)[number][0];
 
-/** The features with nothing to set but whether they are on. All start on. */
+/** The features with nothing to set but whether they are on. All start on, but for the terminal on Windows. */
 export const SWITCHES = [
   "loadingGlow",
   "compactSitePanel",
@@ -101,13 +101,13 @@ export function parseDocument(text: string | null): Document | null {
   }
 }
 
-export function readSettings(doc: Document): SavannahSettings {
+export function readSettings(doc: Document, onWindows = false): SavannahSettings {
   const size = doc.navIconSize;
   const spoof = object(doc.spoof);
   const speed = object(doc.typing).speed;
   const features = object(spoof.features);
   return {
-    ...(Object.fromEntries(SWITCHES.map((name) => [name, flag(doc[name])])) as Record<Switchable, boolean>),
+    ...(Object.fromEntries(SWITCHES.map((name) => [name, flag(doc[name], name !== "terminal" || !onWindows)])) as Record<Switchable, boolean>),
     ...(Object.fromEntries(
       Object.entries(NUMBERS).map(([name, range]) => [name, number(doc[name]) ? clamp(doc[name], range) : range.standard]),
     ) as Record<Adjustable, number>),

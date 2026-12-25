@@ -29,7 +29,8 @@ Compression=lzma2/fast
 SolidCompression=yes
 DisableProgramGroupPage=yes
 DisableWelcomePage=no
-CloseApplications=yes
+; It is asked to quit first, which keeps its tabs. Its helpers have no window to be asked by, and are closed.
+CloseApplications=force
 RestartApplications=no
 ChangesAssociations=yes
 
@@ -110,6 +111,19 @@ begin
     Result := Found.Count > 0;
   except
     Log('Whether Savannardia runs could not be checked: ' + GetExceptionMessage);
+  end;
+end;
+
+{ The browser may still be on its way out when Windows says it is closed, and its files can't be replaced then. }
+procedure CurStepChanged(Step: TSetupStep);
+var
+  Waited: Integer;
+begin
+  Waited := 0;
+  while (Step = ssInstall) and Running and (Waited < 20000) do
+  begin
+    Sleep(250);
+    Waited := Waited + 250;
   end;
 end;
 

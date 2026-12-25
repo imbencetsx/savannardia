@@ -1,0 +1,76 @@
+On Windows, the keys pressed in a page are offered to plugins and the terminal first, as on a Mac and Linux. Ardia takes only its own there.
+
+diff --git a/crates/ardia-app/src/page_keys.rs b/crates/ardia-app/src/page_keys.rs
+index ea5b28afd0bd44bf9afd93a12621a8b1a335f653..fb9567cae9f4b5a330792a80d867c9c3950b8903 100644
+--- a/crates/ardia-app/src/page_keys.rs
++++ b/crates/ardia-app/src/page_keys.rs
+@@ -11,7 +11,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
+     CallNextHookEx, GA_ROOT, GW_OWNER, GetAncestor, GetClassNameW, GetWindow, HC_ACTION, HHOOK,
+     IsWindow, IsWindowVisible, MSG, PM_REMOVE, PostMessageW, RegisterWindowMessageW, SendMessageW,
+     SetWindowsHookExW, UnhookWindowsHookEx, WH_GETMESSAGE, WM_CHAR, WM_DEADCHAR, WM_KEYDOWN,
+-    WM_KEYUP, WM_SYSCHAR, WM_SYSDEADCHAR, WM_SYSKEYDOWN, WM_SYSKEYUP,
++    WM_KEYUP, WM_NULL, WM_SYSCHAR, WM_SYSDEADCHAR, WM_SYSKEYDOWN, WM_SYSKEYUP,
+ };
+ 
+ const PAGE_CLASS: &str = "Chrome_RenderWidgetHostHWND";
+@@ -421,6 +421,29 @@ fn forward_page_escape(target: HWND) -> bool {
+     forwarded
+ }
+ 
++/// Whether a plugin or the terminal took a key pressed in a page.
++fn offered(seen: &MSG) -> bool {
++    if !matches!(seen.message, WM_KEYDOWN | WM_SYSKEYDOWN)
++        || !MODIFIERS.into_iter().any(|key| unsafe { GetKeyState(i32::from(key)) < 0 })
++        || alt_gr_types_text(seen.wParam, seen.lParam)
++    {
++        return false;
++    }
++    let Some(owner) = hosted_page_owner(seen.hwnd) else { return false };
++    let watched = PAGE_KEYS.with_borrow(|keys| {
++        let watched = keys.watched.iter().find(|watched| watched.owner == owner)?;
++        Some((watched.window, watched.cx.clone()))
++    });
++    let keystroke = gpui_platform::windows_key_down_keystroke(seen.message, seen.wParam, seen.lParam);
++    let (Some((window, mut cx)), Some(keystroke)) = (watched, keystroke) else { return false };
++    let event = gpui::KeyDownEvent {
++        keystroke,
++        is_held: seen.lParam & (1 << 30) != 0,
++        prefer_character_input: false,
++    };
++    cx.update_window(window, |_, window, cx| window.offer_page_key(&event, cx)).unwrap_or(false)
++}
++
+ fn route(message: u32, target: HWND, wparam: WPARAM, lparam: LPARAM) -> Route {
+     match message {
+         WM_KEYDOWN | WM_SYSKEYDOWN => {
+@@ -478,6 +501,9 @@ unsafe extern "system" fn message_hook(code: i32, wparam: WPARAM, lparam: LPARAM
+         let queued = lparam as *mut MSG;
+         let seen = unsafe { std::ptr::read_unaligned(queued) };
+         match route(seen.message, seen.hwnd, seen.wParam, seen.lParam) {
++            Route::Leave if offered(&seen) => unsafe {
++                std::ptr::write_unaligned(&raw mut (*queued).message, WM_NULL);
++            },
+             Route::Leave => {}
+             Route::Redirect(owner) => unsafe {
+                 std::ptr::write_unaligned(&raw mut (*queued).hwnd, owner as HWND);
+diff --git a/third_party/gpui/gpui/src/window/native_view.rs b/third_party/gpui/gpui/src/window/native_view.rs
+index f4514e2135573badeea8f615993911e5b5f1a758..81acd6d71363cb340237541bcd59924f20489cb1 100644
+--- a/third_party/gpui/gpui/src/window/native_view.rs
++++ b/third_party/gpui/gpui/src/window/native_view.rs
+@@ -921,6 +921,16 @@ impl Window {
+         true
+     }
+ 
++    /// Offers a key to those that take keys before native views, for a page in a window of its own.
++    pub fn offer_page_key(&mut self, event: &KeyDownEvent, cx: &mut App) -> bool {
++        let mut taken = false;
++        cx.native_view_key_takers.clone().retain(|taker| {
++            taken = taken || taker(event, self, cx);
++            true
++        });
++        taken
++    }
++
+     /// Focuses the handle of a native view that the platform gave keyboard input to.
+     pub(super) fn focus_native_view(&mut self, id: NativeViewId, cx: &mut App) {
+         let view = self
