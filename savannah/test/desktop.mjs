@@ -88,7 +88,7 @@ const server = createServer((request, response) => {
   const { pathname, searchParams } = new URL(request.url, "http://127.0.0.1");
   if (pathname === "/says") {
     if (searchParams.has("field")) field = searchParams.get("field");
-    else visits.push({ path: searchParams.get("path"), platform: searchParams.get("platform"), agent: request.headers["user-agent"] });
+    else visits.push({ at: Date.now(), path: searchParams.get("path"), platform: searchParams.get("platform"), agent: request.headers["user-agent"] });
     return response.writeHead(204).end();
   }
   response.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
@@ -172,12 +172,27 @@ await check("our commands are there", () =>
 await check("the plugin is the one installed with the app", () => existsSync(join(data, "Plugins/savannah/.savannah-build")));
 
 const { tab } = await ask("new_tab", { url: `${site}/plains` });
+let rivers;
 await check("a page opens, and is told the real system", async () => {
   const [visit] = await until("the page", () => seen("/plains")[0] && seen("/plains"));
   assert.match(visit.platform, windows ? /^Win/ : /^Linux/);
   return visit.platform;
 });
-for (const path of ["/rivers", "/birds"]) await ask("new_tab", { url: site + path, background: true });
+for (const path of ["/rivers", "/birds"]) {
+  const opened = await ask("new_tab", { url: site + path, background: true });
+  if (path === "/rivers") rivers = opened.tab;
+}
+// A minute is the shortest it can be told, so it runs beside the rest, in a tab the rest leaves alone.
+let reloading;
+await check("Reload Every starts", async () => {
+  await ask("activate_tab", { tab: rivers });
+  await until("the page", () => seen("/rivers").length);
+  await sleep(1000);
+  reloading = Date.now();
+  await command("savannah.reload.1");
+  await shoot("toast");
+  await sleep(5500); // until the toast is gone
+});
 await ask("activate_tab", { tab });
 await sleep(1500);
 const light = await shoot("window-light");
@@ -237,6 +252,7 @@ await check("Spoof Mode, turned on in the settings file, reloads the page as the
   assert.match(visit.agent, /Macintosh.* Edg\//);
   return visit.agent;
 });
+let spoofedLast = 0;
 await check("Spoof Mode's command turns it off and on, and the file keeps the rest", async () => {
   await command("savannah.toggleSpoof");
   await until("off", () => settings().spoof.sites.length === 0);
@@ -246,6 +262,8 @@ await check("Spoof Mode's command turns it off and on, and the file keeps the re
   await until("on", () => settings().spoof.sites[0]?.host === "127.0.0.1");
   assert.equal(settings().spoof.browser, "edge");
   await until("the page as that browser again", () => seen("/plains", before).at(-1)?.platform === "MacIntel");
+  await until("and the other", () => seen("/rivers", before).at(-1)?.platform === "MacIntel");
+  spoofedLast = Date.now();
 });
 // On Linux the folder of its own gives the plugin a clipboard of its own, which nothing can be put on from here.
 if (windows) await check("Type Clipboard types with its own keys", async () => {
@@ -280,20 +298,8 @@ await check("the page's menu has Reload Every", async () => {
   assert.ok(changed > 5000, `no menu: only ${changed} pixels changed`);
 });
 
-const reloading = Date.now();
-let reloads = seen("/plains").length;
-await check("Reload Every starts", async () => {
-  // It leaves a page alone that something was typed in.
-  await command("reload");
-  await until("a page nobody typed in", () => seen("/plains").length > reloads);
-  await sleep(1000);
-  reloads = seen("/plains").length;
-  await command("savannah.reload.1");
-  await shoot("toast");
-});
-
 await check("the settings show in the window", async () => {
-  await sleep(5500); // until the toast is gone
+  await sleep(5500); // until Spoof Mode's toast is gone
   const base = await shoot("settings-standard");
   const notes = [
     await shows("nav-icons-large", { ...spoofed, navIconSize: 24 }, base),
@@ -343,7 +349,10 @@ await check("dark", async () => {
   assert.ok(changed > 100_000, `only ${changed} pixels changed`);
 });
 await check("Reload Every reloads the page after a minute", async () => {
-  await until("a reload", () => seen("/plains").length > reloads, Math.max(5, 95 - (Date.now() - reloading) / 1000));
+  // Spoof Mode reloads it as well, long before that.
+  const by = Math.max(reloading + 59_000, spoofedLast);
+  await until("a reload", () => seen("/rivers").some(({ at }) => at > by), Math.max(5, 65 + (by - Date.now()) / 1000));
+  await ask("activate_tab", { tab: rivers });
   await command("savannah.reload.off");
 });
 await check("it quits", async () => {
