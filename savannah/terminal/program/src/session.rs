@@ -184,6 +184,7 @@ fn unescaped(address: &str) -> String {
     let mut at = 0;
     while at < bytes.len() {
         let code = (bytes[at] == b'%').then(|| address.get(at + 1..at + 3)).flatten();
+        let code = code.filter(|code| code.bytes().all(|digit| digit.is_ascii_hexdigit()));
         if let Some(byte) = code.and_then(|code| u8::from_str_radix(code, 16).ok()) {
             out.push(byte);
             at += 3;
@@ -262,6 +263,7 @@ mod tests {
     #[test]
     fn an_address_is_read_as_a_folder() {
         assert_eq!(unescaped("file:///My%20data.x/%zz%"), "file:///My data.x/%zz%");
+        assert_eq!(unescaped("100%+1%é"), "100%+1%é");
     }
 
     #[test]
