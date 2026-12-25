@@ -215,16 +215,12 @@ jobs:
       - if: runner.os == 'Linux'
         name: Drive the installed app, upgrade it and take it out
         timeout-minutes: 15
-        # New: it only reports until it has passed once on both systems.
-        continue-on-error: true
         run: |
           mkdir -p dist/try && tar -C dist/try -xzf dist/savannardia-linux-x64.tar.gz
           dbus-run-session -- xvfb-run -a -s '-screen 0 1440x900x24' bash savannah/test/desktop-linux.sh dist/try/app dist/screenshots
       - if: runner.os == 'Windows'
         name: Drive the installed app, upgrade it and take it out
         timeout-minutes: 20
-        # New: it only reports until it has passed once on both systems.
-        continue-on-error: true
         run: ./savannah/test/desktop-windows.ps1 dist/savannardia-windows-x64.exe dist/screenshots
       - if: always() && runner.os != 'macOS'
         name: Save the pictures

@@ -800,12 +800,12 @@ impl Terminal {
         }
         let _ = write!(out, "row {y}");
         for run in &runs {
-            let shown = if run.behind.is_none() && run.look >> 2 == 0 { run.text.trim_end_matches(' ') } else { &run.text };
+            let (cells, shown) = run.shown();
             if shown.is_empty() {
                 continue;
             }
             let Rgb { r, g, b } = run.color;
-            let _ = write!(out, " {}:{}:{r:02x}{g:02x}{b:02x}:", run.column, run.cells);
+            let _ = write!(out, " {}:{}:{r:02x}{g:02x}{b:02x}:", run.column, cells);
             match run.behind {
                 Some(Rgb { r, g, b }) => drop(write!(out, "{r:02x}{g:02x}{b:02x}")),
                 None => out.push('-'),
@@ -827,6 +827,16 @@ struct Run {
 }
 
 impl Run {
+    /// Without the blanks at its end, which nothing is drawn in. The cells go with
+    /// them: the browser sets a letter on every cell only when there is one for each.
+    fn shown(&self) -> (u16, &str) {
+        if self.behind.is_some() || self.look >> 2 != 0 {
+            return (self.cells, &self.text);
+        }
+        let shown = self.text.trim_end_matches(' ');
+        (self.cells - (self.text.len() - shown.len()) as u16, shown)
+    }
+
     fn takes(&self, next: &Run) -> bool {
         let alike = self.behind == next.behind && self.look == next.look;
         // The colour of nothing doesn't matter.
@@ -866,6 +876,25 @@ mod tests {
         for words in ["file:///etc/passwd", "ardia://settings", "javascript:x", "https://", "https:// a", "word"] {
             assert_eq!(web_page(words), None, "{words}");
         }
+    }
+
+    #[test]
+    fn a_run_loses_its_blank_end_and_the_cells_of_it() {
+        let run = |text: &str, cells| Run {
+            column: 0,
+            cells,
+            color: rgb(0),
+            behind: None,
+            look: 0,
+            alone: cells == 2,
+            text: text.to_owned(),
+        };
+        assert_eq!(run("C:\\files>   ", 12).shown(), (9, "C:\\files>"));
+        assert_eq!(run("a b", 3).shown(), (3, "a b"));
+        assert_eq!(run("   ", 3).shown(), (0, ""));
+        assert_eq!(run("界", 2).shown(), (2, "界"));
+        let marked = Run { behind: Some(rgb(0)), ..run("a  ", 3) };
+        assert_eq!(marked.shown(), (3, "a  "));
     }
 
     #[test]
