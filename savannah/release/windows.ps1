@@ -30,11 +30,17 @@ Copy-Item "$root/savannah" savannah -Recurse
 $release = Get-Content version.env -Raw | ConvertFrom-StringData
 $env:ARDIA_RELEASE_VERSION = $release.ARDIA_VERSION
 $env:CARGO_INCREMENTAL = '0'
-cargo build --locked --release -p ardia-app-host --target x86_64-pc-windows-msvc
-if ($LASTEXITCODE) { throw 'Windows host build failed' }
+$dll = "$root/build/kept/ardia_app_host.dll"
+if (Test-Path $dll) { 'With the app an earlier run compiled from the same files' } else {
+    cargo build --locked --release -p ardia-app-host --target x86_64-pc-windows-msvc
+    if ($LASTEXITCODE) { throw 'Windows host build failed' }
+    $dll = 'target/x86_64-pc-windows-msvc/release/ardia_app_host.dll'
+    & "$env:ProgramFiles/Git/bin/bash.exe" ../../savannah/release/kept.sh keep "build/tree/$dll" "build/tree/$($dll -replace 'dll$', 'd')"
+    if ($LASTEXITCODE) { throw 'Could not keep the app for the next run' }
+}
 & ./scripts/windows/fetch-engine.ps1 -Cpu x64 -Out "$work/engine"
 & ./scripts/windows/update-verify.ps1 -Cpu x64 -Out "$work/verify"
-& ./scripts/windows/assemble-gpui.ps1 -Engine "$work/engine" -AppDll target/x86_64-pc-windows-msvc/release/ardia_app_host.dll `
+& ./scripts/windows/assemble-gpui.ps1 -Engine "$work/engine" -AppDll $dll `
   -UboDir "$env:RUNNER_TEMP/gpui-ubo/ubo/ext" -UpdateVerify "$work/verify/ardia-update-verify.exe" `
   -AppIcon "$root/savannah/icons/savannah.ico" -Out $stage -Shippable -Version $release.ARDIA_VERSION -Build $release.ARDIA_BUILD
 pwsh -NoProfile -File scripts/windows/dependency-check.ps1 -App $stage
