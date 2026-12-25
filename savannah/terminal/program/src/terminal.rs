@@ -706,6 +706,9 @@ impl Terminal {
             };
             let x = cursor.x - u16::from(cursor.wide_tail && cursor.x > 0);
             let _ = writeln!(said, "at {x} {} {style}", cursor.y);
+        } else {
+            // It is below what the user looks back at.
+            said.push_str("at 0 0 4\n");
         }
         let shape = match self.get(vt::GET_MOUSE_SHAPE, 0) {
             _ if self.tracked(0) => 0,

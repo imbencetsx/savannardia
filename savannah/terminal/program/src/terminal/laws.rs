@@ -196,3 +196,19 @@ fn a_program_doesnt_choose_how_wide_the_screen_is() {
     }
     close(terminal);
 }
+
+#[test]
+fn the_cursor_isnt_drawn_over_what_is_above() {
+    let (mut terminal, mut shown) = (terminal("cursor", sized(20, 3)), Shown::default());
+    terminal.focus(true);
+    terminal.hear(b"1\r\n2\r\n3\r\n4\r\n5");
+    shown.follow(&terminal.frame());
+    assert_eq!(shown.cursor, "at 1 2 1");
+    terminal.wheel(0, 200, 0);
+    shown.follow(&terminal.frame());
+    assert_eq!(shown.cursor, "at 0 0 4", "it is out of sight");
+    terminal.wheel(0, -200, 0);
+    shown.follow(&terminal.frame());
+    assert_eq!(shown.cursor, "at 1 2 1");
+    close(terminal);
+}
