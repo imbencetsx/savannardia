@@ -106,6 +106,7 @@ final class Screen {
     private func pick(_ agent: Agent) {
         guard installed?.contains(agent) == true else { return }
         current?.show(false)
+        if picked != agent { current?.focus(false) }
         picked = agent
         if terminals[agent] == nil, let terminal = Terminal(agent, scale: size.scale) {
             terminals[agent] = terminal
