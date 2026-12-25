@@ -133,14 +133,12 @@ jobs:
             platform: windows
           - os: macos-26
             platform: macos
-            cache: 2500M
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     env:
       CARGO_INCREMENTAL: 0
       SCCACHE_DIR: ${{ github.workspace }}/build/sccache
-      # The Mac builds everything twice: for its tests and for the app.
-      SCCACHE_CACHE_SIZE: ${{ matrix.cache || '1500M' }}
+      SCCACHE_CACHE_SIZE: 1500M
       # Or it stops after ten quiet minutes, and its count with it.
       SCCACHE_IDLE_TIMEOUT: 0
       # Only a release, or trying one, gets to see the signing secrets. There are none yet, see savannah/release/README.md.
