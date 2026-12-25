@@ -13,6 +13,8 @@ use crate::folder_watch::FolderWatcher;
 use crate::plugins::v3::{discovery, grants::GrantBook};
 use crate::screen_share::Pending;
 
+#[path = "desktop_icon.rs"]
+pub(crate) mod desktop_icon;
 #[cfg(target_os = "macos")]
 #[path = "terminal.rs"]
 mod terminal;
