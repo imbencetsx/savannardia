@@ -78,7 +78,8 @@ case "$(uname)" in
     GHOSTTY_VT="$PWD/build/ghostty/library-vt-$ghostty" CARGO_TARGET_DIR="$PWD/build/terminal" \
       cargo test --locked --release --manifest-path savannah/terminal/program/Cargo.toml
     cp LICENSE LICENSE.Apache-2.0 NOTICE savannah/linux/install.sh "$stage/"
-    tar -C build/linux -czf dist/savannardia-linux-x64.tar.gz app
+    # The same format, made by all cores where pigz is there, as on GitHub.
+    tar -C build/linux -I "$(command -v pigz || echo gzip)" -cf dist/savannardia-linux-x64.tar.gz app
     tar -C "$work" -xzf dist/savannardia-linux-x64.tar.gz
     sudo "$work/app/install.sh" "$work/app"
     cmp "$work/app/COMMIT" /opt/savannardia/COMMIT

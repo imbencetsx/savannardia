@@ -14,6 +14,7 @@
 #   ./savannah.sh try windows     use the Windows build from this Mac, on a free GitHub machine (or: linux, stop)
 #   ./savannah.sh compile         only see whether it all still compiles (what CI does)
 #   ./savannah.sh test [--rust]   the plugin's and the tool's own tests (--rust: our Rust's too)
+#   ./savannah.sh mac             everything that is checked on a Mac, here: GitHub only does it for a release
 #   ./savannah.sh release         is this commit ready to be a release, and what would happen (--yes: start it)
 #
 #   ./savannah.sh tree            write the patched sources to build/tree, to edit there
@@ -61,13 +62,24 @@ base_tree() {
 }
 
 # Tree $1 with patch file $2 on it. Prints the new tree, or fails and leaves why in $scratch/why.
+# The index stays for the next patch, which mostly goes on the tree this one gave.
 apply_to() {
-  local index="$scratch/apply.index"
-  rm -f "$index"
-  in_index "$index" read-tree "$1"
+  local index="$scratch/apply.index" has="$scratch/apply.tree" next
+  if [[ "$(cat "$has" 2>/dev/null)" != "$1" ]]; then rm -f "$index"; in_index "$index" read-tree "$1"; fi
+  rm -f "$has"
   in_index "$index" apply --cached --3way --whitespace=nowarn "$2" 2>"$scratch/why" || return 1
-  in_index "$index" write-tree
+  next="$(in_index "$index" write-tree)" || return 1
+  echo "$next" | tee "$has"
 }
+
+# The same, showing git first what it hasn't seen when it says so. Mostly it has: applying each patch in turn is enough.
+apply_seen() {
+  local next
+  if next="$(apply_to "$1" "$2")" && ! unseen; then echo "$next"; return; fi
+  if unseen && [[ ! -e "$scratch/primed" ]]; then : >"$scratch/primed"; prime; fi
+  apply_to "$1" "$2"
+}
+unseen() { grep -q 'lacks the necessary blob' "$scratch/why"; }
 
 # A later patch may stand on what an earlier one wrote; git can only merge it
 # if it has seen that. Applying them where they were made shows it, once.
@@ -80,17 +92,17 @@ prime() {
   for name in $(names); do
     next="$(apply_to "$at" "$patches/$name.patch")" && at="$next"
   done
+  return 0
 }
 
 # Every patch in turn on commit $1. Sets tip (a commit) and broken (names).
 compose() {
   local at next name parent
-  prime
   broken=""
   at="$(base_tree "$1")"
   parent="$(commit "$at" -m "ardia $(git rev-parse --short "$1")")"
   for name in $(names); do
-    if next="$(apply_to "$at" "$patches/$name.patch")"; then
+    if next="$(apply_seen "$at" "$patches/$name.patch")"; then
       at="$next"
       parent="$(commit "$at" -p "$parent" -m "$name")"
       [[ -n "${quiet:-}" ]] || say "  ok      $name"
@@ -105,10 +117,30 @@ compose() {
 # The commit in the build tree for patch $1, or the one it would follow.
 commit_of() { git log --format='%H %s' "$tip" | awk -v n="$1" '$2 == n { print $1; exit }'; }
 
+# One cargo at a time on this Mac, whichever folder it is started in. The next one starts the moment the last ends.
+# Ardia's own lock keeps the queue, and would let two run at half speed.
+export AC_CARGO_BUILD_SLOTS=1
+in_turn() {
+  local queue="$tree/scripts/agent/locked"
+  if [[ "$(uname)" != Darwin || -n "${CI:-}" || ! -x "$queue" ]]; then "$@"; return; fi
+  "$queue" cargo --wait 1500 -- "$@"
+}
+
+# The Mac doesn't fall asleep before this script is done.
+stay_awake() { [[ "$(uname)" != Darwin || -n "${CI:-}" ]] || caffeinate -i -w $$ >/dev/null 2>&1 & }
+
+# A new folder's first build starts from what the main one has compiled.
+seed_tree() {
+  local from; from="$(git worktree list --porcelain | sed -n '1s/^worktree //p')"
+  [[ "$(uname)" == Darwin && "$from" != "$root" && -d "$from/build/tree/target" && ! -e "$tree/target" ]] || return 0
+  in_turn node "$root/savannah/seed.mjs" "$from" "$root" || say "build/tree starts empty: another build kept its turn"
+}
+
 show_tree() {
   if [[ ! -e "$tree/.git" ]]; then
     git worktree prune
     git worktree add -q --detach "$tree" "$tip"
+    seed_tree
   elif [[ "$(git -C "$tree" rev-parse HEAD)" != "$tip" ]]; then
     # Only files that differ are written, so cargo rebuilds only those.
     git -C "$tree" checkout -q --detach "$tip"
@@ -125,10 +157,19 @@ git -C build/tree reset --hard && git -C build/tree clean -fd"
 }
 being_fixed() { [[ -s "$fixing" ]] && cat "$fixing"; }
 
+# What build/tree is made from: Ardia's files and the patches.
+tree_key() { { git ls-tree HEAD | grep -v $'\tsavannah$'; cat "$patches"/*.patch 2>/dev/null || true; } | git hash-object --stdin; }
+
 cmd_tree() {
+  local key; key="$(tree_key)"
   no_edits
+  if [[ -e "$tree/.git" && "$(cat "$root/build/tree.key" 2>/dev/null)" == "$key $(git -C "$tree" rev-parse HEAD)" ]]; then
+    say "build/tree is ready, no patch changed"
+    return
+  fi
   compose HEAD
   show_tree
+  [[ -n "$broken" ]] || printf '%s' "$key $tip" >"$root/build/tree.key"
   [[ -z "$broken" ]] || fail "no longer applies:$broken. Start with ./savannah.sh fix$(printf '%s' "$broken" | awk '{print " " $1}')"
   say "build/tree is ready"
 }
@@ -274,6 +315,7 @@ signing_identity() {
 cmd_build() {
   local flags=(--release) kind=release out="$root/build/out" plist identity
   if [[ "${1:-}" == --fast ]]; then flags=(--dev-fast); kind=fast; fi
+  stay_awake
   if running "$app" >/dev/null; then fail "the last build is still open: ./savannah.sh stop"; fi
   if edited; then say "building build/tree as it stands, with edits that aren't in a patch yet"; else cmd_tree; fi
   # Ardia's local build uses the Cargo version. Follow its release archive for both the binary and the Mac bundle.
@@ -368,21 +410,46 @@ cmd_try() { node "$root/savannah/try/open.mjs" "$@"; }
 # Without Apple's Metal compiler, the app would compile its shaders as it starts. For a check that's the same.
 cmd_compile() {
   local shaders=()
+  stay_awake
   edited || cmd_tree
   xcrun -f metal >/dev/null 2>&1 || shaders=(--features gpui_macos/runtime_shaders)
-  (cd "$tree" && cargo check -p ardia-app --profile dev-fast ${shaders[@]+"${shaders[@]}"}) || fail "it doesn't compile (above). In savannah/src, follow what Ardia renamed"
+  (cd "$tree" && in_turn cargo check -p ardia-app --profile dev-fast ${shaders[@]+"${shaders[@]}"}) || fail "it doesn't compile (above). In savannah/src, follow what Ardia renamed"
   say "it compiles"
 }
 
 cmd_test() {
-  local status=0
+  local status=0 plugin tool
+  # On a new machine the first call installs Rust. One of the plugin's tests calls it too, and two at once break it.
+  [[ "${1:-}" != --rust ]] || rustc --version >/dev/null || true
+  # Side by side, each shown when it is done.
+  (! ls savannah/test/*.test.mjs >/dev/null 2>&1 || node --test savannah/test/*.test.mjs) >"$scratch/plugin.log" 2>&1 & plugin=$!
+  savannah/test/tool.sh >"$scratch/tool.log" 2>&1 & tool=$!
   if [[ "${1:-}" == --rust ]]; then
+    stay_awake
     edited || cmd_tree
-    (cd "$tree" && cargo test --profile dev-fast -p ardia-theme -p ardia-ui --lib savannah) || status=1
+    (cd "$tree" && in_turn cargo test --profile dev-fast -p ardia-theme -p ardia-ui --lib savannah) || status=1
   fi
-  if ls savannah/test/*.test.mjs >/dev/null 2>&1; then node --test savannah/test/*.test.mjs || status=1; fi
-  savannah/test/tool.sh || status=1
+  wait "$plugin" || status=1
+  cat "$scratch/plugin.log"
+  wait "$tool" || status=1
+  cat "$scratch/tool.log"
   return $status
+}
+
+# Tests, optimised build, the DMG and the app out of it. A release asks for this, so what passed is written down
+# by its contents: a merge that changes nothing needs no second look.
+cmd_mac() {
+  local contents failed=
+  [[ "$(uname)" == Darwin ]] || fail "this is for a Mac"
+  [[ -z "$(git status --porcelain)" ]] || fail "commit your changes first"
+  no_edits
+  contents="$(git rev-parse 'HEAD^{tree}')"
+  cmd_test --rust || fail "a test failed (above)"
+  savannah/release/unix.sh || failed=yes
+  [[ -z "$(git status --porcelain)" && "$(git rev-parse 'HEAD^{tree}')" == "$contents" ]] || fail "something was changed meanwhile, so this says nothing about it. Once more: ./savannah.sh mac"
+  [[ -z "$failed" ]] || fail "the app failed its check (above)"
+  echo "$contents" >>"$(git rev-parse --git-common-dir)/savannah-mac-checked"
+  say "$(git log -1 --format='%h %s') is fine on a Mac"
 }
 
 cmd_status() {
@@ -425,7 +492,7 @@ main() {
   local command="${1:-status}"
   [[ $# -eq 0 ]] || shift
   case "$command" in
-    tree | check | save | fix | sync | compile | build | install | run | stop | try | release | update | test | status | replay) "cmd_$command" "$@" ;;
+    tree | check | save | fix | sync | compile | build | install | run | stop | try | mac | release | update | test | status | replay) "cmd_$command" "$@" ;;
     -h | --help | help) sed -n '2,/^set -euo/p' "$root/savannah.sh" | sed '$d; s/^# \{0,1\}//' ;;
     *) fail "no command '$command'. ./savannah.sh help lists them" ;;
   esac

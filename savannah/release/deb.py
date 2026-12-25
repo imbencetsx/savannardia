@@ -1,6 +1,7 @@
 """Make a .deb of the savannardia that install.sh put on this machine: deb.py ARDIA_SOURCES VERSION OUT.deb
 
 It holds what install.sh installed and nothing else, in the places a package may use. Only for a fresh machine."""
+import os
 import pathlib
 import shutil
 import subprocess
@@ -62,4 +63,6 @@ Description: Ardia, a web browser on Chromium, with Savannah's changes
     for script in ("preinst", "postinst", "prerm"):
         shutil.copyfile(here / "deb" / script, control / script)
         (control / script).chmod(0o755)
-    subprocess.run(["dpkg-deb", "--root-owner-group", "-Zxz", "--build", tree, out], check=True)
+    # SIGN is there for a release, or trying one. A package that is only tested needn't be the smallest.
+    squeeze = ["-Zxz"] if os.environ.get("SIGN") else ["-Zzstd", "-z3"]
+    subprocess.run(["dpkg-deb", "--root-owner-group", *squeeze, "--build", tree, out], check=True)

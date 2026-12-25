@@ -55,7 +55,8 @@ Never test on the live profile. `./savannah.sh run` starts the built app hidden 
 1. The working folder must be clean, or sync says `commit your changes first`.
 2. Mark the way back, with a name that isn't taken: `git branch savannah-before-YYYY-MM-DD HEAD`
 3. `./savannah.sh update`. A first build is long (engine download, all of Rust), so run it in the
-   background and follow `build/build.log`.
+   background and act when it exits; `build/build.log` has the details. A new worktree on the Mac starts from what the
+   main folder has compiled (`savannah/seed.mjs`).
 
 It fetches Ardia, merges the highest `v*` tag without a hyphen, tries the patches, builds, signs and
 installs. Three things that look odd but are fine:
@@ -145,9 +146,10 @@ the user. With no marked branch, find the commit before the `Ardia vX` merge in 
 
 ## The daily check failed
 
-`.github/workflows/savannah.yml` previews the newest release daily. Pushes to main and savannah/ branches and manual runs test the exact checkout. So a failure usually means the *next* update needs a repair; the installed app is fine.
+`.github/workflows/savannah.yml` previews the newest release daily. Pushes to main and savannah/ branches and manual runs test the exact checkout; a push that only changes the docs starts none. So a failure usually means the *next* update needs a repair; the installed app is fine.
 
 - **patches**: the log names the patch. Merge with `./savannah.sh sync`, then repair it as above.
+- **first**: only for the daily run and a release: is there anything to build? It names a patch that no longer applies, too.
 - **desktop**: inspect the failed platform’s build and launch log. See `savannah/release/README.md` for verification and installation. Only a successful combined candidate run qualifies for internal distribution.
 - **"And so does the Ardia after that"**: an early warning about unreleased Ardia. Nothing to do yet.
 - **quiet** switches Ardia's own workflows off, because they need paid runners. Leave them off.

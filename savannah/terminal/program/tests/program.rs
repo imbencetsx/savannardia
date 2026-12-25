@@ -64,9 +64,11 @@ fn install(home: &Path) {
 
 #[cfg(windows)]
 fn running(ids: &str) -> String {
+    // Windows gives a number out again, so an older program can name one of these as what started it.
     let ask = format!(
-        "Get-CimInstance Win32_Process | Where-Object {{ $_.ProcessId -in {0} -or $_.ParentProcessId -in {0} }} | ForEach-Object {{ $_.Name }}",
-        ids.split_whitespace().collect::<Vec<_>>().join(",")
+        "$since = (Get-Process -Id {1}).StartTime; Get-CimInstance Win32_Process | Where-Object {{ $_.CreationDate -ge $since -and ($_.ProcessId -in {0} -or $_.ParentProcessId -in {0}) }} | ForEach-Object {{ $_.Name }}",
+        ids.split_whitespace().collect::<Vec<_>>().join(","),
+        std::process::id()
     );
     let said = Command::new("powershell.exe").args(["-NoProfile", "-Command", &ask]).output().unwrap();
     assert!(said.status.success());

@@ -25,8 +25,16 @@ UninstallDisplayIcon={#Icon}
 UninstallDisplayName={#Name}
 SetupIconFile={#SetupIcon}
 OutputBaseFilename=savannardia-windows-x64
+#ifdef Small
 Compression=lzma2/fast
+LZMAUseSeparateProcess=yes
+LZMANumBlockThreads=4
 SolidCompression=yes
+#else
+; To check, it is packed once and unpacked three times. Only a release has to be small.
+Compression=zip/1
+SolidCompression=no
+#endif
 DisableProgramGroupPage=yes
 DisableWelcomePage=no
 ; It is asked to quit first, which keeps its tabs. Its helpers have no window to be asked by, and are closed.
@@ -42,7 +50,8 @@ ReadyLabel1=This Windows version is experimental: usable, but not ready to be yo
 Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
 
 [InstallDelete]
-Type: filesandordirs; Name: "{app}\Resources\Savannah"
+; The first thing after Windows has closed the browser.
+Type: filesandordirs; Name: "{app}\Resources\Savannah"; BeforeInstall: WaitUntilGone
 
 [Files]
 Source: "{#Stage}\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
@@ -115,12 +124,12 @@ begin
 end;
 
 { The browser may still be on its way out when Windows says it is closed, and its files can't be replaced then. }
-procedure CurStepChanged(Step: TSetupStep);
+procedure WaitUntilGone;
 var
   Waited: Integer;
 begin
   Waited := 0;
-  while (Step = ssInstall) and Running and (Waited < 20000) do
+  while Running and (Waited < 20000) do
   begin
     Sleep(250);
     Waited := Waited + 250;

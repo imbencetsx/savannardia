@@ -30,19 +30,30 @@ Copy-Item "$root/savannah" savannah -Recurse
 $release = Get-Content version.env -Raw | ConvertFrom-StringData
 $env:ARDIA_RELEASE_VERSION = $release.ARDIA_VERSION
 $env:CARGO_INCREMENTAL = '0'
-cargo build --locked --release -p ardia-app-host --target x86_64-pc-windows-msvc
-if ($LASTEXITCODE) { throw 'Windows host build failed' }
+$dll = "$root/build/kept/ardia_app_host.dll"
+if (Test-Path $dll) { 'With the app an earlier run compiled from the same files' } else {
+    cargo build --locked --release -p ardia-app-host --target x86_64-pc-windows-msvc
+    if ($LASTEXITCODE) { throw 'Windows host build failed' }
+    $dll = 'target/x86_64-pc-windows-msvc/release/ardia_app_host.dll'
+    & "$env:ProgramFiles/Git/bin/bash.exe" ../../savannah/release/kept.sh keep "build/tree/$dll" "build/tree/$($dll -replace 'dll$', 'd')"
+    if ($LASTEXITCODE) { throw 'Could not keep the app for the next run' }
+}
 & ./scripts/windows/fetch-engine.ps1 -Cpu x64 -Out "$work/engine"
-& ./scripts/windows/update-verify.ps1 -Cpu x64 -Out "$work/verify"
-& ./scripts/windows/assemble-gpui.ps1 -Engine "$work/engine" -AppDll target/x86_64-pc-windows-msvc/release/ardia_app_host.dll `
-  -UboDir "$env:RUNNER_TEMP/gpui-ubo/ubo/ext" -UpdateVerify "$work/verify/ardia-update-verify.exe" `
+rustc -O --edition=2024 --target x86_64-pc-windows-msvc "$root/savannah/windows/launch.rs" -o "$work/Savannardia.exe"
+if ($LASTEXITCODE) { throw 'Windows launcher compilation failed' }
+$lists = "$root/build/kept-blocker"
+$ublock = "$env:RUNNER_TEMP/gpui-ubo/ubo/ext"
+if (Test-Path $lists) { Copy-Item $lists "$ublock/ardia-seed" -Recurse }
+# It wants Ardia's updater too, which is taken out again below: any program will do.
+& ./scripts/windows/assemble-gpui.ps1 -Engine "$work/engine" -AppDll $dll `
+  -UboDir $ublock -UpdateVerify "$work/Savannardia.exe" `
   -AppIcon "$root/savannah/icons/savannah.ico" -Out $stage -Shippable -Version $release.ARDIA_VERSION -Build $release.ARDIA_BUILD
+if (!(Test-Path $lists)) { Copy-Item "$stage/Resources/Extensions/ublock/ardia-seed" $lists -Recurse }
 pwsh -NoProfile -File scripts/windows/dependency-check.ps1 -App $stage
 if ($LASTEXITCODE) { throw 'Missing runtime dependencies' }
 # Stock Ardia's feed must never replace the fork.
 Remove-Item "$stage/ardia-update-verify.exe", "$stage/windows-update.pem"
-rustc -O --edition=2024 --target x86_64-pc-windows-msvc "$root/savannah/windows/launch.rs" -o "$stage/Savannardia.exe"
-if ($LASTEXITCODE) { throw 'Windows launcher compilation failed' }
+Copy-Item "$work/Savannardia.exe" $stage
 # With the type that gave Ardia.exe its icon, which assemble-gpui.ps1 left loaded.
 $frames = [ArdiaLauncherIdentity]::ReadIco("$root/savannah/icons/savannah.ico")
 [ArdiaLauncherIdentity]::Write("$stage/Savannardia.exe", [ArdiaLauncherIdentity]::Read("$stage/Savannardia.exe"), $frames, $null)
@@ -69,7 +80,9 @@ if (!$iscc) {
     if ($run.ExitCode) { throw 'Inno Setup unavailable' }
     $iscc = "$work/inno/ISCC.exe"
 }
-& $iscc /Qp "/O$out" "/DStage=$stage" "/DVersion=$($release.ARDIA_VERSION)" "/DSetupIcon=$root/savannah/icons/savannah.ico" "$root/savannah/release/setup.iss"
+# Only a release, or trying one, takes the time to make it small.
+$small = @(if ($env:SIGN) { '/DSmall' })
+& $iscc /Qp @small "/O$out" "/DStage=$stage" "/DVersion=$($release.ARDIA_VERSION)" "/DSetupIcon=$root/savannah/icons/savannah.ico" "$root/savannah/release/setup.iss"
 if ($LASTEXITCODE) { throw 'Installer compilation failed' }
 Add-Signature @("$out/savannardia-windows-x64.exe")
 $(if ($certificate) { 'authenticode' } else { 'unsigned' }) | Set-Content "$out/savannardia-windows.signing" -Encoding ascii

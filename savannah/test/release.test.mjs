@@ -126,6 +126,9 @@ test("./savannah.sh release only tags a pushed, tested commit of main, and only 
 
   refuses(/no green run/);
   writeFileSync(join(dir, "green"), "https://github.com/me/savannardia/actions/runs/1\n");
+  refuses(/hasn't been checked on a Mac/, "--yes");
+  const checked = () => writeFileSync(join(ours, ".git/savannah-mac-checked"), `${git("rev-parse", "HEAD^{tree}")}\n`);
+  checked();
   const looked = tool();
   assert.equal(looked.status, 0, looked.said);
   assert.match(looked.said, /^savannardia-v1\.2\.3-1$/m);
@@ -143,8 +146,10 @@ test("./savannah.sh release only tags a pushed, tested commit of main, and only 
   refuses(/made from main/, "--yes");
   git("switch", "-q", "main");
   refuses(/release \[--yes\]/, "--now");
+  refuses(/hasn't been checked on a Mac/, "--yes");
   assert.equal(tags(), "");
 
+  checked();
   assert.equal(tool("--yes").status, 0);
   assert.match(tags(), new RegExp(`^${git("rev-parse", "HEAD")}\\trefs/tags/savannardia-v1\\.2\\.3-1$`));
   refuses(/already savannardia-v1\.2\.3-1/, "--yes");
