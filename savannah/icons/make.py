@@ -259,8 +259,19 @@ def icns(face, to):
         subprocess.run(["iconutil", "-c", "icns", folder, "-o", here / to], check=True)
 
 
+def sun_mask(shape):
+    """The visible sun in the 512-pixel app icon, with the nearer dunes cut out."""
+    sun = drawn(shape["sun"], SIDE)
+    dunes = drawn(shape["back"] + shape["front"], SIDE)
+    visible = ImageChops.subtract(sun, dunes).resize((412, 412), Image.LANCZOS)
+    mask = Image.new("L", (512, 512))
+    mask.paste(visible, (50, 50))
+    return mask
+
+
 def main():
     shape = shapes()
+    save(sun_mask(shape), "sun-mask.png")
     faces = {look: glass(look, SIDE) for look in LOOKS}
     tile = faces["default"].getchannel("A")
     face = faces["default"]
