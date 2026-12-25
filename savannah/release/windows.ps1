@@ -5,6 +5,22 @@ $out = "$root/dist"
 $work = Join-Path $env:RUNNER_TEMP 'savannah'
 $stage = "$work/app"
 New-Item -ItemType Directory -Path $work, $out -Force | Out-Null
+# Signs only when WINDOWS_CERTIFICATE (a .pfx in base64) and its password are set. The build doesn't get to see them.
+$certificate = $env:WINDOWS_CERTIFICATE
+$password = $env:WINDOWS_CERTIFICATE_PASSWORD
+$env:WINDOWS_CERTIFICATE = $env:WINDOWS_CERTIFICATE_PASSWORD = $null
+function Add-Signature([string[]]$files) {
+    if (!$certificate) { return }
+    $signtool = Get-ChildItem "${env:ProgramFiles(x86)}/Windows Kits/10/bin/*/x64/signtool.exe" | Sort-Object FullName | Select-Object -Last 1
+    $pfx = "$work/sign.pfx"
+    [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($certificate))
+    try {
+        & $signtool.FullName sign /q /fd SHA256 /td SHA256 /tr http://timestamp.digicert.com /f $pfx /p $password $files
+        if ($LASTEXITCODE) { throw 'Signing failed' }
+        & $signtool.FullName verify /q /pa $files
+        if ($LASTEXITCODE) { throw 'The signature does not hold' }
+    } finally { Remove-Item $pfx }
+}
 Set-Location build/tree
 # Git for Windows checks out our source link as a text file.
 if ((Get-Item savannah).LinkType) { throw 'Use core.symlinks=false for the CI checkout' }
@@ -35,6 +51,9 @@ $manifest.contributes.slots = @($manifest.contributes.slots | Where-Object view 
 $manifest | ConvertTo-Json -Depth 20 | Set-Content "$plugin/plugin.json" -Encoding utf8NoBOM
 $env:GITHUB_SHA | Set-Content "$plugin/.savannah-build" -Encoding ascii
 Copy-Item LICENSE, LICENSE.Apache-2.0, NOTICE -Destination $stage
+& "$env:ProgramFiles/Git/bin/bash.exe" "$root/savannah/release/licences.sh" "$stage/Licenses"
+if ($LASTEXITCODE) { throw 'Could not collect the licences' }
+Add-Signature @("$stage/Ardia.exe", "$stage/Savannardia.exe")
 . ./scripts/windows/inno-compiler.ps1
 $iscc = Find-InnoCompiler (Get-InnoCandidates $work) { param($exe) Test-InnoCompiler $exe $work }
 if (!$iscc) {
@@ -50,10 +69,16 @@ if (!$iscc) {
 }
 & $iscc /Qp "/O$out" "/DStage=$stage" "/DVersion=$($release.ARDIA_VERSION)" "$root/savannah/release/setup.iss"
 if ($LASTEXITCODE) { throw 'Installer compilation failed' }
+Add-Signature @("$out/savannardia-windows-x64.exe")
+$(if ($certificate) { 'authenticode' } else { 'unsigned' }) | Set-Content "$out/savannardia-windows.signing" -Encoding ascii
 $installed = "$work/installed"
 $setup = Start-Process "$out/savannardia-windows-x64.exe" -Wait -PassThru -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$installed`""
 if ($setup.ExitCode) { throw "Install failed: $($setup.ExitCode)" }
 if (Test-Path "$installed/ardia-update-verify.exe") { throw 'Unexpected stock updater' }
+foreach ($file in 'LICENSE', 'LICENSE.Apache-2.0', 'NOTICE', 'NOTICE.savannardia', 'SOURCE') {
+    if (!(Test-Path "$installed/Licenses/$file")) { throw "The installed app lacks Licenses/$file" }
+}
+if (!(Select-String -Quiet -SimpleMatch "/tree/$env:GITHUB_SHA" "$installed/Licenses/SOURCE")) { throw 'SOURCE names another commit' }
 $smokeData = Join-Path $work 'smoke/scratch-data'
 $fakeLocal = Join-Path $work 'localappdata'
 $me = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value

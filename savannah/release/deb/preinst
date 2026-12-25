@@ -1,0 +1,8 @@
+#!/bin/sh
+# Takes the place of one that was put there from the tarball, which no package knows of.
+set -e
+if [ "$1" = install ] && [ -e /opt/savannardia/COMMIT ] && ! dpkg -S /opt/savannardia/COMMIT >/dev/null 2>&1; then
+  rm -rf /opt/savannardia
+  rm -f /usr/local/bin/savannardia
+  find /usr/local/share/applications /usr/local/share/icons -name 'savannardia*' -type f -delete 2>/dev/null || true
+fi

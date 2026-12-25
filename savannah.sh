@@ -14,6 +14,7 @@
 #   ./savannah.sh try windows     use the Windows build from this Mac, on a free GitHub machine (or: linux, stop)
 #   ./savannah.sh compile         only see whether it all still compiles (what CI does)
 #   ./savannah.sh test [--rust]   the plugin's and the tool's own tests (--rust: our Rust's too)
+#   ./savannah.sh release         is this commit ready to be a release, and what would happen (--yes: start it)
 #
 #   ./savannah.sh tree            write the patched sources to build/tree, to edit there
 #   ./savannah.sh save NAME       put the edits made in build/tree into patch NAME
@@ -27,7 +28,8 @@ patches="$root/savannah/patches"
 tree="$root/build/tree"
 app_name="[savannardia]"
 # Kept out of Spotlight, which would otherwise offer it beside the installed one.
-app="$root/build/app.noindex/$app_name.app"
+# SAVANNAH_APP is another copy for run and stop, such as the one out of the DMG.
+app="${SAVANNAH_APP:-$root/build/app.noindex/$app_name.app}"
 bundle_id="com.imbencetsx.savannardia"
 upstream_url="https://github.com/ardia-browser/ardia.git"
 fixing="$root/build/fixing"
@@ -254,6 +256,7 @@ cmd_build() {
   version="$(sed -n 's/^ARDIA_VERSION=//p' "$tree/version.env")"
   build_number="$(sed -n 's/^ARDIA_BUILD=//p' "$tree/version.env")"
   [[ -n "$version" && -n "$build_number" ]] || fail "missing Ardia version or build number in version.env"
+  [[ -z "${SAVANNAH_APP:-}" ]] || fail "SAVANNAH_APP is only for run and stop"
   say "building $version ($kind); the whole log is build/build.log"
   if ! (cd "$tree" && ARDIA_RELEASE_VERSION="$version" ARDIACORE_ENGINE_COMMIT="$(upstream_base)" scripts/build-gpui-macos.sh "${flags[@]}" --out "$out") >"$root/build/build.log" 2>&1; then
     grep -E -A6 '^(error|build-gpui-macos: )' "$root/build/build.log" | head -60 >&2 || tail -20 "$root/build/build.log" >&2
@@ -278,6 +281,7 @@ cmd_build() {
   plugin_into "$app/Contents/Resources/Savannah/plugin"
   cp savannah/cli/savannardia "$app/Contents/Resources/Savannah/savannardia"
   savannah/cli/build.sh "$tree" "$root/build/cli" "$app/Contents/Resources/Savannah/command"
+  savannah/release/licences.sh "$app/Contents/Resources/Licenses"
   identity="$(signing_identity)"
   SAVANNAH_IDENTITY="${identity:--}" savannah/terminal/build.sh "$app/Contents/Helpers/Terminal.app" 2>>"$root/build/build.log" || fail "the terminal didn't build: build/build.log"
   codesign --force --sign "${identity:--}" --entitlements "$tree/crates/ardia-app/resources/Ardia.entitlements" "$app" 2>/dev/null
@@ -330,6 +334,8 @@ cmd_update() {
   cmd_build
   cmd_install
 }
+
+cmd_release() { "$root/savannah/release/release.sh" "$@"; }
 
 cmd_try() { node "$root/savannah/try/open.mjs" "$@"; }
 
@@ -393,7 +399,7 @@ main() {
   local command="${1:-status}"
   [[ $# -eq 0 ]] || shift
   case "$command" in
-    tree | check | save | fix | sync | compile | build | install | run | stop | try | update | test | status | replay) "cmd_$command" "$@" ;;
+    tree | check | save | fix | sync | compile | build | install | run | stop | try | release | update | test | status | replay) "cmd_$command" "$@" ;;
     -h | --help | help) sed -n '2,/^set -euo/p' "$root/savannah.sh" | sed '$d; s/^# \{0,1\}//' ;;
     *) fail "no command '$command'. ./savannah.sh help lists them" ;;
   esac
