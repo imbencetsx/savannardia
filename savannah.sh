@@ -407,6 +407,8 @@ cmd_compile() {
 
 cmd_test() {
   local status=0 plugin tool
+  # On a new machine the first call installs Rust. One of the plugin's tests calls it too, and two at once break it.
+  [[ "${1:-}" != --rust ]] || rustc --version >/dev/null || true
   # Side by side, each shown when it is done.
   (! ls savannah/test/*.test.mjs >/dev/null 2>&1 || node --test savannah/test/*.test.mjs) >"$scratch/plugin.log" 2>&1 & plugin=$!
   savannah/test/tool.sh >"$scratch/tool.log" 2>&1 & tool=$!

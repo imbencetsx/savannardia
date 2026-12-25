@@ -8,7 +8,8 @@ if [[ "${1:-}" == --worth-saving ]]; then
   command -v sccache >/dev/null || exit 0
   sccache --show-stats
   new=$(sccache --show-stats --stats-format json | node -p 'Object.values(JSON.parse(fs.readFileSync(0)).stats.cache_misses.counts).reduce((a, b) => a + b, 0)')
-  sccache --stop-server >/dev/null
+  # It isn't running when the job failed before anything was compiled.
+  sccache --stop-server >/dev/null 2>&1 || true
   [[ "$new" -lt 40 ]] || echo save=yes >>"$GITHUB_OUTPUT"
   echo "$new compiled anew"
   exit
