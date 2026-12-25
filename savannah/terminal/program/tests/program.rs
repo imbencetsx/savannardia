@@ -182,7 +182,8 @@ impl Terminal {
     fn echoes(&mut self) {
         let (typed, back) = if cfg!(windows) { ("echo ő-%OS%", "ő-Windows_NT") } else { ("echo ő-$((40+2))", "ő-42") };
         self.type_in(typed);
-        self.hears(back, |words| words.starts_with(back));
+        // After the prompt, if the shell was slower to show it than this was to type.
+        self.hears(back, |words| words.trim_end().ends_with(back));
     }
 }
 
