@@ -1,4 +1,4 @@
-Keep Windows profiles separate from stock Ardia, as on Linux.
+On Windows, a data folder, names and links of its own, so it can be there beside an Ardia. What starts it again starts our launcher, which names that folder to the engine.
 
 diff --git a/crates/ardia-app/src/cli/windows.rs b/crates/ardia-app/src/cli/windows.rs
 index 7e1e8963bd98d7f8f883fbf0311edd31ec02a92d..b8c3c66765418cfdd91d119c5ab0c35b80629d33 100644
@@ -13,8 +13,63 @@ index 7e1e8963bd98d7f8f883fbf0311edd31ec02a92d..b8c3c66765418cfdd91d119c5ab0c35b
  }
  
  pub fn same_folder(a: &Path, b: &Path) -> bool {
+diff --git a/crates/ardia-app/src/notifications_toast.rs b/crates/ardia-app/src/notifications_toast.rs
+index bc87515deff7fa6c1d9f577cf6c1ff95a94e6434..efd4e14e8466c96952c8961986e73d858159dee2 100644
+--- a/crates/ardia-app/src/notifications_toast.rs
++++ b/crates/ardia-app/src/notifications_toast.rs
+@@ -49,7 +49,7 @@ pub use super::{MAX_BODY_BYTES, MAX_TITLE_BYTES, cut, shown_body};
+ 
+ pub const APP_ID: &str = crate::shell::WINDOWS_APP_ID;
+ 
+-const ACTIVATOR: GUID = GUID::from_u128(0xb4e95e49_a320_41ae_a1cf_5bfa4517fcd5);
++const ACTIVATOR: GUID = GUID::from_u128(crate::boot::savannah::windows::ACTIVATOR);
+ const GROUP: &HSTRING = h!("ardia");
+ const MAX_ACTIVE: usize = 64;
+ const ICON_LIFETIME: Duration = Duration::from_secs(24 * 3600);
+@@ -146,12 +146,12 @@ fn save_shortcut(path: &Path, executable: &Path, app_id: &str) -> windows::core:
+ }
+ 
+ fn ensure_shortcut(folder: &Path, executable: &Path) -> windows::core::Result<()> {
+-    let primary = folder.join("Ardia.lnk");
++    let primary = folder.join(format!("{}.lnk", crate::shell::WINDOWS_APP_NAME));
+     let path = if primary.exists() {
+         if shortcut_identity(&primary).is_ok_and(|id| id == APP_ID) {
+             return Ok(());
+         }
+-        folder.join("Ardia Notifications.lnk")
++        folder.join(format!("{} Notifications.lnk", crate::shell::WINDOWS_APP_NAME))
+     } else {
+         primary
+     };
+@@ -164,9 +164,9 @@ fn ensure_shortcut(folder: &Path, executable: &Path) -> windows::core::Result<()
+ fn notifier() -> anyhow::Result<ToastNotifier> {
+     let key = windows_registry::CURRENT_USER
+         .create(format!(r"Software\Classes\AppUserModelId\{APP_ID}"))?;
+-    key.set_string("DisplayName", "Ardia")?;
++    key.set_string("DisplayName", crate::shell::WINDOWS_APP_NAME)?;
+     key.set_string("CustomActivator", format!("{{{ACTIVATOR:?}}}"))?;
+-    ensure_shortcut(&programs_folder()?, &std::env::current_exe()?)?;
++    ensure_shortcut(&programs_folder()?, &crate::boot::savannah::launcher::program()?)?;
+     Ok(ToastNotificationManager::CreateToastNotifierWithId(
+         &APP_ID.into(),
+     )?)
+diff --git a/crates/ardia-app/src/shell/mod.rs b/crates/ardia-app/src/shell/mod.rs
+index a8400fecaad9aa39596815311189c282346bd82d..ff5f13745836f7750062d12a9d861a844b19e258 100644
+--- a/crates/ardia-app/src/shell/mod.rs
++++ b/crates/ardia-app/src/shell/mod.rs
+@@ -433,8 +433,8 @@ impl Shell {
+     }
+ }
+ 
+-pub const WINDOWS_APP_ID: &str = "Ardia.Browser";
+-pub const WINDOWS_APP_NAME: &str = "Ardia";
++pub const WINDOWS_APP_ID: &str = crate::boot::savannah::windows::ID;
++pub const WINDOWS_APP_NAME: &str = crate::boot::savannah::windows::NAME;
+ 
+ pub(crate) fn claim_identity(cx: &mut App) {
+     Shell::install_identity(cx);
 diff --git a/crates/ardia-app/src/system_probe/windows.rs b/crates/ardia-app/src/system_probe/windows.rs
-index ed9628648dd9f0b6001e2925eaee224bd6c4cac9..5dfe1a450738e8bd4adb3612109dc271e252ab30 100644
+index ed9628648dd9f0b6001e2925eaee224bd6c4cac9..6b8c936ddc4f8242f1b701ed73d36e745a835ee3 100644
 --- a/crates/ardia-app/src/system_probe/windows.rs
 +++ b/crates/ardia-app/src/system_probe/windows.rs
 @@ -16,7 +16,7 @@ pub use crate::platform::browser_settings::{
@@ -26,3 +81,66 @@ index ed9628648dd9f0b6001e2925eaee224bd6c4cac9..5dfe1a450738e8bd4adb3612109dc271
  
  pub fn login_item_supported() -> bool {
      true
+@@ -140,7 +140,7 @@ fn startup_disabled_by_user() -> bool {
+ }
+ 
+ fn current_exe_string() -> Option<String> {
+-    let exe = std::env::current_exe().ok()?;
++    let exe = crate::boot::savannah::launcher::program().ok()?;
+     exe.to_str().map(str::to_owned)
+ }
+ 
+diff --git a/crates/ardia-app/src/system_setup/mod.rs b/crates/ardia-app/src/system_setup/mod.rs
+index dc461e9ca5148a07b1c1ab9a660e4b436ad59379..5861e94c3a0fd69cce067e715ccd1b942fc61c9d 100644
+--- a/crates/ardia-app/src/system_setup/mod.rs
++++ b/crates/ardia-app/src/system_setup/mod.rs
+@@ -129,8 +129,8 @@ pub fn says_yes(output: &[u8]) -> bool {
+     String::from_utf8_lossy(output).trim() == "yes"
+ }
+ 
+-pub const WINDOWS_PROG_ID: &str = "ArdiaHTM";
+-pub const WINDOWS_DEFAULT_APPS: &str = "ms-settings:defaultapps?registeredAppUser=Ardia";
++pub const WINDOWS_PROG_ID: &str = crate::boot::savannah::windows::PROG_ID;
++pub const WINDOWS_DEFAULT_APPS: &str = crate::boot::savannah::windows::DEFAULT_APPS;
+ 
+ pub fn is_windows_default(http: Option<&str>, https: Option<&str>) -> bool {
+     [http, https]
+diff --git a/third_party/gpui/gpui_windows/src/destination_list.rs b/third_party/gpui/gpui_windows/src/destination_list.rs
+index 31167f57a71f4f416f9c673fd61a75adfd4db9a3..3d2b4179510f955af1a80aa74cfe46cd06ac61b7 100644
+--- a/third_party/gpui/gpui_windows/src/destination_list.rs
++++ b/third_party/gpui/gpui_windows/src/destination_list.rs
+@@ -205,7 +205,7 @@ fn create_shell_link(
+ ) -> anyhow::Result<IShellLinkW> {
+     unsafe {
+         let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
+-        let exe_path = HSTRING::from(std::env::current_exe()?.as_os_str());
++        let exe_path = HSTRING::from(crate::savannah::program()?.as_os_str());
+         link.SetPath(&exe_path)?;
+         link.SetArguments(&argument)?;
+         link.SetDescription(&description)?;
+diff --git a/third_party/gpui/gpui_windows/src/gpui_windows.rs b/third_party/gpui/gpui_windows/src/gpui_windows.rs
+index 967ac7e95c9a6f144045c3dc79bf5c69f84c3a5d..5fe37d87e912409b97de3ce40542586258d96b63 100644
+--- a/third_party/gpui/gpui_windows/src/gpui_windows.rs
++++ b/third_party/gpui/gpui_windows/src/gpui_windows.rs
+@@ -16,6 +16,8 @@ mod foreign_window_shade;
+ mod keyboard;
+ mod native_views;
+ mod platform;
++#[path = "../../../../savannah/src/launcher.rs"]
++mod savannah;
+ mod system_notifications;
+ mod system_settings;
+ mod taskbar_icon;
+diff --git a/third_party/gpui/gpui_windows/src/taskbar_icon.rs b/third_party/gpui/gpui_windows/src/taskbar_icon.rs
+index 47018aa0455954b079d023e27eafe4e3cd31488d..ac1faa1bce8fd7552c894404b1fd01a934475b29 100644
+--- a/third_party/gpui/gpui_windows/src/taskbar_icon.rs
++++ b/third_party/gpui/gpui_windows/src/taskbar_icon.rs
+@@ -100,7 +100,7 @@ pub(crate) fn app_id() -> Option<String> {
+ 
+ pub(crate) fn relaunch_for(app_id: Option<String>, icon_file: &Path) -> Option<Relaunch> {
+     let app_id = app_id?;
+-    let executable = std::env::current_exe().ok()?;
++    let executable = crate::savannah::program().ok()?;
+     Some(Relaunch::new(app_id, &executable, icon_file))
+ }
+ 

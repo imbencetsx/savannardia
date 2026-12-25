@@ -130,6 +130,13 @@ pub fn wash(p: &Palette, kind: &str) -> Option<Hsla> {
     (tinted() && p.glass && kind != "site").then_some(p.glass_panel_tint)
 }
 
+/// The ground of every pop-up where there is no glass to tint, on Linux and Windows.
+pub fn ground(p: &mut Palette) {
+    if !cfg!(any(target_os = "macos", test)) && !p.glass && tinted() {
+        p.theme_panel = solid(p);
+    }
+}
+
 /// The ground of a pop-up that is a window of its own, with no glass.
 pub fn solid(p: &Palette) -> Hsla {
     if !tinted() {
