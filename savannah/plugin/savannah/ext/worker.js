@@ -62,12 +62,13 @@ async function sync(input) {
   else if (registered) await scripting.updateContentScripts([spec]);
   else if (matchesList.length) await scripting.registerContentScripts([spec]);
 
-  identity = options(next, major).identity;
+  const shown = options(next, major).identity;
   await dnr.updateDynamicRules({
     removeRuleIds: (await dnr.getDynamicRules()).map((r) => r.id),
-    addRules: navigationRules(next.sites, identity),
+    addRules: navigationRules(next.sites, shown),
   });
-  current = next;
+  // Together, and only once the rules are in: a tab never gets one's sites with the other's identity.
+  [current, identity] = [next, shown];
   await chrome.storage.local.set({ spoof: next });
   const tabs = await chrome.tabs.query({});
   await Promise.allSettled(

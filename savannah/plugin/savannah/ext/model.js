@@ -34,11 +34,12 @@ globalThis.savannahModel = (() => {
     features.shareAsTab = (onLinux || onWindows) && input.shareAs === "tab";
     const sites = [];
     for (const site of Array.isArray(input.sites) ? input.sites : []) {
-      const host = String(site?.host ?? "")
+      if (typeof site?.host !== "string") continue;
+      const host = site.host
         .trim()
         .toLowerCase()
         .replace(/\.+$/, "");
-      if (!/^(?:[a-z0-9_-]+\.)+[a-z0-9_-]+$|^localhost$|^\[[a-f0-9:.]+\]$/.test(host)) continue;
+      if (!/^(?:[a-z0-9_-]+\.)*[a-z0-9_-]+$|^\[[a-f0-9:.]+\]$/.test(host)) continue;
       try {
         if (new URL("https://" + host).hostname !== host) continue;
       } catch {
@@ -57,7 +58,9 @@ globalThis.savannahModel = (() => {
     const input = text.trim();
     try {
       const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(input) ? input : "https://" + input);
-      if (/^https?:$/.test(url.protocol)) return normalize({ sites: [{ host: url.hostname }] }).sites[0]?.host ?? null;
+      const host = /^https?:$/.test(url.protocol) && normalize({ sites: [{ host: url.hostname }] }).sites[0]?.host;
+      // One word is more likely half a name than a machine on the network; the panel can add those.
+      if (host && (/[.[]/.test(host) || host === "localhost")) return host;
     } catch {}
     return null;
   }

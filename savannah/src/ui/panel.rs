@@ -11,8 +11,8 @@ mod tests;
 use std::cell::RefCell;
 
 use ardia_state::commands::Command;
-use ardia_state::omnibox::url::host_of;
 use ardia_state::tabs::Tab;
+use ardia_theme::savannah::site_of;
 use gpui::App;
 
 pub use draw::panel;
@@ -67,11 +67,10 @@ pub fn spec(c: &Chrome, tab: &Tab, data: &SitePanel, full: PanelSpec) -> PanelSp
 
 /// Ardia's panel, cut down to ours.
 fn cut_down(c: &Chrome, tab: &Tab, data: &SitePanel, full: PanelSpec) -> PanelSpec {
-    let host = host_of(&tab.url);
-    HOST.replace(Some(host.clone()));
-    let web = full.rows.is_some();
+    let host = full.rows.as_ref().and_then(|_| site_of(&tab.url));
+    HOST.replace(host.clone());
     PanelSpec {
-        actions: actions(c, tab, web.then_some(host), full.actions),
+        actions: actions(c, tab, host, full.actions),
         extensions: extensions(full.extensions, &full.manage),
         rows: full.rows.map(|rows| settings(data, rows)),
         ..PanelSpec {
