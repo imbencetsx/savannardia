@@ -394,6 +394,57 @@ CP
   is "and leaves the last finished one, never half of one, to install" "$(installed)" finished
 }
 
+# What savannah/linux does, on any system: our own uname, and the folders of this test in place of the computer's.
+start_linux() {
+  start
+  mkdir -p "$ours/savannah/linux" "$work/opt" "$work/etc"
+  sed "s|^app=/opt/|app=$work/opt/|" "$here/savannah/linux/commands.sh" >"$ours/savannah/linux/commands.sh"
+  sed "s|^app=/opt/savannardia share=/usr/local/share command=/usr/local/bin/|app=$work/opt/savannardia share=$work/share command=$work/bin/|; s|/etc/apparmor.d/|$work/etc/|g" \
+    "$here/savannah/linux/install.sh" >"$work/install.sh"
+  instead uname <<<'echo Linux'
+  instead id <<<'echo 0'
+  instead chown <<<'exit 0'
+}
+
+part_linux() {
+  local pid
+  start_linux
+  mkdir -p "$ours/build/linux"
+  # The number of an app that is long gone, given to another program since.
+  sleep 60 &
+  pid=$!
+  echo "$pid" >"$ours/build/linux/pid"
+  works "a program that only has the app's old number" stop
+  if kill -0 "$pid" 2>/dev/null; then ok "is left alone"; else no "is left alone"; fi
+  kill "$pid"
+  mkdir -p "$work/opt/savannardia/lib/ardia"
+  (exec -a "$work/opt/savannardia/lib/ardia/ardia" sleep 60) &
+  pid=$!
+  echo "$pid" >"$ours/build/linux/pid"
+  for _ in {1..100}; do ps -p "$pid" -o command= | grep -qF "$work/opt" && break; sleep 0.1; done
+  works "and the app itself" stop
+  if wait "$pid" 2>/dev/null; then no "is stopped"; else ok "is stopped"; fi
+
+  mkdir -p "$work/app/lib/ardia"
+  echo new >"$work/app/COMMIT"
+  printf '#!/bin/sh\n' >"$work/app/lib/ardia/ardia" && chmod +x "$work/app/lib/ardia/ardia"
+  mv "$work/opt/savannardia" "$work/opt/savannardia.old"
+  echo old >"$work/opt/savannardia.old/COMMIT"
+  instead cp <<<'echo "no space left" >&2; exit 1'
+  if bash "$work/install.sh" "$work/app" >"$work/said" 2>&1; then no "an install that can't copy says so"; fi
+  is "and one stopped earlier is put back first" "$(cat "$work/opt/savannardia/COMMIT")" old
+  instead cp <<'CP'
+[[ "$2" != --preserve* ]] || set -- -R "${@:3}"
+exec "$real" "$@"
+CP
+  instead mv <<'MV'
+[[ "$1" != *.new ]] || { echo "not permitted" >&2; exit 1; }
+exec "$real" "$@"
+MV
+  if bash "$work/install.sh" "$work/app" >"$work/said" 2>&1; then no "nor one that can't be put in place"; fi
+  is "and the old one is still there" "$(cat "$work/opt/savannardia/COMMIT")" old
+}
+
 parts() { declare -F | sed -n 's/^declare -f part_//p'; }
 
 if [[ $# -gt 0 ]]; then
