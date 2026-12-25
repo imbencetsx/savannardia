@@ -29,8 +29,6 @@ pub(crate) const AUTOSTART: &str = "savannardia.desktop";
 const PLUGIN: &str = "savannah";
 const STAMP: &str = ".savannah-build";
 const PATIENCE: Duration = Duration::from_secs(5);
-/// The extension in the plugin that puts Spoof Mode into pages, by its manifest's name.
-const HELPER: &str = "Savannah Spoof Mode";
 
 pub fn prepare(data_dir: &Path) {
     let file = data_dir.join(settings::FILE);
@@ -61,10 +59,6 @@ pub(crate) fn share_starts(
         let params = serde_json::json!({ "expression": expression });
         drop(engine.devtools_call(page, "Runtime.evaluate", Some(params), PATIENCE));
     }
-}
-
-pub(crate) fn is_ours(extension: &str) -> bool {
-    extension == HELPER
 }
 
 /// Where `savannah.sh build` puts it: in `Contents/Resources` on a Mac, in
