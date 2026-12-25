@@ -34,6 +34,7 @@ cmd_build() {
   install -m 0755 savannah/cli/savannardia "$ours/savannardia"
   savannah/cli/build.sh "$tree" "$root/build/cli" "$ours/command"
   savannah/linux/terminal.sh "$ours/terminal"
+  savannah/release/licences.sh "$stage/lib/ardia/Licenses"
   for entry in "$stage"/share/applications/ardia*.desktop; do
     name="$(basename "$entry")"
     sed -e "s|^Exec=ardia |Exec=$app/lib/ardia/ardia-launch |" -e 's/^Icon=ardia$/Icon=savannardia/' \
