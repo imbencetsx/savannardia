@@ -217,6 +217,16 @@ CP
   is "and the edit where it was" "$(grep -c '^item 5 a$' "$ours/build/tree/src/side.rs")" 1
 }
 
+part_save_after_merge() {
+  start_patched
+  swap "$ardia/src/bar.rs" '^line 10$' 'line 10 theirs'
+  release v1.1.0
+  swap "$ours/build/tree/src/side.rs" '^item 5$' 'item 5 a'
+  git -C "$ours" fetch -q --tags upstream && git -C "$ours" merge -q --no-edit v1.1.0
+  tool save 30-side || no "saved"
+  is "BASE is the commit the patches were made on, not one merged since" "$(git -C "$ours" show "$(cat "$ours/savannah/patches/BASE"):src/bar.rs" | sed -n 10p)" "line 10"
+}
+
 parts() { declare -F | sed -n 's/^declare -f part_//p'; }
 
 if [[ $# -gt 0 ]]; then

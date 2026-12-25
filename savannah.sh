@@ -196,7 +196,7 @@ cmd_check() {
 
 # Folds what was edited in build/tree into one patch, and writes the ones after it again.
 cmd_save() {
-  local name="${1:-}" index="$scratch/save.index" work at next each before="" delta="$scratch/delta.patch" gone=()
+  local name="${1:-}" index="$scratch/save.index" work at next each first base before="" delta="$scratch/delta.patch" gone=()
   [[ "$name" =~ ^[0-9][0-9]-[a-z0-9-]+$ ]] || fail "name the patch NN-what-it-does, e.g. 20-loading-glow"
   [[ -e "$tree/.git" ]] || fail "no build/tree yet: ./savannah.sh tree"
   local fixed; fixed="$(being_fixed || true)"
@@ -212,7 +212,10 @@ cmd_save() {
 $(cat "$scratch/marks")"
 
   quiet=1 prime
-  at="$(git rev-parse "$(git rev-list --max-parents=0 "$tip" | tail -1)^{tree}")"
+  first="$(git rev-list --max-parents=0 "$tip" | tail -1)"
+  at="$(git rev-parse "$first^{tree}")"
+  # The commit these patches fit: not HEAD, if a new Ardia was merged since the tree was written.
+  if [[ "$(base_tree HEAD)" == "$at" ]]; then base="$(git rev-parse HEAD)"; else base="$(git rev-parse "$(git log -1 --format=%s "$first" | sed 's/^ardia //')")"; fi
   mkdir -p "$scratch/new"
   for each in $( (names; echo "$name") | LC_ALL=C sort -u); do
     before="$at"
@@ -233,7 +236,7 @@ $(cat "$scratch/marks")"
     cat "$scratch/lines" >>"$scratch/new/$each.patch"
   done
   [[ "$at" == "$work" ]] || fail "the patches would not give back build/tree as it is; nothing was saved"
-  git rev-parse HEAD >"$scratch/new/BASE"
+  printf '%s\n' "$base" >"$scratch/new/BASE"
   # Written beside the old ones first, so that a full disk or Ctrl-C can't leave some old and some new.
   staged="$(mktemp -d "$patches/.new.XXXXXX")" && cp "$scratch/new/"* "$staged/" || fail "the patches couldn't be written; nothing was saved"
   trap "" INT TERM HUP
