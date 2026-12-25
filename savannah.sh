@@ -244,10 +244,12 @@ $(cat "$scratch/marks")"
   for each in ${gone[@]+"${gone[@]}"}; do rm -f "${patches:?}/${each:?}.patch"; done
   trap - INT TERM HUP
   rm -f "$fixing"
+  before="$tip"
   quiet=1 compose HEAD
-  git -C "$tree" reset -q --mixed "$tip"
-  # What a commit on main brought since the tree was written. Files that are already right aren't touched.
-  git -C "$tree" checkout -q -- .
+  # From what was saved to what the patches make now. Edits made meanwhile stay, and files that are right aren't touched.
+  git -C "$tree" reset -q --mixed "$(commit "$work" -p "$before" -m "saved in $name")"
+  git -C "$tree" checkout -q --detach "$tip" || fail "$name is saved, but files in build/tree were edited meanwhile: save those too"
+  [[ -z "$broken" ]] || say "WARNING on this commit these don't apply, and build/tree is without them:$broken"
   for each in ${gone[@]+"${gone[@]}"}; do say "nothing is left of $each, so its patch is gone"; done
   [[ ! -f "$patches/$name.patch" ]] || say "saved savannah/patches/$name.patch ($(grep -cE '^[+-][^+-]' "$patches/$name.patch") lines changed)"
 }

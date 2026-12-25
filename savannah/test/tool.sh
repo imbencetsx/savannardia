@@ -227,6 +227,21 @@ part_save_after_merge() {
   is "BASE is the commit the patches were made on, not one merged since" "$(git -C "$ours" show "$(cat "$ours/savannah/patches/BASE"):src/bar.rs" | sed -n 10p)" "line 10"
 }
 
+part_save_meanwhile() {
+  start_patched
+  # Someone goes on editing as the patches are written.
+  instead git <<GIT
+if [[ "\$*" == *commit-tree* && -e "$work/now" ]]; then rm "$work/now"; echo 'item 41 later' >>"$ours/build/tree/src/side.rs"; fi
+exec "\$real" "\$@"
+GIT
+  swap "$ours/build/tree/src/bar.rs" '^line 30$' 'line 30 glow'
+  : >"$work/now"
+  tool save 10-glow || true
+  is "an edit made during a save isn't lost" "$(tail -1 "$ours/build/tree/src/side.rs")" 'item 41 later'
+  works "and can be saved next" save 20-more
+  is "in the patch that was named" "$(grep -c '^+item 41 later' "$ours/savannah/patches/20-more.patch")" 1
+}
+
 parts() { declare -F | sed -n 's/^declare -f part_//p'; }
 
 if [[ $# -gt 0 ]]; then
