@@ -456,6 +456,19 @@ part_command() {
   ok "--client without a name is refused"
   "$here/savannah/cli/savannardia" mcp install --client codex >"$work/said" 2>&1 || no "one client is told"
   is "one client is told, and no other" "$(grep -c claude "$work/told")" 0
+
+  # One build of it that is kept already, so nothing is fetched.
+  local key
+  mkdir -p "$work/ardia/apps/browser"
+  printf '"name": "cli",\n"version": "1.2.3",\n' >"$work/ardia/apps/browser/official-plugins.json"
+  key="1.2.3-$(shasum -a 256 <"$here/savannah/cli/still-shots.patch" | cut -c1-12)"
+  mkdir -p "$work/kept/$key/bin" && cp "$work/bin/ardia" "$work/kept/$key/bin/ardia-core"
+  instead cp <<'CP'
+if [[ "$1" == -cR ]]; then mkdir -p "$3"; exit 1; fi
+exec "$real" "$@"
+CP
+  "$here/savannah/cli/build.sh" "$work/ardia" "$work/kept" "$work/command" >"$work/said" 2>&1 || no "the kept build is used"
+  is "a copy that stops halfway is made again" "$(ls "$work/command")" bin
 }
 
 parts() { declare -F | sed -n 's/^declare -f part_//p'; }
