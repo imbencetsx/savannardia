@@ -30,8 +30,17 @@ test("every switch is on until turned off, under the name native code reads", ()
   for (const name of SWITCHES) {
     assert.deepEqual([readSettings({})[name], readSettings({ [name]: false })[name]], [true, false]);
     for (const path of ofPrograms[name] ?? []) assert.ok(read(path).includes(`"${name}"`), `${path} ${name}`);
-    if (!ofPrograms[name]) assert.ok(native.includes(`flag("${name}")`), name);
+    if (!ofPrograms[name] && name !== "terminal") assert.ok(native.includes(`flag("${name}")`), name);
   }
+});
+
+test("only on Windows the terminal is off until turned on", () => {
+  const on = (doc, windows) => readSettings(doc, windows).terminal;
+  assert.deepEqual([on({}, false), on({}, true)], [true, false]);
+  for (const chosen of [true, false]) assert.deepEqual([on({ terminal: chosen }, false), on({ terminal: chosen }, true)], [chosen, chosen]);
+  assert.equal(readSettings({}, true).terminalNeverAsks, true);
+  const native = readFileSync(new URL("../src/theme.rs", import.meta.url), "utf8");
+  assert.ok(native.includes('doc.get("terminal").and_then(Value::as_bool).unwrap_or(!cfg!(windows))'));
 });
 
 test("every slider has the range and standard native code has", () => {

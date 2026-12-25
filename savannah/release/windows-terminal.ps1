@@ -1,4 +1,5 @@
-# Opens the terminal in the installed browser with its key, types in it, and ends the browser.
+# Checks that the terminal is off at first, turns it on, opens it in the installed browser with its key,
+# types in it, and ends the browser.
 # The agent there only starts a shell, as npm's script for one would be installed.
 param([string]$Installed, [string]$Data, [string]$Work)
 $ErrorActionPreference = 'Stop'
@@ -11,7 +12,7 @@ const shell = spawn("cmd.exe", ["/d", "/q"], { stdio: "inherit" });
 require("node:fs").writeFileSync(__dirname + "/pids", process.pid + " " + shell.pid);
 shell.on("exit", () => process.exit(0));
 '@ | Set-Content "$npm/node_modules/fake/cli.js"
-'{"terminal":true,"terminalAgents":{"default":["claude"]}}' | Set-Content "$Data/savannah.json" -NoNewline
+'{"terminalAgents":{"default":["claude"]}}' | Set-Content "$Data/savannah.json" -NoNewline
 Add-Type -Namespace Win -Name Keys -MemberDefinition @'
 [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
 [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
@@ -63,6 +64,11 @@ try {
     } | Out-Null
     # Ctrl+Win+A
     Send-Keys 0x11, 0x5B, 0x41
+    Start-Sleep 4
+    if (& $running) { throw 'The terminal opened without being turned on' }
+    '{"terminal":true,"terminalAgents":{"default":["claude"]}}' | Set-Content "$Data/savannah.json" -NoNewline
+    Start-Sleep 3
+    Send-Keys 0x11, 0x5B, 0x41
     Wait-For 'the terminal after Ctrl+Win+A' 20 $running | Out-Null
     $ids = Wait-For 'the agent' 30 { Get-Content "$npm/node_modules/fake/pids" -ErrorAction SilentlyContinue }
     Start-Sleep 2
@@ -83,4 +89,4 @@ $left = { !(& $running) -and !(Get-Process -Id ($ids -split ' ') -ErrorAction Si
 Wait-For 'the end of all in the terminal' 15 $left | Out-Null
 Get-Process Ardia -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq (Join-Path $Installed 'Ardia.exe') } | Stop-Process -Force
 Start-Sleep 2
-Write-Host 'Ctrl+Win+A opened the terminal, a shell in it took what was typed, and nothing stayed'
+Write-Host 'Off until turned on, then Ctrl+Win+A opened the terminal, a shell in it took what was typed, and nothing stayed'

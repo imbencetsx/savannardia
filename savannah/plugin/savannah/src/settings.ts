@@ -1,4 +1,5 @@
 import { changed, exists, paths, readText, rename, watch, writeText } from "ardia/fs";
+import { onWindows } from "./platform.ts";
 import { createStore } from "./store.ts";
 import type { Settings } from "./store.ts";
 
@@ -17,7 +18,7 @@ export function openSettings(): Settings {
       await writeText(`${path}.plugin`, text);
       await rename(`${path}.plugin`, path);
     },
-  });
+  }, onWindows);
   const plain = (name: string) => name.replaceAll("\\", "/");
   changed.on((event: { path: string }) => {
     if (plain(event.path) === plain(path)) void store.reload();

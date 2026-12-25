@@ -90,7 +90,9 @@ test("where to turn off Never ask is where it is", () => {
   const plugin = JSON.parse(readFileSync("savannah/plugin/savannah/plugin.json", "utf8"));
   assert.ok(plugin.contributes.slots.some((s) => s.slot === "settings.section" && s.key === "automations" && s.view === "src/terminal.tsx"));
   const view = readFileSync("savannah/plugin/savannah/src/terminal.tsx", "utf8");
-  assert.match(view, /title="Terminal and AI agents"/);
+  assert.match(view, /"Terminal and AI agents"/);
+  assert.ok(plugin.contributes.slots.some((s) => s.key === "advanced" && s.view === "src/terminal.tsx" && s.export === "Experimental"));
+  assert.match(readFileSync("savannah/release/notes.md", "utf8"), /Settings → Advanced → Experimental/);
   assert.match(view, /"Never ask"/);
   assert.match(readFileSync("savannah/release/notes.md", "utf8"), /Settings → Automations → Terminal and AI agents → Never ask/);
 });
