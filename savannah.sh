@@ -61,13 +61,24 @@ base_tree() {
 }
 
 # Tree $1 with patch file $2 on it. Prints the new tree, or fails and leaves why in $scratch/why.
+# The index stays for the next patch, which mostly goes on the tree this one gave.
 apply_to() {
-  local index="$scratch/apply.index"
-  rm -f "$index"
-  in_index "$index" read-tree "$1"
+  local index="$scratch/apply.index" has="$scratch/apply.tree" next
+  if [[ "$(cat "$has" 2>/dev/null)" != "$1" ]]; then rm -f "$index"; in_index "$index" read-tree "$1"; fi
+  rm -f "$has"
   in_index "$index" apply --cached --3way --whitespace=nowarn "$2" 2>"$scratch/why" || return 1
-  in_index "$index" write-tree
+  next="$(in_index "$index" write-tree)" || return 1
+  echo "$next" | tee "$has"
 }
+
+# The same, showing git first what it hasn't seen when it says so. Mostly it has: applying each patch in turn is enough.
+apply_seen() {
+  local next
+  if next="$(apply_to "$1" "$2")" && ! unseen; then echo "$next"; return; fi
+  if unseen && [[ ! -e "$scratch/primed" ]]; then : >"$scratch/primed"; prime; fi
+  apply_to "$1" "$2"
+}
+unseen() { grep -q 'lacks the necessary blob' "$scratch/why"; }
 
 # A later patch may stand on what an earlier one wrote; git can only merge it
 # if it has seen that. Applying them where they were made shows it, once.
@@ -80,17 +91,17 @@ prime() {
   for name in $(names); do
     next="$(apply_to "$at" "$patches/$name.patch")" && at="$next"
   done
+  return 0
 }
 
 # Every patch in turn on commit $1. Sets tip (a commit) and broken (names).
 compose() {
   local at next name parent
-  prime
   broken=""
   at="$(base_tree "$1")"
   parent="$(commit "$at" -m "ardia $(git rev-parse --short "$1")")"
   for name in $(names); do
-    if next="$(apply_to "$at" "$patches/$name.patch")"; then
+    if next="$(apply_seen "$at" "$patches/$name.patch")"; then
       at="$next"
       parent="$(commit "$at" -p "$parent" -m "$name")"
       [[ -n "${quiet:-}" ]] || say "  ok      $name"
