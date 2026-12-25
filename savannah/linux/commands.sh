@@ -34,12 +34,16 @@ cmd_build() {
   install -m 0755 savannah/cli/savannardia "$ours/savannardia"
   savannah/cli/build.sh "$tree" "$root/build/cli" "$ours/command"
   savannah/linux/terminal.sh "$ours/terminal"
+  savannah/release/licences.sh "$stage/lib/ardia/Licenses"
   for entry in "$stage"/share/applications/ardia*.desktop; do
     name="$(basename "$entry")"
     sed -e "s|^Exec=ardia |Exec=$app/lib/ardia/ardia-launch |" -e 's/^Icon=ardia$/Icon=savannardia/' \
       -e 's/^StartupWMClass=ardia/StartupWMClass=savannardia/' -e "s/^\(Name=.*\)Ardia/\1$app_name/" "$entry" >"$stage/share/applications/savannardia${name#ardia}"
     rm "$entry"
   done
+  rm -rf "$stage/share/icons"
+  mkdir -p "$stage/share/icons"
+  cp -R savannah/icons/hicolor "$stage/share/icons/"
   git rev-parse --short HEAD >"$stage/COMMIT"
   say "built build/linux/app"
 }

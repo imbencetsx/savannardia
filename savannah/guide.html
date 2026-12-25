@@ -142,7 +142,9 @@ cd ../savannah-before
 <h3>Pop-ups</h3>
 <p>The find bar, messages such as “Copied Current URL”, the share window, permission questions, dialogs and hover cards share one style: Liquid Glass in the color the sidebar shows, and an icon in a small tile at the side. Messages stand at the page’s top right corner. After you copy an address, the message has a Share button. There are two switches under <b>Savannah pop-ups and color</b>: <b>Savannah’s pop-ups</b> for the shape and place, <b>Tinted glass</b> for the color. The buttons under Ardia’s own command bars are Liquid Glass too, through <code>glass_button</code> in <code>bar.rs</code>. Two sliders set <b>Color strength</b> and <b>Glass solidness</b>. The site panel stays clear.</p>
 <p>Everything is in <code>popup.rs</code>. <code>mixed</code> works out the color, dark or light. Remove it with <code>70-pop-ups.patch</code>, <code>pub mod popup;</code> and its four rows.</p>
+<p><b>On Linux and Windows</b> there is no glass. Pop-ups get the same color on a solid ground, and the slider for solidness is gone.</p>
 <h3>The savannardia command and MCP server</h3>
+<p>On the Mac and Linux. Windows has neither yet.</p>
 <p>Ardia’s own command, pointed at this app. <code>./savannah.sh install</code> links it at <code>~/.local/bin/savannardia</code>. <code>ardia</code> stays Ardia’s. Everything after the name is the same: <code>savannardia tabs</code>, <code>savannardia browse here</code>. The help still says “ardia”, because the program inside is Ardia’s.</p>
 <pre><code>savannardia mcp install      # Claude Code and Codex, or --client claude
 savannardia mcp status
@@ -171,8 +173,8 @@ savannardia mcp uninstall</code></pre>
 <p>When a Spoof Mode site asks to see your screen, Ardia’s share window gets one more row: <b>Report to website as</b>, with <b>Full Screen</b> or <b>Tab</b>. It remembers your choice. Viewers always see what you really picked. If you share the tab itself, the page is held at your display’s size while it lasts, and a pointer that leaves the page waits just inside the edge. The switches are <b>Disguise what you share</b> and <b>Keep the pointer in the share</b> under <b>Settings → Advanced → Spoof Mode</b>.</p>
 <p>The row and what the page is told are in <code>share.rs</code>, and the page’s side is <code>ext/page/sharing.js</code>. Remove both, <code>45-share-as.patch</code>, <code>share_starts</code> in <code>app.rs</code>, <code>pub mod share;</code> in <code>mod.rs</code> and the two switches.</p>
 <h3>Type Clipboard</h3>
-<p>Focus a field on a Spoof Mode site and press <b>Control–Command–V</b>. A keypress or click interrupts typing. Change <b>Typing speed</b> under <b>Settings → Advanced → Type Clipboard</b>. There’s no separate on switch.</p>
-<p>Remove <code>src/typing.ts</code>, <code>src/keystrokes.ts</code>, the startup in <code>src/main.ts</code>, the speed group in <code>src/spoof-mode.tsx</code> and the command and shortcut in <code>plugin.json</code>.</p>
+<p>Focus a field on a Spoof Mode site and press <b>Control–Command–V</b> (Ctrl+Super+V on Linux, Ctrl+Shift+9 on Windows). A keypress or click interrupts typing. Change <b>Typing speed</b> under <b>Settings → Advanced → Type Clipboard</b>. There’s no separate on switch.</p>
+<p>Remove <code>src/typing.ts</code>, <code>src/keystrokes.ts</code>, the startup in <code>src/main.ts</code>, the speed group in <code>src/spoof-mode.tsx</code> the command in <code>plugin.json</code> and the keys in <code>src/platform.ts</code>.</p>
 <h3>Reload Every</h3>
 <p>Right-click a page, choose <b>Plugin actions…</b> and pick a time under <b>Reload Every</b>, or search the command bar for that phrase. Choose 1, 5, 15, 30 or 60 minutes. Choose <b>Off</b> to stop. The timer belongs to the tab and ends when it closes. It skips sleeping or loading tabs and checks for unsaved edits.</p>
 <p>Remove <code>src/reload-menu.tsx</code>, <code>src/reload.ts</code>, <code>src/reloads.ts</code>, the startup in <code>src/main.ts</code>, the page menu entry and reload commands in <code>plugin.json</code>.</p>
@@ -231,6 +233,7 @@ savannardia mcp uninstall</code></pre>
 </section>
 <section id="limits">
 <h2>Limits worth knowing</h2>
+<p><b>Windows and Linux are experimental:</b> usable, but not ready to be your everyday browser yet.</p>
 <ul>
 <li>The script looks for a signing identity and falls back to an ad hoc signature. macOS may ask for permissions again after an update. Set <code>SAVANNAH_SIGN</code> to a valid signing identity in your keychain to choose it explicitly.</li>
 <li>Ardia’s updater is disabled on purpose. Its update would replace this fork with Ardia.</li>

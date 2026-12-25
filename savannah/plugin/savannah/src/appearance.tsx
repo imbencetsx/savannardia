@@ -2,6 +2,7 @@ import type { ViewContext } from "ardia/ui";
 import { Group, Row, useControls } from "./controls.tsx";
 import { useFeatures, type Feature } from "./features.tsx";
 import { sidebarButtons } from "./pictures.ts";
+import { onMac } from "./platform.ts";
 import { NAV_ICON } from "./schema.ts";
 import { useSettings } from "./use-settings.ts";
 
@@ -20,8 +21,8 @@ const START = [
 
 const POP_UPS: Feature[] = [
   ["popUps", "Savannah's pop-ups", "One clean style, with messages at the page's corner."],
-  ["tintedGlass", "Tinted glass", "The sidebar's color in pop-ups, search bars and dialogs."],
-  ["popIn", "Pop-in animations", "For the new tab bar, the site panel and downloads."],
+  ["tintedGlass", onMac ? "Tinted glass" : "Tinted pop-ups", "The sidebar's color in pop-ups, search bars and dialogs."],
+  ["popIn", "Pop-in animations", `For the new tab bar${onMac ? ", the site panel and downloads" : ""}.`],
   ["accentColors", "Savannah's accent colors", "As strong as the sidebar shows them. Only the glow is vivid."],
 ];
 
@@ -53,8 +54,8 @@ export default function Appearance(_props: {}, cx: ViewContext<{}>) {
       </Group>
       <Group title="Savannah pop-ups and color">
         {rows(POP_UPS)}
-        {slider("glassColor", "Color strength", "At 100% the glass is as colorful as the sidebar.", "%")}
-        {slider("glassSolid", "Glass solidness", "Lower lets more of the page through.", "%")}
+        {slider("glassColor", "Color strength", `At 100% ${onMac ? "the glass is" : "pop-ups are"} as colorful as the sidebar.`, "%")}
+        {onMac ? slider("glassSolid", "Glass solidness", "Lower lets more of the page through.", "%") : null}
       </Group>
       <Group title="Savannah sidebar buttons">
         <Pictures

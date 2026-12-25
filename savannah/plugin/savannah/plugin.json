@@ -35,7 +35,6 @@
       { "id": "savannah.reload.30", "title": "Reload Every 30 Minutes" },
       { "id": "savannah.reload.60", "title": "Reload Every Hour" },
       { "id": "savannah.reload.off", "title": "Reload Every: Off" }
-    ],
-    "shortcuts": [{ "command": "savannah.typeClipboard", "keys": "ctrl-cmd-v" }]
+    ]
   }
 }
