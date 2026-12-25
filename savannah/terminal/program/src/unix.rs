@@ -289,7 +289,7 @@ impl Program {
     /// Whether it has ended, said once.
     pub fn has_ended(&mut self) -> bool {
         !self.ended && {
-            self.ended = !matches!(self.child.try_wait(), Ok(None));
+            self.ended = has_ended(&self.child);
             self.ended
         }
     }
@@ -324,6 +324,13 @@ impl Program {
     }
 }
 
+/// Whether it has. It isn't waited for, so its number, which is its group's, stays its own and `kill` finds no other's.
+fn has_ended(child: &Child) -> bool {
+    let mut how: libc::siginfo_t = unsafe { std::mem::zeroed() };
+    let asked = unsafe { libc::waitid(libc::P_PID, child.id(), &mut how, libc::WEXITED | libc::WNOHANG | libc::WNOWAIT) };
+    asked != 0 || unsafe { how.si_pid() } != 0
+}
+
 /// A program that was told to end, and is made to when it doesn't.
 pub struct Ending {
     child: Child,
@@ -333,9 +340,12 @@ pub struct Ending {
 impl Ending {
     /// Whether it has. All it started that is still in its group goes with it.
     pub fn over(&mut self, now: bool) -> bool {
-        let gone = !matches!(self.child.try_wait(), Ok(None));
+        let gone = has_ended(&self.child);
         if gone || now || Instant::now() >= self.late {
             unsafe { libc::kill(-(self.child.id() as i32), libc::SIGKILL) };
+        }
+        if gone {
+            let _ = self.child.wait();
         }
         gone
     }
@@ -380,5 +390,27 @@ mod tests {
         let said = b"hello\0A=no\0motd mm\0A=1\0=x\0=\0none\0B=a=b\0C=\0TERM=x\0LD_PRELOAD=x\0SAVANNAH_AGENT=x\0\xff=x\0mm";
         let read: Vec<_> = [("A", "1"), ("B", "a=b"), ("C", "")].map(|(name, value)| (name.into(), value.into())).into();
         assert_eq!(variables(said, b"mm"), read);
+    }
+
+    #[test]
+    fn a_program_that_ended_keeps_its_number_until_its_group_is_gone() {
+        let is_ours = |id: u32| {
+            let mut how: libc::siginfo_t = unsafe { std::mem::zeroed() };
+            unsafe { libc::waitid(libc::P_PID, id, &mut how, libc::WEXITED | libc::WNOHANG | libc::WNOWAIT) == 0 }
+        };
+        let size = Size { cols: 80, rows: 24, width: 8, height: 17 };
+        let events = Events::new().unwrap();
+        let mut program = Program::start(&["--help"], &[], Path::new("/"), size, events.waker()).unwrap();
+        let id = program.child.id();
+        while !program.has_ended() {
+            let _ = program.read();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        // Till the user presses a key. Were it anyone's by then, `end` would end theirs.
+        assert!(is_ours(id), "another program may have its number");
+        assert!(!program.has_ended(), "it is said once");
+        let mut ending = program.end();
+        while !ending.over(false) {}
+        assert!(!is_ours(id), "it stays as a zombie");
     }
 }
