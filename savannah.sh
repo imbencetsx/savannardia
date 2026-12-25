@@ -310,6 +310,7 @@ cmd_build() {
   savannah/release/licences.sh "$app/Contents/Resources/Licenses"
   identity="$(signing_identity)"
   SAVANNAH_IDENTITY="${identity:--}" savannah/terminal/build.sh "$app/Contents/Helpers/Terminal.app" 2>>"$root/build/build.log" || fail "the terminal didn't build: build/build.log"
+  SAVANNAH_IDENTITY="${identity:--}" savannah/dock/build.sh "$app" 2>>"$root/build/build.log" || fail "the Dock icon's plug-in didn't build: build/build.log"
   codesign --force --sign "${identity:--}" --entitlements "$tree/crates/ardia-app/resources/Ardia.entitlements" "$app" 2>/dev/null
   codesign --verify --strict "$app" || fail "the app's signature doesn't hold"
   say "built build/app.noindex/$app_name.app"
@@ -324,14 +325,21 @@ running() {
 }
 
 cmd_install() {
-  local to="/Applications/$app_name.app"
+  local to="/Applications/$app_name.app" dock_knows
   [[ -d "$app" ]] || fail "nothing built yet: ./savannah.sh build"
   if running "$to" >/dev/null; then fail "quit $app_name first, then ./savannah.sh install"; fi
+  dock_knows="$(plutil -extract NSDockTilePlugIn raw "$to/Contents/Info.plist" 2>/dev/null || true)"
   rm -rf "$to.new"
   cp -cR "$app" "$to.new" 2>/dev/null || cp -R "$app" "$to.new"
+  # The icon that was picked is on the app itself, in this file and a mark on the folder.
+  if [[ -f "$to/Icon"$'\r' ]]; then
+    cp -p "$to/Icon"$'\r' "$to.new/" && xattr -wx com.apple.FinderInfo "$(xattr -px com.apple.FinderInfo "$to")" "$to.new" || true
+  fi
   rm -rf "$to"
   mv "$to.new" "$to"
   say "installed $to"
+  # The Dock looks for an app's icon plug-in only as it starts.
+  if [[ -z "$dock_knows" ]] && defaults read com.apple.dock persistent-apps 2>/dev/null | grep -F "$bundle_id" >/dev/null; then killall Dock || true; fi
   mkdir -p "$HOME/.local/bin"
   ln -sfn "$to/Contents/Resources/Savannah/savannardia" "$HOME/.local/bin/savannardia"
   say "and its command: savannardia --help, savannardia mcp install"

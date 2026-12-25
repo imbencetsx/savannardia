@@ -49,6 +49,7 @@ sign_app() {
     [[ ! -f "$file" ]] || sign --options runtime --entitlements "$rights/renderer.entitlements" "$file"
   done
   sign --options runtime "$app/Contents/Helpers/Terminal.app"
+  sign "$app/Contents/PlugIns/DockTile.plugin"
   sign --options runtime --entitlements "$root/crates/ardia-app/resources/Ardia.entitlements" "$app"
   codesign --verify --deep --strict "$app" >&2
 }
