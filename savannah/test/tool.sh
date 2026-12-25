@@ -167,6 +167,8 @@ part_wrong_ref() {
   head="$(git -C "$ours" rev-parse HEAD)"
   refuses "and so does sync" "no commit nowhere" sync nowhere
   is "which stays where it was" "$(git -C "$ours" rev-parse HEAD)" "$head"
+  # One made in this very second is no exception.
+  GIT_COMMITTER_DATE="$(($(date +%s) + 60)) +0000" git -C "$ours" commit -q --allow-empty -m now && git -C "$ours" update-ref refs/remotes/upstream/main HEAD
   works "no days are no commits" replay 0
   said "0 Ardia commits" || no "it says none"
 }
@@ -228,6 +230,15 @@ CP
   if tool save 15-new; then no "a save that can't write says so"; fi
   is "and leaves every patch as it was" "$(sums)" "$before"
   is "and the edit where it was" "$(grep -c '^item 5 a$' "$ours/build/tree/src/side.rs")" 1
+  # And one that stops when the first of them is in its place.
+  rm "$work/bin/cp"
+  instead mv <<'MV'
+[[ "${*: -1}" != */patches/ ]] || { "$real" -f "$2" "${@: -1}"; echo "not permitted" >&2; exit 1; }
+exec "$real" "$@"
+MV
+  refuses "one that stops halfway says so" "nothing was saved" save 05-new
+  is "and every patch is as it was too" "$(sums)" "$before"
+  is "with the edit where it was" "$(grep -c '^item 5 a$' "$ours/build/tree/src/side.rs")" 1
 }
 
 part_save_after_merge() {
@@ -281,16 +292,28 @@ part_save_laws() {
 }
 
 part_save_twice_at_once() {
+  local first second
   start_patched
   instead git <<GIT
-if [[ "\$*" == *write-tree* && -n "\${SLOW:-}" && ! -e "$work/waited" ]]; then : >"$work/waited"; sleep 4; fi
+if [[ "\$*" == *write-tree* && -n "\${SLOW:-}" && ! -e "$work/waited" ]]; then : >"$work/waited"; while [[ ! -e "$work/go" ]]; do sleep 0.1; done; fi
 exec "\$real" "\$@"
 GIT
   swap "$ours/build/tree/src/side.rs" '^item 5$' 'item 5 a'
   (cd "$ours" && SLOW=1 ./savannah.sh save 30-first) >"$work/first" 2>&1 &
   while [[ ! -e "$work/waited" ]]; do sleep 0.1; done
-  refuses "a second save waits for the first, which has the edit then" "nothing was edited" save 40-second
-  wait $! || no "the first one is saved"
+  first=$!
+  tool save 40-second & second=$!
+  # The first goes on once the second says that it waits, or is done without.
+  for _ in {1..300}; do
+    if ! kill -0 "$second" 2>/dev/null || grep -q "^waiting for another" "$work/said"; then break; fi
+    sleep 0.1
+  done
+  grep -q "^waiting for another" "$work/said" || { : >"$work/go"; no "a second save says that it waits"; }
+  : >"$work/go"
+  if wait "$second"; then no "a second save waits for the first, which has the edit then"; fi
+  said "^waiting for another" && said "nothing was edited" || no "a second save waits for the first, which has the edit then"
+  ok "a second save waits for the first, which has the edit then"
+  wait "$first" || no "the first one is saved"
   is "so it is in one patch" "$(grep -l '^+item 5 a' "$ours"/savannah/patches/*.patch | wc -l | tr -d ' ')" 1
   # What git leaves running, as after a fetch, is no reason to wait.
   rm "$work/waited"
@@ -429,6 +452,13 @@ part_linux() {
   echo "$pid" >"$ours/build/linux/pid"
   works "a program that only has the app's old number" stop
   if kill -0 "$pid" 2>/dev/null; then ok "is left alone"; else no "is left alone"; fi
+  kill "$pid"
+  # One that reads a file of the app's.
+  perl -e 'sleep 60' "$work/opt/savannardia/lib/ardia/COMMIT" &
+  pid=$!
+  echo "$pid" >"$ours/build/linux/pid"
+  works "and one that only names a file of the app's" stop
+  if kill -0 "$pid" 2>/dev/null; then ok "is too"; else no "is too"; fi
   kill "$pid"
   mkdir -p "$work/opt/savannardia/lib/ardia"
   (exec -a "$work/opt/savannardia/lib/ardia/ardia" sleep 60) &

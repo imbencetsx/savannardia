@@ -172,7 +172,7 @@ being_fixed() { [[ -s "$fixing" ]] && cat "$fixing"; }
 alone() {
   mkdir -p "$root/build"
   exec 9>"$root/build/busy"
-  perl -e 'open(my $lock, ">&=", 9) or die $!; flock($lock, 6) or do { print "waiting for another ./savannah.sh in this folder\n"; flock($lock, 2) or die $! }'
+  perl -e '$| = 1; open(my $lock, ">&=", 9) or die $!; flock($lock, 6) or do { print "waiting for another ./savannah.sh in this folder\n"; flock($lock, 2) or die $! }'
   held=yes
   "$@"
   give_back
@@ -258,9 +258,10 @@ $(cat "$scratch/marks")"
   printf '%s\n' "$base" >"$scratch/new/BASE"
   # Written beside the old ones first, so that a full disk or Ctrl-C can't leave some old and some new.
   staged="$(mktemp -d "$patches/.new.XXXXXX")" && cp "$scratch/new/"* "$staged/" || fail "the patches couldn't be written; nothing was saved"
+  mkdir "$scratch/old" && cp "$patches/"*.patch "$scratch/old/" 2>/dev/null || true
+  [[ ! -f "$patches/BASE" ]] || cp "$patches/BASE" "$scratch/old/"
   trap "" INT TERM HUP
-  mv -f "$staged/"* "$patches/"
-  for each in ${gone[@]+"${gone[@]}"}; do rm -f "${patches:?}/${each:?}.patch"; done
+  put_patches ${gone[@]+"${gone[@]}"} || { old_patches; fail "the patches couldn't be put in place; nothing was saved"; }
   trap - INT TERM HUP
   rm -f "$fixing"
   before="$tip"
@@ -271,6 +272,20 @@ $(cat "$scratch/marks")"
   [[ -z "$broken" ]] || say "WARNING on this commit these don't apply, and build/tree is without them:$broken"
   for each in ${gone[@]+"${gone[@]}"}; do say "nothing is left of $each, so its patch is gone"; done
   [[ ! -f "$patches/$name.patch" ]] || say "saved savannah/patches/$name.patch ($(grep -cE '^[+-][^+-]' "$patches/$name.patch") lines changed)"
+}
+
+# What a save wrote goes where the patches are, and those named go away.
+put_patches() {
+  local each
+  mv -f "$staged/"* "$patches/" || return 1
+  for each in "$@"; do rm -f "${patches:?}/${each:?}.patch" || return 1; done
+}
+old_patches() {
+  local each
+  for each in "$scratch/new/"*; do
+    [[ -e "$scratch/old/${each##*/}" ]] || rm -f "${patches:?}/${each##*/}"
+  done
+  cp "$scratch/old/"* "$patches/" || fail "some patches are new and some old. build/tree has the edit still; bring back the old ones with git checkout savannah/patches"
 }
 
 cmd_fix() {
@@ -538,6 +553,8 @@ cmd_replay() {
   local days="${1:-30}" step commits total name held at ref index=0
   prime
   commits="$(git rev-list --first-parent --since="$days days ago" "$(upstream_base)")"
+  # Git counts one that was made this very second.
+  [[ "$days" != 0 ]] || commits=''
   total="$(printf '%s' "$commits" | grep -c . || true)"
   [[ "$total" != 0 ]] || { say "0 Ardia commits in $days days"; return; }
   step=$(((total + 59) / 60))

@@ -114,7 +114,7 @@ the browser was told bit by bit is what a full redraw shows. What it asks and ne
 ## 12. `savannah.sh` loses no work
 
 A save gives back exactly the tree that was edited, or changes no patch at all. Two at once take turns, and what is
-edited meanwhile stays. The same commit and patches always give the same tree.
+edited meanwhile stays. Killed outright as the patches go in their place, git has the old ones and `build/tree` the edit. The same commit and patches always give the same tree.
 
 - Check: `part_save_laws`, in [tool.sh](test/tool.sh)
 - Check: `part_save_unwritable`, in [tool.sh](test/tool.sh)
