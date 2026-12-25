@@ -11,7 +11,7 @@ The daily run tries the newest stable Ardia in a temporary merge and never produ
 | Source | The Ardia tag is an ancestor, all patches apply, and the plugin and maintenance tests pass. |
 | macOS | Rust and Swift tests, optimized build, signature verification, exact engine and a scratch browser answering the Savannah commands. |
 | Ubuntu 24.04 x64 | Exact engine, terminal tests, extracted archive installed under /opt, installed tree comparison and a real sandboxed launch under Xvfb. |
-| Windows x64 | Pinned engine hash, host DLL build, dependency scan, Inno Setup install, version handshake, local page load and enabled Savannah plugin. |
+| Windows x64 | A shell run through the AI terminal with nothing left behind it, pinned engine hash, host DLL build, dependency scan, Inno Setup install, version handshake, local page load and enabled Savannah plugin. |
 | Verify release candidates | Both packages and their SHA-256 digests tied to the same Git commit and Ardia version. |
 
 Use only the combined **savannardia-COMMIT** artifact from a successful run. The separate tested-* uploads are intermediate files. The combined download expires after 30 days. A failed, cancelled or skipped platform cannot qualify a release. No job publishes a release or accesses your computers.
@@ -42,7 +42,7 @@ A downloaded manifest alone cannot establish provenance. Get its digest from the
 savannah/release/deploy-linux.sh ../candidates MANIFEST_SHA256 rog-01
 ```
 
-For a local Linux install, extract the verified tarball into an empty directory and run `sudo ./app/install.sh ./app`. On Windows run the verified setup EXE. The installer uses a per-user folder and the profile is under `%LOCALAPPDATA%\savannardia`. The Windows build has no AI terminal. The Windows application binary retains the upstream name Ardia.exe.
+For a local Linux install, extract the verified tarball into an empty directory and run `sudo ./app/install.sh ./app`. On Windows run the verified setup EXE. The installer uses a per-user folder and the profile is under `%LOCALAPPDATA%\savannardia`. The AI terminal opens with Ctrl+Win+T there. Its agents can't see or use the browser yet, since Ardia has no `ardia` command for Windows. The Windows application binary retains the upstream name Ardia.exe.
 
 ## Before publishing
 

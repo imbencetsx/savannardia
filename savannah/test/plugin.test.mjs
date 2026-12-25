@@ -26,7 +26,7 @@ test("an empty file gives Savannah's defaults", () => {
 test("every switch is on until turned off, under the name native code reads", () => {
   const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
   const native = read("../src/theme.rs");
-  const ofPrograms = { terminalNeverAsks: ["../terminal/Agents.swift", "../terminal/linux/src/agents.rs"] };
+  const ofPrograms = { terminalNeverAsks: ["../terminal/Agents.swift", "../terminal/program/src/agents.rs"] };
   for (const name of SWITCHES) {
     assert.deepEqual([readSettings({})[name], readSettings({ [name]: false })[name]], [true, false]);
     for (const path of ofPrograms[name] ?? []) assert.ok(read(path).includes(`"${name}"`), `${path} ${name}`);

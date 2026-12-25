@@ -1,29 +1,32 @@
-//! Savannah's terminal for Linux: a program of its own that has no window. The
-//! browser draws what it says is on the screen (savannah/src/ui/terminal/grid.rs)
+//! Savannah's terminal for Linux and Windows: a program of its own that has no window.
+//! The browser draws what it says is on the screen (savannah/src/ui/terminal/grid.rs)
 //! and tells it what the user presses there (link.rs). It runs one of a few fixed
-//! commands (agents.rs). On a Mac, savannah/terminal/*.swift is all this.
+//! commands (agents.rs). What differs between the two is in unix.rs and windows.rs. On a Mac, savannah/terminal/*.swift is all this.
 
 mod agents;
 mod link;
 mod session;
+#[cfg_attr(unix, path = "unix.rs")]
+#[cfg_attr(windows, path = "windows.rs")]
+mod system;
 mod terminal;
 mod vt;
 
 use std::collections::BTreeMap;
 use std::io::Write as _;
-use std::os::fd::{AsRawFd as _, OwnedFd, RawFd};
-use std::os::unix::fs::DirBuilderExt as _;
 use std::time::{Duration, Instant};
 
 use agents::{Agent, Places};
 use link::Told;
-use terminal::{Ending, Look, Size, Terminal};
+use system::{Ending, Events, Said, Waker};
+use terminal::{Look, Size, Terminal};
 
 /// Not more pictures a second than a screen shows.
 const FRAME: Duration = Duration::from_millis(12);
 const DRAG: Duration = Duration::from_millis(40);
 
 struct Screen {
+    waker: Waker,
     places: Places,
     size: Option<Size>,
     look: Look,
@@ -41,20 +44,15 @@ fn main() {
     if std::env::args().nth(1).as_deref() == Some("--agent") {
         agents::become_agent();
     }
-    unsafe {
-        libc::setsid();
-        // Nobody else gets to look into what is typed here.
-        libc::prctl(libc::PR_SET_DUMPABLE, 0);
-        libc::signal(libc::SIGPIPE, libc::SIG_IGN);
-        // No file the browser has open comes along.
-        libc::syscall(libc::SYS_close_range, 3, u32::MAX, 0);
-    }
+    system::prepare();
     let places = Places::here();
     if !places.data.is_absolute() {
         std::process::exit(1);
     }
-    let _ = std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&places.folder);
+    system::make_private(&places.folder);
+    let Some(mut events) = Events::new() else { std::process::exit(1) };
     let mut screen = Screen {
+        waker: events.waker(),
         places,
         size: None,
         look: Look::new(true, 0x1e1e20),
@@ -66,7 +64,7 @@ fn main() {
         ending: Vec::new(),
         ticked: Instant::now(),
     };
-    screen.run();
+    screen.run(&mut events);
     screen.close();
 }
 
@@ -77,68 +75,40 @@ fn say(words: &str) {
     }
 }
 
-fn pipe() -> Option<(OwnedFd, OwnedFd)> {
-    use std::os::fd::FromRawFd as _;
-    let mut ends = [0; 2];
-    let made = unsafe { libc::pipe2(ends.as_mut_ptr(), libc::O_CLOEXEC) } == 0;
-    made.then(|| unsafe { (OwnedFd::from_raw_fd(ends[0]), OwnedFd::from_raw_fd(ends[1])) })
-}
-
 impl Screen {
     /// Follows the browser until it is gone.
-    fn run(&mut self) {
-        let Some((found, finding)) = pipe() else { return };
-        let mut shell = Some(std::thread::spawn(move || {
-            let read = agents::read_shell();
-            drop(finding);
-            read
-        }));
+    fn run(&mut self, events: &mut Events) {
+        let waker = self.waker.clone();
+        let (send, around) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = send.send(system::surroundings());
+            waker.wake();
+        });
         let mut line = Vec::new();
         let mut long = false;
         loop {
-            let mut files = vec![wait(0, libc::POLLIN)];
-            files.push(wait(if shell.is_some() { found.as_raw_fd() } else { -1 }, libc::POLLIN));
-            for terminal in self.terminals.values() {
-                let gone = |file: RawFd| if terminal.exited { -1 } else { file };
-                let more = if terminal.waiting() { libc::POLLOUT } else { 0 };
-                let pty = if terminal.silent { -1 } else { gone(terminal.pty.as_raw_fd()) };
-                files.push(wait(pty, libc::POLLIN | more));
-                files.push(wait(gone(terminal.watch.as_raw_fd()), libc::POLLIN));
-            }
-            if unsafe { libc::poll(files.as_mut_ptr(), files.len() as libc::nfds_t, self.patience()) } < 0 {
-                continue;
-            }
-            let numbers: Vec<usize> = self.terminals.keys().copied().collect();
-            for (number, ready) in numbers.iter().zip(files[2..].chunks(2)) {
-                let Some(terminal) = self.terminals.get_mut(number) else { continue };
-                if ready[0].revents & libc::POLLOUT != 0 {
-                    terminal.flush();
-                }
-                if ready[0].revents & (libc::POLLIN | libc::POLLHUP) != 0 {
-                    terminal.silent = !terminal.read();
-                }
-                if ready[1].revents != 0 {
-                    terminal.ended();
-                }
+            events.wait(self.terminals.values().map(|terminal| &terminal.program), self.patience());
+            for terminal in self.terminals.values_mut() {
+                terminal.follow();
                 if let Some(text) = terminal.copied() {
                     copy(&text);
                 }
             }
-            if files[1].revents != 0
-                && let Some(read) = shell.take().and_then(|shell| shell.join().ok())
-            {
+            if let Ok(read) = around.try_recv() {
                 self.found(read);
             }
-            if files[0].revents != 0 && !self.hear(&mut line, &mut long) {
-                return;
+            match events.said() {
+                Said::Nothing => {}
+                Said::Bytes(part) => self.hear(&part, &mut line, &mut long),
+                Said::Over => return,
             }
             self.ending.retain_mut(|ending| !ending.over(false));
             self.tick();
         }
     }
 
-    /// How long there is nothing to do by itself, in milliseconds.
-    fn patience(&self) -> i32 {
+    /// How long there is nothing to do by itself. None is until something happens.
+    fn patience(&self) -> Option<Duration> {
         let mut least: Option<Duration> = (!self.ending.is_empty()).then_some(Duration::from_millis(50));
         let mut sooner = |wait: Duration| least = Some(least.map_or(wait, |least| least.min(wait)));
         if let Some(terminal) = self.current() {
@@ -149,7 +119,7 @@ impl Screen {
                 sooner(DRAG.saturating_sub(self.ticked.elapsed()));
             }
         }
-        least.map_or(-1, |least| least.as_micros().div_ceil(1000) as i32)
+        least
     }
 
     fn tick(&mut self) {
@@ -166,14 +136,8 @@ impl Screen {
         }
     }
 
-    /// Whether the browser is still there.
-    fn hear(&mut self, line: &mut Vec<u8>, long: &mut bool) -> bool {
-        let mut part = [0u8; 65536];
-        let read = unsafe { libc::read(0, part.as_mut_ptr().cast(), part.len()) };
-        if read <= 0 {
-            return read < 0 && std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted;
-        }
-        for &byte in &part[..read as usize] {
+    fn hear(&mut self, part: &[u8], line: &mut Vec<u8>, long: &mut bool) {
+        for &byte in part {
             if byte != b'\n' {
                 *long |= line.len() > 2 * link::LONGEST_PASTE + 100;
                 if !*long {
@@ -188,7 +152,6 @@ impl Screen {
                 self.follow(told);
             }
         }
-        true
     }
 
     fn current(&self) -> Option<&Terminal> {
@@ -268,14 +231,19 @@ impl Screen {
 
     // MARK: The agents
 
-    fn found(&mut self, shell: Vec<(std::ffi::OsString, std::ffi::OsString)>) {
-        // The thread that read them has ended, and there is no other.
-        shell.iter().for_each(|(name, value)| unsafe { std::env::set_var(name, value) });
-        let installed: Vec<Agent> = Agent::ALL.into_iter().filter(|agent| agent.path().is_some()).collect();
+    fn found(&mut self, around: Vec<(std::ffi::OsString, std::ffi::OsString)>) {
+        // The thread that read them is done, and no other looks at them.
+        around.iter().for_each(|(name, value)| unsafe { std::env::set_var(name, value) });
+        let installed: Vec<Agent> = Agent::ALL.into_iter().filter(|agent| agent.found().is_some()).collect();
         // Settings only offer these.
         let names: Vec<&str> = installed.iter().map(|agent| agent.id()).collect();
         let _ = std::fs::write(self.places.home.join("installed"), names.join(" "));
         self.installed = Some(installed);
+        // On Windows there may be no command to use the browser with, which the panel and Settings say.
+        let blind = agents::command().is_none();
+        let mark = self.places.home.join("sees-browser");
+        let _ = if blind { std::fs::remove_file(mark) } else { std::fs::write(mark, "") };
+        say(&format!("blind {}\n", u8::from(blind)));
         self.tell();
     }
 
@@ -291,7 +259,7 @@ impl Screen {
         self.picked = Some(agent);
         if let Some(size) = self.size
             && !self.terminals.contains_key(&(agent as usize))
-            && let Some(terminal) = Terminal::new(agent, &self.places, size, self.look)
+            && let Some(terminal) = Terminal::new(agent, &self.places, size, self.look, self.waker.clone())
         {
             self.terminals.insert(agent as usize, terminal);
         }
@@ -342,10 +310,6 @@ impl Screen {
             let _ = ending.over(true);
         }
     }
-}
-
-fn wait(fd: RawFd, events: i16) -> libc::pollfd {
-    libc::pollfd { fd, events, revents: 0 }
 }
 
 fn copy(text: &str) {

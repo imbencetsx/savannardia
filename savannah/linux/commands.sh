@@ -33,7 +33,7 @@ cmd_build() {
   plugin_into "$ours/plugin"
   install -m 0755 savannah/cli/savannardia "$ours/savannardia"
   savannah/cli/build.sh "$tree" "$root/build/cli" "$ours/command"
-  savannah/linux/terminal.sh "$ours/terminal"
+  savannah/terminal/program/build.sh "$ours/terminal"
   for entry in "$stage"/share/applications/ardia*.desktop; do
     name="$(basename "$entry")"
     sed -e "s|^Exec=ardia |Exec=$app/lib/ardia/ardia-launch |" -e 's/^Icon=ardia$/Icon=savannardia/' \

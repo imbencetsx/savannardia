@@ -7,7 +7,6 @@ It goes to `/opt/savannardia`, beside an installed Ardia. Its data is in `~/.loc
 | `commands.sh` | what `./savannah.sh` does differently here: build, install, run, stop, compile |
 | `install.sh` | puts a build in `/opt/savannardia`; with `--remove` it takes it out again |
 | `launch` | starts the app on its own data folder |
-| `terminal.sh` | builds the terminal's program, and once Ghostty's library for it (about five minutes) |
 
 ## What a build needs
 
@@ -27,7 +26,8 @@ Then: `./savannah.sh build`, `./savannah.sh install`. Later: `./savannah.sh upda
 ## What is different from the Mac
 
 - The AI terminal (Ctrl+Super+T) has the same agents, locks, sessions and "Never ask" switch, but the browser draws its
-  words. `terminal/linux/` is its program: it runs the agents, and Ghostty's library in it reads what
+  words. `terminal/program/` is its program, shared with Windows and built by the `build.sh`
+  in it (once with Ghostty's library, about five minutes): it runs the agents, and Ghostty's library in it reads what
   they write. Only cells and colours come to the browser, and only keys and clicks go back.
 - Find in a page, the page's right-click menu and the window that asks what to share are Chromium's
   own, as in Ardia here. Our helper extension puts Reload Every in that menu (`ext/menu.js`), and

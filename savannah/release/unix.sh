@@ -38,9 +38,9 @@ case "$(uname)" in
     test "$(cat "$stage/lib/ardia/VERSION")" = "$version"
     test ! -e "$stage/lib/ardia/ardia-update-verify"
     test -x "$stage/lib/ardia/Resources/Savannah/terminal/terminal"
-    ghostty=$(sed -n 's/^ghostty=//p' savannah/linux/terminal.sh)
+    ghostty=$(sed -n 's/^ghostty=//p' savannah/terminal/program/build.sh)
     GHOSTTY_VT="$PWD/build/ghostty/library-vt-$ghostty" CARGO_TARGET_DIR="$PWD/build/terminal" \
-      cargo test --locked --release --manifest-path savannah/terminal/linux/Cargo.toml
+      cargo test --locked --release --manifest-path savannah/terminal/program/Cargo.toml
     cp LICENSE LICENSE.Apache-2.0 NOTICE savannah/linux/install.sh "$stage/"
     tar -C build/linux -czf dist/savannardia-linux-x64.tar.gz app
     tar -C "$work" -xzf dist/savannardia-linux-x64.tar.gz

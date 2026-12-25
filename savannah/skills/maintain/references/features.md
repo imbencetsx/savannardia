@@ -19,6 +19,7 @@ noted. If this list and the folders disagree, the folders are right: fix the lis
 | Longer address bar | `address.rs` | `65-long-address` | `longAddress` |
 | Pop-ups | `popup.rs` | `70-pop-ups` | `popUps`, `tintedGlass` |
 | New tab bar | `bar.rs` | `75-new-tab-bar` | `newTabBar` |
+| AI terminal | `../terminal.rs`, `../terminal_drawn.rs`, `terminal.rs`, `terminal.swift`, `terminal/` | `80-terminal` | `terminal`, `terminalWidth`, `terminalAgents`, `terminalNeverAsks` |
 | Spoof Mode | none | uses `45` and `50` | `spoof` |
 | Type Clipboard | none | none | `typing.speed` |
 | Reload Every | none | none | none, lives with the tab |
@@ -41,6 +42,9 @@ Numbers to tune (sizes, springs, amounts of colour) are the constants at the top
   animation, which the patch turns on.
 - **Pop-ups**: two rows, one for shape and place, one for the tint. It reaches into many of Ardia's views,
   so check the find bar, toasts, share window, permission questions, dialogs and hover cards afterwards.
+- **AI terminal**: the programs in `savannah/terminal/` (Swift for the Mac, `program/` for Linux and Windows), their
+  build lines in both `cmd_build`s, `release/windows.ps1` and the workflow, and `src/terminal.tsx`. On Windows its
+  agents can't see or use the browser until Ardia has a command there (`command` in `program/src/windows.rs`).
 - **Spoof Mode**: `src/spoof.ts` and its start in `src/main.ts`, `ext/` and its registration in
   `plugin.json`, `45-share-as` and `50-hide-helper` with what belongs to them, the panel's action, and its
   rows in `src/spoof-mode.tsx`. Type Clipboard works only on Spoof Mode's sites: keep the site list for it,
