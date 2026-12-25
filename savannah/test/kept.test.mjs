@@ -74,6 +74,15 @@ test("another input is another name, and what isn't one changes nothing", (t) =>
   assert.equal(get("terminal").name, library);
   put("savannah/terminal/program/build.sh", `${readFileSync("savannah/terminal/program/build.sh", "utf8")}\n`); commit();
   assert.notEqual(get("terminal").name, library);
+  const lists = get("blocker").name;
+  put("savannah/src/app.rs", "four"); commit();
+  put("build/tree/crates/ardia-ui/src/lib.rs", "one"); patched();
+  assert.equal(get("blocker").name, lists);
+  put("build/tree/crates/ardia-app/resources/ubo.sh", "UBO_VERSION=2"); patched();
+  const next = get("blocker").name;
+  assert.notEqual(next, lists);
+  put("build/tree/engine/patches/series", "one"); patched();
+  assert.notEqual(get("blocker").name, next);
 });
 
 test("only what a run of this repository kept is taken", (t) => {

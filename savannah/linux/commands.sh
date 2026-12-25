@@ -8,7 +8,7 @@ running() { pgrep -f "^$1/lib/ardia/ardia( |\$)"; }
 installed_commit() { cat "$app/COMMIT" 2>/dev/null || true; }
 
 cmd_build() {
-  local version library engine blocker log="$root/build/build.log" ours entry name
+  local version library engine blocker lists log="$root/build/build.log" ours entry name
   if edited; then say "building build/tree as it stands, with edits that aren't in a patch yet"; else cmd_tree; fi
   say "building; the whole log is build/build.log"
   cd "$tree"
@@ -28,10 +28,13 @@ cmd_build() {
   fi
   engine="$(scripts/linux/fetch-engine.sh --nearest 2>>"$log")" || fail "there is no engine: build/build.log"
   blocker="$(scripts/linux/fetch-ubo.sh 2>>"$log")" || fail "the content blocker couldn't be fetched: build/build.log"
+  lists="$root/build/kept-blocker"
+  [[ -z "${GITHUB_ACTIONS:-}" || ! -d "$lists" ]] || { mkdir -p "$blocker/ardia-seed" && cp "$lists/storage.json" "$blocker/ardia-seed/"; }
   rm -rf "$stage"
   mkdir -p "$(dirname "$stage")"
   python3 -I scripts/linux/package.py --out "$engine" --app-lib "$library" --content-blocker "$blocker" \
     --version "$version" --allow-host-glibc --stage-only "$stage" >>"$log" 2>&1 || { tail -5 "$log" >&2; fail "it couldn't be put together: build/build.log"; }
+  [[ -z "${GITHUB_ACTIONS:-}" || -d "$lists" ]] || { mkdir -p "$lists" && cp "$stage/lib/ardia/Resources/Extensions/ublock/ardia-seed/storage.json" "$lists/"; }
   cd "$root"
 
   mv "$stage/lib/ardia/ardia-launch" "$stage/lib/ardia/ardia-launch-base"

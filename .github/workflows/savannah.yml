@@ -213,6 +213,12 @@ jobs:
         shell: bash
         env: *ask
         run: savannah/release/kept.sh get terminal
+      - if: runner.os != 'macOS' && !env.SIGN
+        name: And the content blocker's lists
+        id: blocker
+        shell: bash
+        env: *ask
+        run: savannah/release/kept.sh get blocker
       # The newest of this branch, or else of main. Saved at the end, also after a failed test.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         id: kept
@@ -308,6 +314,10 @@ jobs:
         name: Keep the terminal's library
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with: { name: "${{ steps.terminal.outputs.name }}", path: "${{ steps.terminal.outputs.folder }}", retention-days: 90, overwrite: true }
+      - if: ${{ !cancelled() && steps.blocker.outputs.name && !steps.blocker.outputs.found && hashFiles('build/kept-blocker/storage.json') }}
+        name: Keep the content blocker's lists
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: { name: "${{ steps.blocker.outputs.name }}", path: "${{ steps.blocker.outputs.folder }}", retention-days: 90, overwrite: true }
       - name: How much of it was kept
         id: made
         if: always()

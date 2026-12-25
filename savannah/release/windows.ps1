@@ -41,10 +41,14 @@ if (Test-Path $dll) { 'With the app an earlier run compiled from the same files'
 & ./scripts/windows/fetch-engine.ps1 -Cpu x64 -Out "$work/engine"
 rustc -O --edition=2024 --target x86_64-pc-windows-msvc "$root/savannah/windows/launch.rs" -o "$work/Savannardia.exe"
 if ($LASTEXITCODE) { throw 'Windows launcher compilation failed' }
+$lists = "$root/build/kept-blocker"
+$ublock = "$env:RUNNER_TEMP/gpui-ubo/ubo/ext"
+if (Test-Path $lists) { Copy-Item $lists "$ublock/ardia-seed" -Recurse }
 # It wants Ardia's updater too, which is taken out again below: any program will do.
 & ./scripts/windows/assemble-gpui.ps1 -Engine "$work/engine" -AppDll $dll `
-  -UboDir "$env:RUNNER_TEMP/gpui-ubo/ubo/ext" -UpdateVerify "$work/Savannardia.exe" `
+  -UboDir $ublock -UpdateVerify "$work/Savannardia.exe" `
   -AppIcon "$root/savannah/icons/savannah.ico" -Out $stage -Shippable -Version $release.ARDIA_VERSION -Build $release.ARDIA_BUILD
+if (!(Test-Path $lists)) { Copy-Item "$stage/Resources/Extensions/ublock/ardia-seed" $lists -Recurse }
 pwsh -NoProfile -File scripts/windows/dependency-check.ps1 -App $stage
 if ($LASTEXITCODE) { throw 'Missing runtime dependencies' }
 # Stock Ardia's feed must never replace the fork.

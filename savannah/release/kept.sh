@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # On GitHub's machines: what an earlier run, of any branch, compiled from exactly the same files.
-#   kept.sh get app|terminal    puts it in its place if there is one (found=yes), and names it (name=, folder=)
-#   kept.sh keep LIBRARY DEPS   puts the compiled app where the workflow keeps it from, if its name covers all in it
+#   kept.sh get app|terminal|blocker   puts it in its place if there is one (found=yes), and names it (name=, folder=)
+#   kept.sh keep LIBRARY DEPS          puts the compiled app where the workflow keeps it from, if its name covers all in it
 # The name is a hash of everything that goes in: another input is another name. A release compiles its own.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
@@ -49,6 +49,16 @@ case "$2" in
     # Ghostty's library. Its script pins the sources and the compiler.
     folder=build/ghostty/library-vt-$(sed -n 's/^ghostty=//p' savannah/terminal/program/build.sh)
     key() { echo "$ImageOS"; cat savannah/terminal/program/build.sh; } ;;
+  blocker)
+    # The content blocker's lists, which the engine compiles in half a minute: of its version, and by this engine.
+    # Ardia's script that would make them looks at these first, and makes its own if they don't fit.
+    folder=build/kept-blocker
+    key() {
+      echo "$ImageOS"
+      local from=(engine apps/browser/assets packages/ardiacore scripts/ubo scripts/linux scripts/windows crates/ardia-app/resources/ubo.sh)
+      git -C build/tree ls-tree -r HEAD -- "${from[@]}"
+      git -C build/tree status --porcelain -- "${from[@]}"
+    } ;;
   *) exit 2 ;;
 esac
 key >"${RUNNER_TEMP:?}/kept-$2.txt"
