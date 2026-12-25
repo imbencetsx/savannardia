@@ -198,9 +198,9 @@ part_save_emptied() {
 # A program that runs first for `tool` when it asks for $1. The body is on stdin; the real one is $real.
 instead() {
   mkdir -p "$work/bin"
-  { printf '#!/usr/bin/env bash\nreal=%q\n' "$(command -v "$1" || echo false)"; cat; } >"$work/bin/$1"
+  { printf '#!/usr/bin/env bash\nreal=%q\n' "$(PATH="${PATH#"$work/bin:"}" command -v "$1" || echo false)"; cat; } >"$work/bin/$1"
   chmod +x "$work/bin/$1"
-  PATH="$work/bin:$PATH"
+  PATH="$work/bin:${PATH#"$work/bin:"}"
 }
 
 part_save_unwritable() {
@@ -265,6 +265,30 @@ part_save_laws() {
   swap "$tree/src/bar.rs" 'line 10 glow more' 'line 10 glow most'
   refuses "an edit of a later patch's line can't go in an earlier one" "needs a later patch\|no longer applies" save 05-early
   is "and that changes nothing" "$(sums)" "$before"
+}
+
+part_save_twice_at_once() {
+  start_patched
+  instead git <<GIT
+if [[ "\$*" == *write-tree* && -n "\${SLOW:-}" && ! -e "$work/waited" ]]; then : >"$work/waited"; sleep 4; fi
+exec "\$real" "\$@"
+GIT
+  swap "$ours/build/tree/src/side.rs" '^item 5$' 'item 5 a'
+  (cd "$ours" && SLOW=1 ./savannah.sh save 30-first) >"$work/first" 2>&1 &
+  while [[ ! -e "$work/waited" ]]; do sleep 0.1; done
+  refuses "a second save waits for the first, which has the edit then" "nothing was edited" save 40-second
+  wait $! || no "the first one is saved"
+  is "so it is in one patch" "$(grep -l '^+item 5 a' "$ours"/savannah/patches/*.patch | wc -l | tr -d ' ')" 1
+  # What git leaves running, as after a fetch, is no reason to wait.
+  rm "$work/waited"
+  instead git <<GIT
+[[ "\$*" != *write-tree* || -e "$work/waited" ]] || { : >"$work/waited"; sleep 30 >/dev/null 2>&1 & echo \$! >"$work/left"; }
+exec "\$real" "\$@"
+GIT
+  swap "$ours/build/tree/src/side.rs" '^item 6$' 'item 6 a'
+  works "a program that outlives it" save 30-first
+  is "doesn't keep the next one waiting" "$(perl -e 'open(my $lock, ">", $ARGV[0]); print flock($lock, 6) ? "free" : "taken"' "$ours/build/busy")" free
+  kill "$(cat "$work/left")"
 }
 
 parts() { declare -F | sed -n 's/^declare -f part_//p'; }

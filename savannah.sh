@@ -40,8 +40,8 @@ say() { printf '%s\n' "$*"; }
 fail() { printf 'savannah: %s\n' "$*" >&2; exit 1; }
 
 scratch="$(mktemp -d "${TMPDIR:-/tmp}/savannah.XXXXXX")"
-staged=
-trap 'rm -rf "${scratch:?}" ${staged:+"$staged"}' EXIT
+staged='' held=''
+trap 'give_back; rm -rf "${scratch:?}" ${staged:+"$staged"}' EXIT
 
 names() { (cd "$patches" && ls ./*.patch 2>/dev/null | sed 's|^\./||; s|\.patch$||' | LC_ALL=C sort); }
 header() { [[ ! -f "$1" ]] || sed '/^diff --git /,$d' "$1"; }
@@ -166,10 +166,28 @@ git -C build/tree reset --hard && git -C build/tree clean -fd"
 }
 being_fixed() { [[ -s "$fixing" ]] && cat "$fixing"; }
 
+# One at a time changes the patches or build/tree: two saves at once would put the same edit in two of them.
+# The lock is the system's, so none is left by a run that was killed. It is given back by name: git may leave a clean-up running, which holds it too.
+alone() {
+  mkdir -p "$root/build"
+  exec 9>"$root/build/busy"
+  perl -e 'open(my $lock, ">&=", 9) or die $!; flock($lock, 6) or do { print "waiting for another ./savannah.sh in this folder\n"; flock($lock, 2) or die $! }'
+  held=yes
+  "$@"
+  give_back
+}
+give_back() {
+  [[ -n "$held" ]] || return 0
+  held=
+  perl -e 'open(my $lock, ">&=", 9); flock($lock, 8)'
+  exec 9>&-
+}
+
 # What build/tree is made from: Ardia's files and the patches.
 tree_key() { { git ls-tree HEAD | grep -v $'\tsavannah$'; cat "$patches"/*.patch 2>/dev/null || true; } | git hash-object --stdin; }
 
-cmd_tree() {
+cmd_tree() { alone make_tree; }
+make_tree() {
   local key; key="$(tree_key)"
   no_edits
   if [[ -e "$tree/.git" && "$(cat "$root/build/tree.key" 2>/dev/null)" == "$key $(git -C "$tree" rev-parse HEAD)" ]]; then
@@ -421,7 +439,7 @@ cmd_stop() {
 installed_commit() { plutil -extract SavannahCommit raw "/Applications/$app_name.app/Contents/Info.plist" 2>/dev/null || true; }
 
 cmd_update() {
-  cmd_sync "${1:-}"
+  alone cmd_sync "${1:-}"
   if [[ "$(installed_commit)" == "$(git rev-parse --short HEAD)" ]]; then say "the installed app is up to date"; return; fi
   cmd_build
   cmd_install
@@ -533,7 +551,8 @@ main() {
   local command="${1:-status}"
   [[ $# -eq 0 ]] || shift
   case "$command" in
-    tree | check | save | fix | sync | compile | build | install | run | stop | try | mac | release | update | quick | test | status | replay) "cmd_$command" "$@" ;;
+    save | fix | sync) alone "cmd_$command" "$@" ;;
+    tree | check | compile | build | install | run | stop | try | mac | release | update | quick | test | status | replay) "cmd_$command" "$@" ;;
     -h | --help | help) sed -n '2,/^set -euo/p' "$root/savannah.sh" | sed '$d; s/^# \{0,1\}//' ;;
     *) fail "no command '$command'. ./savannah.sh help lists them" ;;
   esac
