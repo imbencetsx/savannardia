@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the terminal beside the browser for Linux and Windows (in Git's bash):
-#   savannah/terminal/program/build.sh OUT [--test]
+#   savannah/terminal/program/build.sh OUT [--test | --compile]     --compile has the tests ready to run
 #
 # The Mac's is drawn by Ghostty; here the browser draws it, and Ghostty's
 # library only reads what the agents write. The library is built once from
@@ -95,7 +95,10 @@ if [[ -n $windows ]]; then
   # It is in a folder of its own, where Microsoft's libraries aren't.
   export RUSTFLAGS="-C target-feature=+crt-static"
 fi
-[[ "${2:-}" != --test ]] || cargo test --release --locked --manifest-path "$here/Cargo.toml" -- --nocapture
+case "${2:-}" in
+  --test) cargo test --release --locked --manifest-path "$here/Cargo.toml" -- --nocapture ;;
+  --compile) cargo test --release --locked --manifest-path "$here/Cargo.toml" --no-run ;;
+esac
 cargo build --release --locked --quiet --manifest-path "$here/Cargo.toml"
 
 # Its words are drawn in JetBrains Mono, as Ghostty's are.

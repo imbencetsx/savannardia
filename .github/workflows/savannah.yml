@@ -179,16 +179,27 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: 24
+      - if: runner.os != 'macOS' && !env.SIGN
+        name: Was the terminal's library built before
+        id: terminal
+        shell: bash
+        env: &ask { GH_TOKEN: "${{ github.token }}" }
+        run: savannah/release/kept.sh get terminal
+      # And with the library there, compile Windows' terminal too: it needs none of the patches, only a compiler no
+      # merge changes. Its test counts processes, so it has the machine to itself, below.
       - name: Prepare the patch stack, and get the compiler meanwhile
         shell: bash
+        env:
+          TERMINAL: ${{ runner.os == 'Windows' && github.event_name != 'schedule' && steps.terminal.outputs.found }}
         run: |
           set -euo pipefail
-          rustc --version & rust=$!
+          { rustc --version; if [[ "$TERMINAL" == yes ]]; then savannah/terminal/program/build.sh build/windows-terminal --compile; fi; } >"$RUNNER_TEMP/terminal.log" 2>&1 & rust=$!
           [[ "$RUNNER_OS" == Windows ]] || npm install --global bun@1.3.14 & bun=$!
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then ./savannah.sh sync; fi
           ./savannah.sh tree
-          wait $rust
+          wait $rust || { cat "$RUNNER_TEMP/terminal.log"; exit 1; }
+          cat "$RUNNER_TEMP/terminal.log"
           wait $bun
       - if: runner.os == 'Linux'
         name: Wait for the Linux dependencies
@@ -201,18 +212,12 @@ jobs:
         name: Was this very app compiled before
         id: app
         shell: bash
-        env: &ask { GH_TOKEN: "${{ github.token }}" }
+        env: *ask
         run: |
           savannah/release/kept.sh get app
           # Every file of Ardia's, in one line, and the rest to compare with another run's.
           grep -E ' blob ' "$RUNNER_TEMP/kept-app.txt" | sha256sum
           grep -vE ' blob ' "$RUNNER_TEMP/kept-app.txt" | sed '/^#!/,$d'
-      - if: runner.os != 'macOS' && !env.SIGN
-        name: And the terminal's library
-        id: terminal
-        shell: bash
-        env: *ask
-        run: savannah/release/kept.sh get terminal
       - if: runner.os != 'macOS' && !env.SIGN
         name: And the content blocker's lists
         id: blocker
@@ -255,7 +260,7 @@ jobs:
           NOTARY_ISSUER: ${{ env.SIGN && secrets.NOTARY_ISSUER }}
         run: bash savannah/release/unix.sh
       - if: runner.os == 'Windows'
-        name: Build the AI terminal and run a shell in it
+        name: Build the AI terminal, if it isn't yet, and run a shell in it
         shell: bash
         run: savannah/terminal/program/build.sh build/windows-terminal --test
       - if: runner.os == 'Windows'
