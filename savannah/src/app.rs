@@ -18,6 +18,9 @@ pub(crate) mod desktop_icon;
 #[path = "icon/tint.rs"]
 pub(crate) mod icon_tint;
 #[cfg(target_os = "macos")]
+#[path = "icon/stays.rs"]
+pub(crate) mod icon_stays;
+#[cfg(target_os = "macos")]
 #[path = "terminal.rs"]
 mod terminal;
 #[cfg(target_os = "linux")]
