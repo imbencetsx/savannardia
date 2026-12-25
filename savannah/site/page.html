@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>savannardia</title>
-<meta name="claude:search" content="Showcase and download page for savannardia, an unofficial fork of the Ardia browser. A pixel savanna goes from morning to night to dawn as you scroll, past Mac screenshots, a working color wheel and a Spoof Mode demo. It ends with Mac, Windows and Linux builds.">
-<meta name="description" content="Ardia, but weirder. A free, unofficial browser for Mac, with experimental Windows and Linux builds.">
+<meta name="claude:search" content="Showcase and download page for savannardia, an unofficial fork of the Ardia browser. A pixel savanna goes from morning to night to dawn as you scroll, past Mac screenshots, a working color wheel and a Spoof Mode demo. Pick a Mac, Windows or Linux build at the top.">
+<meta name="description" content="Make your browser your own with custom colors and flexible tabs. Available for Mac, with experimental Windows and Linux builds.">
 <meta name="theme-color" content="#FFEC8E">
 <meta property="og:title" content="savannardia">
-<meta property="og:description" content="Ardia, but weirder.">
+<meta property="og:description" content="A customizable browser for Mac, with experimental Windows and Linux builds.">
 <link rel="icon" href="assets/icon.png">
 <link rel="preload" href="fonts/DMSans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
@@ -28,6 +28,15 @@
 <svg hidden>
   <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="3"/><path d="M16 8V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v6a3 3 0 0 0 3 3h1"/></symbol>
   <symbol id="i-github" viewBox="0 0 16 16"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></symbol>
+  <symbol id="i-apple" viewBox="0 0 24 24">
+    <path d="M17.1 12.4c0-2 1.1-3.1 2.3-3.8-1-1.4-2.5-2.1-3.8-2.1-1.4-.1-2.5.8-3.6.8s-2.1-.8-3.4-.8c-2 .1-4.1 1.5-4.7 3.8-.9 3.2.7 7 2.2 9 .8 1.1 1.7 2.3 2.9 2.2 1.2-.1 1.6-.7 3.1-.7 1.4 0 1.8.7 3.1.7 1.3 0 2.1-1.1 2.9-2.2.9-1.2 1.3-2.4 1.5-3-1.5-.6-2.5-2-2.5-3.9ZM14.8 4.8c.7-.8 1.1-1.9 1-3-1.1.1-2.3.8-3 1.6-.6.7-1.2 1.8-1 2.9 1.1.1 2.3-.6 3-1.5Z"/>
+  </symbol>
+  <symbol id="i-windows" viewBox="0 0 24 24">
+    <path d="M3 3h8v8H3zm10 0h8v8h-8zM3 13h8v8H3zm10 0h8v8h-8z"/>
+  </symbol>
+  <symbol id="i-linux" viewBox="0 0 24 24">
+    <path d="M6.5 17.5c-1.7-1.6-1-4.8 1.1-7.5.5-.7.8-1.5.8-2.4V6.4a3.6 3.6 0 0 1 7.2 0v1.2c0 .9.3 1.7.8 2.4 2.1 2.7 2.8 5.9 1.1 7.5M9.3 19.5h5.4M10.2 10.1 12 11.4l1.8-1.3M7 17.3 4.4 19c-.8.6-.4 1.8.6 1.8h3.2c1 0 1.6-1.1 1-1.9L8 17.5a.8.8 0 0 0-1-.2Zm10 0 2.6 1.7c.8.6.4 1.8-.6 1.8h-3.2c-1 0-1.6-1.1-1-1.9l1.2-1.4a.8.8 0 0 1 1-.2ZM10.5 7.5h.1m2.8 0h.1"/>
+  </symbol>
 </svg>
 
 <header class="bar">
@@ -43,12 +52,24 @@
 <main>
 
 <section class="hero" data-t="0">
-  <h1>Ardia, but weirder.</h1>
+  <h1>Browse your way.</h1>
   <div class="lead">
-    <p>A free browser for your Mac.</p>
-    <div class="acts">
-      <a class="btn" data-file="savannardia-macos-arm64.dmg" href="#mac">Get it for Mac</a>
-      <a class="btn quiet" href="#windows">Windows, experimental</a>
+    <p>Custom colors and flexible tabs.</p>
+    <div id="get" class="downloads">
+      <div class="download-bar">
+        <fieldset class="platforms">
+          <legend class="read">Download platform</legend>
+          <label><input class="read" type="radio" name="platform" value="mac" checked><span><svg class="solid" aria-hidden="true"><use href="#i-apple"/></svg>macOS</span></label>
+          <label><input class="read" type="radio" name="platform" value="windows"><span><svg class="solid" aria-hidden="true"><use href="#i-windows"/></svg>Windows</span></label>
+          <label><input class="read" type="radio" name="platform" value="linux"><span><svg aria-hidden="true"><use href="#i-linux"/></svg>Linux</span></label>
+        </fieldset>
+        <a class="btn small for-mac" data-file="savannardia-macos-arm64.dmg" href="#build">Build it</a>
+        <a class="btn small for-windows" data-file="savannardia-windows-x64.exe" data-run href="https://github.com/imbencetsx/savannardia/actions?query=is%3Asuccess">Test build</a>
+        <a class="btn small for-linux" data-file="savannardia-linux-x64.tar.gz" data-run href="https://github.com/imbencetsx/savannardia/actions?query=is%3Asuccess">Test build</a>
+      </div>
+      <p class="platform-note for-mac">Apple silicon</p>
+      <p class="platform-note for-windows">Experimental · x64</p>
+      <p class="platform-note for-linux">Experimental · Ubuntu 24.04, x64</p>
     </div>
   </div>
   <img class="shot" src="assets/mac-light.webp" width="1920" height="1200" alt="savannardia on a Mac: tabs in an orange sidebar on the left, Wikipedia’s Savanna article on the right" fetchpriority="high">
@@ -106,24 +127,7 @@
   </ul>
 </section>
 
-<section class="get" id="get" data-t="4">
-  <h2>Get savannardia.</h2>
-  <div class="systems">
-    <div id="mac">
-      <h3>Mac</h3>
-      <a class="btn" data-file="savannardia-macos-arm64.dmg" data-ready="Download" href="#build">Build it</a>
-    </div>
-    <div id="windows">
-      <h3>Windows</h3>
-      <a class="btn quiet" data-file="savannardia-windows-x64.exe" data-ready="Download" data-run href="https://github.com/imbencetsx/savannardia/actions/runs/51672336857">Test build</a>
-      <p>Experimental</p>
-    </div>
-    <div id="linux">
-      <h3>Linux</h3>
-      <a class="btn quiet" data-file="savannardia-linux-x64.tar.gz" data-ready="Download" data-run href="https://github.com/imbencetsx/savannardia/actions/runs/51672336857">Test build</a>
-      <p>Experimental</p>
-    </div>
-  </div>
+<section class="install" data-t="4" aria-label="Installation help">
   <details id="build">
     <summary>How to install</summary>
     <p data-until><b>Mac.</b> There’s no ready-made download yet. On Apple silicon, with Xcode 26, rustup, Node 24 and pnpm 12, run:</p>

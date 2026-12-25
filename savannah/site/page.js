@@ -159,7 +159,7 @@ dots.forEach((d) => d.el.addEventListener('keydown', (e) => {
 paintDots();
 
 /* A link to the build steps unfolds them. */
-for (const a of $$('[href="#build"]')) a.addEventListener('click', () => { $('#build').open = true; });
+for (const a of $$('[href="#build"]')) a.addEventListener('click', () => { if (a.getAttribute('href') === '#build') $('#build').open = true; });
 
 /* Spoof Mode's demo: what the browser really tells this page, and what it would. */
 const ua = navigator.userAgent, find = (list) => (list.find(([re]) => re.test(ua)) || [, 'Something else'])[1];
@@ -196,15 +196,13 @@ const api = 'https://api.github.com/repos/imbencetsx/savannardia/';
 const load = (path) => fetch(api + path).then((r) => (r.ok ? r.json() : Promise.reject(r.status)));
 const releases = async () => {
   const files = (await load('releases?per_page=5')).filter((r) => !r.draft).flatMap((r) => r.assets);
-  let ready = 0;
   for (const a of $$('[data-file]')) {
     const file = files.find((f) => f.name === a.dataset.file);
     if (!file) continue;
-    a.href = file.browser_download_url; a.textContent = a.dataset.ready || a.textContent; a.removeAttribute('data-run');
-    if (a.dataset.ready) ready++;
-    if (a.dataset.ready && a.closest('#mac')) for (const el of $$('[data-until]')) el.hidden = true;
+    a.href = file.browser_download_url; a.textContent = 'Download'; a.removeAttribute('data-run');
+    if (a.matches('.for-mac')) for (const el of $$('[data-until]')) el.hidden = true;
   }
-  if (ready === 3) return $('[data-tests]').hidden = true;
+  if (!$('[data-run]')) return $('[data-tests]').hidden = true;
   const found = (await load('actions/artifacts?per_page=100')).artifacts.find((f) => !f.expired && /^savannardia-[0-9a-f]{40}$/.test(f.name));
   if (found) for (const a of $$('[data-run]')) a.href = `https://github.com/imbencetsx/savannardia/actions/runs/${found.workflow_run.id}`;
 };

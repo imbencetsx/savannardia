@@ -63,7 +63,6 @@ p { text-wrap: pretty; }
 
 section { position: relative; max-width: calc(1080px + 2 * var(--edge)); margin: 0 auto; padding: clamp(150px, 24vh, 260px) var(--edge) 0; }
 section[id] { scroll-margin-top: calc(90px - clamp(150px, 24vh, 260px)); }
-section.get { scroll-margin-top: calc(50px - 70vh); }
 .say p { margin-top: 24px; max-width: 24em; }
 .fine { font-size: 16.5px; }
 kbd { font: inherit; font-weight: 700; white-space: nowrap; }
@@ -71,11 +70,41 @@ code, pre { font: 500 .92em/1.7 ui-monospace, "SF Mono", Menlo, Consolas, monosp
 .shot { width: 100%; border-radius: 1.6% / 2.5%; filter: drop-shadow(0 26px 40px rgb(70 22 0 / .42)); }
 
 .hero { padding-top: clamp(28px, 5vh, 56px); }
-.lead { display: flex; flex-wrap: wrap; gap: 24px 56px; align-items: center; justify-content: space-between; margin: clamp(26px, 4vh, 44px) 0 clamp(34px, 6vh, 60px); }
-.lead p { max-width: 21em; font-size: 21px; line-height: 1.38; }
-.acts { display: flex; flex-wrap: wrap; gap: 12px; }
+.lead { margin: clamp(26px, 4vh, 44px) 0 clamp(34px, 6vh, 60px); }
+.lead > p { font-size: 21px; line-height: 1.38; margin-bottom: 20px; }
+.downloads { width: fit-content; max-width: 100%; scroll-margin-top: 16px; }
+.download-bar {
+  display: flex; flex-wrap: wrap; align-items: stretch; gap: 6px; padding: 6px;
+  border-radius: 17px; background: #2A1206; color: #FFF3DF;
+  box-shadow: 0 10px 24px -10px rgb(60 20 0 / .6);
+}
+.platforms {
+  position: relative; display: flex; gap: 2px; padding: 0; border: 0;
+  border-radius: 12px; background: #492817;
+}
+.platforms label { flex: 1 0 auto; cursor: pointer; }
+.platforms span {
+  display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 44px; padding: 0 10px;
+  border-radius: 12px; font-size: 15px; font-weight: 650;
+}
+.platforms svg { width: 16px; height: 16px; }
+.platforms label:hover span { background: #603C25; }
+.platforms input:checked + span { background: #FFF3DF; color: #2A1206; }
+.platforms input:focus-visible + span, .download-bar .btn:focus-visible {
+  outline: 2px solid #FFF3DF; outline-offset: -3px;
+  box-shadow: inset 0 0 0 5px #2A1206;
+}
+.download-bar .btn { flex: 1; min-width: 94px; padding-inline: 10px; background: #FFCA72; color: #2A1206; box-shadow: none; }
+.downloads .platform-note { margin-top: 8px; font-size: 14px; }
+.downloads :is(.for-mac, .for-windows, .for-linux) { display: none; }
+.downloads:has([value="mac"]:checked) .for-mac,
+.downloads:has([value="windows"]:checked) .for-windows,
+.downloads:has([value="linux"]:checked) .for-linux { display: block; }
+.downloads:has([value="mac"]:checked) .btn.for-mac,
+.downloads:has([value="windows"]:checked) .btn.for-windows,
+.downloads:has([value="linux"]:checked) .btn.for-linux { display: inline-flex; }
 
-.color, .tabbar, .rest, .get { text-align: center; }
+.color, .tabbar, .rest, .install { text-align: center; }
 .color p { margin-top: 30px; }
 .wheel { position: relative; width: min(300px, 74vw); margin: 52px auto 0; aspect-ratio: 1; border-radius: 50%; touch-action: none; cursor: crosshair; background: radial-gradient(closest-side, #aaa, transparent), conic-gradient(from 90deg, hsl(0 95% 60%), hsl(60 95% 60%), hsl(120 95% 60%), hsl(180 95% 60%), hsl(240 95% 60%), hsl(300 95% 60%), hsl(360 95% 60%)); box-shadow: 0 0 0 6px rgb(255 255 255 / .6), 0 22px 40px -16px rgb(60 20 0 / .5); }
 .wheel button { position: absolute; width: 40px; height: 40px; margin: -20px; padding: 0; border-radius: 50%; border: 4px solid #fff; background: var(--c); box-shadow: 0 2px 8px rgb(0 0 0 / .35); cursor: grab; touch-action: none; transition: scale .3s var(--spring); }
@@ -111,12 +140,8 @@ code, pre { font: 500 .92em/1.7 ui-monospace, "SF Mono", Menlo, Consolas, monosp
 
 .rest ul { list-style: none; max-width: 760px; margin: 44px auto 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 20px 40px; font-size: 21px; }
 
-.get { padding-top: 70vh; }
-.get h2 { font-size: clamp(48px, 8.4vw, 124px); line-height: .9; }
-.systems { display: grid; grid-template-columns: repeat(3, 1fr); gap: 30px; max-width: 720px; margin: clamp(44px, 6vw, 76px) auto 0; }
-.systems h3 { margin-bottom: 16px; }
-.systems p { margin-top: 12px; font-size: 16.5px; }
-details { max-width: 720px; margin: 48px auto 0; }
+.install { padding-top: 45vh; }
+details { max-width: 720px; margin: 0 auto; scroll-margin-top: 12px; }
 summary { width: fit-content; margin: 0 auto; padding: 10px 0; font-size: 18px; cursor: pointer; }
 details p { margin-top: 18px; font-size: 18px; text-align: left; }
 .code { position: relative; text-align: left; margin-top: 18px; border-radius: 24px; background: #2A1206; color: #FFF1DC; }
@@ -141,12 +166,17 @@ footer p + p { margin-top: 10px; }
   .bar { gap: 14px; height: 64px; } .bar nav, .hub span { display: none; } .bar .hub { margin-left: auto; padding: 0 10px; }
   :root { font-size: 18px; }
   h1 { font-size: 20vw; }
-  .lead p { font-size: 19px; }
+  .lead > p { font-size: 19px; }
+  .platforms span { gap: 4px; padding-inline: 5px; font-size: 14px; }
+  .platforms svg { width: 14px; height: 14px; }
+  .download-bar .btn { min-width: 86px; }
   .hero .shot { width: 170%; max-width: none; border-radius: 12px; }
-  .systems { grid-template-columns: minmax(0, 1fr); gap: 44px; }
   .rest ul { grid-template-columns: minmax(0, 1fr); gap: 14px; }
   .code .btn { position: static; margin: 0 20px 20px; }
   #sun { width: 280px; height: 280px; margin: -140px; }
+}
+@media (max-width: 360px) {
+  .platforms { flex-basis: 100%; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
