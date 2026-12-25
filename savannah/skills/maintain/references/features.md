@@ -25,6 +25,13 @@ noted. If this list and the folders disagree, the folders are right: fix the lis
 
 Numbers to tune (sizes, springs, amounts of colour) are the constants at the top of each native file.
 
+## On Linux and Windows
+
+`savannah/linux/README.md` and `savannah/windows/README.md` say what differs. `savannah/test/desktop.mjs` uses
+the installed app on both, on GitHub, and saves pictures as `screenshots-linux` and `screenshots-windows`.
+`../launcher.rs` and `96-windows-profile` are Windows' own names and launcher, and `90-beside-ardia` is the
+same for Linux. Keep those. Type Clipboard's keys for each system are in the plugin's `src/platform.ts`.
+
 ## Catches when removing one
 
 - **Navigation icons**: its patch holds a `keep_live(cx)` call, which redraws windows when *any* setting
@@ -46,6 +53,6 @@ Numbers to tune (sizes, springs, amounts of colour) are the constants at the top
   rows in `src/spoof-mode.tsx`. Type Clipboard works only on Spoof Mode's sites: keep the site list for it,
   or drop it too.
 - **Type Clipboard**: `src/typing.ts`, `src/keystrokes.ts`, the start in `src/main.ts`, the speed group in
-  `src/spoof-mode.tsx`, the command and shortcut in `plugin.json`.
+  `src/spoof-mode.tsx`, the command in `plugin.json` and the keys in `src/platform.ts`.
 - **Reload Every**: `src/reload-menu.tsx`, `src/reload.ts`, `src/reloads.ts`, the start in `src/main.ts`,
   the page menu entry and the `savannah.reload.*` commands in `plugin.json`.

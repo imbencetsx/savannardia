@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Savannah</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='14' r='9' fill='%23e58a2b'/><path d='M0 22h32v10H0z' fill='%232f8f6b'/></svg>">
+<style>
+  :root { color-scheme: light dark; font: 17px/1.6 system-ui, sans-serif; --ink: light-dark(#2b2a26, #ece7db); --quiet: light-dark(#6d695e, #a9a394); }
+  body { margin: 0; background: light-dark(#fbf8f1, #1e1d1a); color: var(--ink); }
+  header { height: 210px; background: linear-gradient(#f5b35c, #f7d79a 70%, #7fa65a 70%, #4f8a55); }
+  main { max-width: 680px; margin: 0 auto; padding: 24px; }
+  textarea { display: block; box-sizing: border-box; width: 100%; height: 130px; margin-top: -90px; padding: 14px; border: 1px solid #0002; border-radius: 12px; background: light-dark(#fff, #2a2925); color: inherit; font: inherit; }
+  h1 { font-size: 34px; line-height: 1.2; margin: 28px 0 8px; }
+  p { color: var(--quiet); }
+</style>
+<header></header>
+<main>
+  <textarea placeholder="Notes from the field" aria-label="Notes"></textarea>
+  <h1 id="title">Savannah</h1>
+  <p>Grass as far as you can see, with single trees standing in it. The rain comes for a few months, and the herds follow it.</p>
+  <p>Fire and grazing keep the trees apart. Where both stop, the forest closes in a few decades.</p>
+</main>
+<script>
+  const name = location.pathname.slice(1).replace(/^./, (first) => first.toUpperCase());
+  document.title = title.textContent = { Plains: "The plains", Rivers: "Rivers", Birds: "Birds" }[name] ?? "Savannah";
+  const says = (what) => fetch("/says?" + new URLSearchParams(what));
+  says({ path: location.pathname, platform: navigator.platform });
+  document.querySelector("textarea").addEventListener("input", (event) => says({ field: event.target.value }));
+</script>
+</html>

@@ -1,9 +1,11 @@
 import { command, notify } from "ardia/chrome";
 import { readText } from "ardia/clipboard";
+import { register } from "ardia/shortcuts";
 import { active } from "ardia/tabs";
 import { charactersOf, delayAfter, firstPress, keyFor } from "./keystrokes.ts";
 import { openPage } from "./page.ts";
 import type { Frame, Page } from "./page.ts";
+import { TYPE_KEYS } from "./platform.ts";
 import { spoofs } from "./schema.ts";
 import type { Settings } from "./settings.ts";
 
@@ -30,7 +32,8 @@ const WATCH = `(() => {
   let stopped = false;
   addEventListener("keydown", (event) => {
     if (!event.isTrusted || /^(Shift|Control|Alt|Meta|CapsLock|Fn)$/.test(event.key)) return;
-    if (event.ctrlKey && event.metaKey && event.code === "KeyV") return; // Type Clipboard itself, which Ardia handles.
+    // Type Clipboard itself, which Ardia handles.
+    if (event.ctrlKey && (event.metaKey || event.altKey) && event.code === "Key${TYPE_KEYS.slice(-1).toUpperCase()}") return;
     if (event.key === expected) expected = null;
     else stopped = true;
   }, options);
@@ -124,6 +127,7 @@ export function startTyping(settings: Settings): void {
     }
   }
 
+  register("savannah.typeClipboard", TYPE_KEYS).catch((error: unknown) => console.error("Type Clipboard has no shortcut", String(error)));
   command.on((event: { command: string }) => {
     if (event.command === "savannah.typeClipboard") void toggle();
   });
