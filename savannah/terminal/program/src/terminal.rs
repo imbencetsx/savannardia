@@ -759,7 +759,11 @@ impl Terminal {
             let mut letters = [0u8; 128];
             let mut text = vt::Buffer { ptr: letters.as_mut_ptr(), cap: letters.len(), len: 0 };
             let has = get(vt::CELL_TEXT, (&raw mut text).cast()) == OK;
-            let len = if has { text.len.min(letters.len()) } else { 0 };
+            let mut len = if has { text.len.min(letters.len()) } else { 0 };
+            if !has && let Some(letter) = given(0, |to| unsafe { vt::ghostty_cell_get(raw, vt::RAW_LETTER, to) }).and_then(char::from_u32) {
+                // Its accents are more than there is room for, so it goes without them.
+                len = letter.encode_utf8(&mut letters).len();
+            }
             let text = std::str::from_utf8(&letters[..len]).unwrap_or("");
 
             let style = vt::StyleColor { tag: 0, value: 0 };

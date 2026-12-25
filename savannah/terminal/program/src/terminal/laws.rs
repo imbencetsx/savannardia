@@ -241,3 +241,15 @@ fn what_a_program_asks_and_never_reads_doesnt_pile_up() {
     assert_eq!(terminal.heard.out.borrow().last(), Some(&b'a'));
     close(terminal);
 }
+
+#[test]
+fn a_letter_stays_however_many_accents_it_has() {
+    let (mut terminal, mut shown) = (terminal("accents", sized(20, 2)), Shown::default());
+    for accents in [1, 62, 64, 200] {
+        terminal.hear(format!("\x1bc\x1b[?2027he{}", "\u{301}".repeat(accents)).as_bytes());
+        shown.follow(&terminal.frame());
+        let row = shown.rows[0].clone().unwrap();
+        assert!(unhex(row.rsplit(':').next().unwrap()).starts_with('e'), "{accents}: {row}");
+    }
+    close(terminal);
+}

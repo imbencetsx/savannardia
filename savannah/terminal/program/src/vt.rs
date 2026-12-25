@@ -252,6 +252,7 @@ pub const CELL_STYLE: c_int = 2;
 pub const CELL_BG: c_int = 5;
 pub const CELL_FG: c_int = 6;
 pub const CELL_TEXT: c_int = 9;
+pub const RAW_LETTER: c_int = 1;
 pub const RAW_WIDE: c_int = 3;
 
 pub const GESTURE_PRESS: c_int = 0;
