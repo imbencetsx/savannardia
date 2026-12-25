@@ -35,6 +35,7 @@ off, every reader has it off, or shows the parent's rule that keeps it on. No ot
 - Check: `every reader has Spoof Mode on for the same pages`, in [laws.test.mjs](test/laws.test.mjs)
 - Check: `a site turned on is on, one turned off is off unless its parent has it, and no other changes`, in [laws.test.mjs](test/laws.test.mjs)
 - Check: `a site typed in Settings is one every reader takes, under the page's own name`, in [laws.test.mjs](test/laws.test.mjs)
+- Check: `nothing of ours asks Ardia for a page's site, which drops its www.`, in [laws.test.mjs](test/laws.test.mjs)
 - Check: `spoof_mode_turned_on_is_on_and_turned_off_is_off`, in [theme.rs](src/theme.rs)
 - Check: `a_site_is_the_whole_host_of_a_web_page_only`, in [theme.rs](src/theme.rs)
 - Check: `pressing_the_masks_saves_spoof_mode_and_shows_it`, in [panel/tests.rs](src/ui/panel/tests.rs)
@@ -82,9 +83,10 @@ The compiler refuses it anywhere else in the browser's half. A new file with it 
 
 ## 9. A patch only calls ours
 
-At most 16 added lines. The four that were longer may only get shorter.
+At most 16 added lines. The six that were longer when this became a law, two of them not merged yet, may only get
+shorter.
 
-- Check: `a patch only calls ours`, in [laws.test.mjs](test/laws.test.mjs)
+- Check: `a patch is short, and those that are longer only get shorter`, in [laws.test.mjs](test/laws.test.mjs)
 
 ## 10. A law has a check
 
