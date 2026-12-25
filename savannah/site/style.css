@@ -122,6 +122,7 @@ code, pre { font: 500 .92em/1.7 ui-monospace, "SF Mono", Menlo, Consolas, monosp
 .pin h2 { font-size: clamp(42px, min(5.6vw, 11vh), 82px); }
 .both { position: relative; width: min(960px, 100%, 96vh); filter: drop-shadow(0 30px 44px rgb(40 8 0 / .5)); }
 .both img { width: 100%; }
+.wipe-defs { position: absolute; width: 0; height: 0; }
 #night { position: absolute; inset: 0; }
 
 .spoof { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 460px); gap: 48px 80px; align-items: center; }

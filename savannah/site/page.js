@@ -44,8 +44,11 @@ const dunes = $$('.dune').map((canvas, i) => ({ canvas, i, c: canvas.getContext(
 const land = $('.land'), bar = $('.bar'), sunCanvas = $('#sun'), moonCanvas = $('#moon');
 const stars = $('#stars'), starContext = stars.getContext('2d');
 const sections = $$('section');
-const wipeOffsets = Array.from({ length: 40 }, (_, i) => Math.round(ridge(i * 27, 1) * .11 * 34) / 34);
-const wipeStart = -Math.max(...wipeOffsets), wipeEnd = 1 - Math.min(...wipeOffsets);
+// Match the 8:5 screenshot with a grid of square cells.
+const wipeColumns = 64, wipeRows = 40, pixelBand = 4;
+const wipeOffsets = Array.from({ length: wipeColumns }, (_, x) => ridge(x * 17, 1) * 4);
+const wipeStart = -Math.max(...wipeOffsets), wipeEnd = wipeRows + pixelBand - Math.min(...wipeOffsets);
+
 let W = 0, H = 0, scrollLimit = 0, parts = [], scene;
 
 const sizeLandscape = () => {
@@ -118,8 +121,28 @@ const hsl = (h, s, l) => { const f = (n) => { const k = (n + h / 30) % 12; retur
 const dots = $$('.wheel button').map((el, i) => ({ el, h: [40, 9][i], s: [.92, .97][i] }));
 let picks = [rgb('#F7B733'), rgb('#FC5A3C')];
 
-const night = $('#night'), front = dunes[3];
-let queued = false, needsMeasure = true, lastSky, lastLow, lastFall, lastClip;
+const night = $('#night'), pixelPath = $('#night-pixels path'), front = dunes[3];
+
+const revealNight = (level) => {
+  const clip = level <= wipeStart ? 'inset(0 0 100% 0)' : level >= wipeEnd ? 'none' : 'url("#night-pixels")';
+  if (clip !== lastClip) { night.style.clipPath = clip; lastClip = clip; }
+  if (clip !== 'url("#night-pixels")') return;
+
+  // A fixed delay per cell breaks up the boundary without making revealed pixels flicker.
+  let edge = 'M0 0', pixels = '';
+  for (let x = 0; x < wipeColumns; x++) {
+    const reach = level + wipeOffsets[x];
+    const solid = clamp(Math.floor(reach - pixelBand), 0, wipeRows);
+    edge += `V${solid}h1`;
+    for (let row = solid; row < Math.min(wipeRows, reach); row++) {
+      const delay = ((x * 53 ^ row * 109 ^ (x * row * 7)) & 127) * pixelBand / 128;
+      if (row + delay < reach) pixels += `M${x} ${row}h1v1h-1Z`;
+    }
+  }
+  const path = `${edge}V0Z${pixels}`;
+  if (path !== lastWipePath) { pixelPath.setAttribute('d', path); lastWipePath = path; }
+};
+let queued = false, needsMeasure = true, lastSky, lastLow, lastLevel, lastClip, lastWipePath;
 const lastStyle = new WeakMap();
 const setStyle = (el, property, value) => {
   if (lastStyle.get(el) === value) return;
@@ -155,19 +178,9 @@ const draw = () => {
     if (up > 0) drawDune(d, now);
   }
   const p = clamp((y - scene.top) / (scene.high - H));
-  const fall = clamp((p - .3) / .45) * 1.25 - .14;
-  if (fall === lastFall) return;
-  lastFall = fall;
-  let clip = 'none';
-  if (fall <= wipeStart) clip = 'inset(0 0 100% 0)';
-  if (fall > wipeStart && fall < wipeEnd) {
-    const stairs = wipeOffsets.flatMap((offset, i) => {
-      const edge = ((fall + offset) * 100).toFixed(2);
-      return [`${i * 2.5}% ${edge}%`, `${(i + 1) * 2.5}% ${edge}%`];
-    });
-    clip = `polygon(0% 0%,${stairs.join(',')},100% 0%)`;
-  }
-  if (clip !== lastClip) { night.style.clipPath = clip; lastClip = clip; }
+  const progress = clamp((p - .3) / .45);
+  const level = (1 - progress) * wipeStart + progress * wipeEnd;
+  if (level !== lastLevel) { revealNight(level); lastLevel = level; }
 };
 const ask = () => { if (!queued) { queued = true; requestAnimationFrame(draw); } };
 
