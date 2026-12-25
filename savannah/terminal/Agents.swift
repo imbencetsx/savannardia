@@ -7,7 +7,7 @@
 // Within that they work without asking, unless `terminalNeverAsks` is off:
 // with the browser, and with files in their own folder. Never pass a flag that
 // skips every question: those also allow what isn't named here.
-// Linux has the same in linux/src/agents.rs; change both together.
+// Linux and Windows have the same in program/src/agents.rs; change both together.
 
 import Foundation
 
@@ -51,7 +51,9 @@ enum Agent: String, CaseIterable {
     var path: String? {
         for folder in (getenv("PATH").map { String(cString: $0) } ?? "").split(separator: ":") {
             let file = "\(folder)/\(rawValue)"
-            if file.hasPrefix("/"), access(file, X_OK) == 0 { return file }
+            var isFolder: ObjCBool = false
+            if file.hasPrefix("/"), access(file, X_OK) == 0,
+               FileManager.default.fileExists(atPath: file, isDirectory: &isFolder), !isFolder.boolValue { return file }
         }
         return nil
     }
