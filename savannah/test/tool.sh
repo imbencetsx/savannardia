@@ -314,6 +314,14 @@ part_sync_laws() {
   refuses "no release at all is said" "no release" sync
 }
 
+part_tree_names() {
+  start_patched
+  tool tree
+  git -C "$ours" mv savannah/patches/20-more.patch savannah/patches/25-more.patch
+  works "a patch with another name makes the tree again" tree
+  is "which knows it by that name" "$(git -C "$ours/build/tree" log -1 --format=%s)" 25-more
+}
+
 parts() { declare -F | sed -n 's/^declare -f part_//p'; }
 
 if [[ $# -gt 0 ]]; then

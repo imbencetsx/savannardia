@@ -183,8 +183,8 @@ give_back() {
   exec 9>&-
 }
 
-# What build/tree is made from: Ardia's files and the patches.
-tree_key() { { git ls-tree HEAD | grep -v $'\tsavannah$'; cat "$patches"/*.patch 2>/dev/null || true; } | git hash-object --stdin; }
+# What build/tree is made from: Ardia's files and the patches, by name.
+tree_key() { { git ls-tree HEAD | grep -v $'\tsavannah$'; names; cat "$patches"/*.patch 2>/dev/null || true; } | git hash-object --stdin; }
 
 cmd_tree() { alone make_tree; }
 make_tree() {
