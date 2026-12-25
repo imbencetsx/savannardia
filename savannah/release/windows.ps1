@@ -39,16 +39,17 @@ if (Test-Path $dll) { 'With the app an earlier run compiled from the same files'
     if ($LASTEXITCODE) { throw 'Could not keep the app for the next run' }
 }
 & ./scripts/windows/fetch-engine.ps1 -Cpu x64 -Out "$work/engine"
-& ./scripts/windows/update-verify.ps1 -Cpu x64 -Out "$work/verify"
+rustc -O --edition=2024 --target x86_64-pc-windows-msvc "$root/savannah/windows/launch.rs" -o "$work/Savannardia.exe"
+if ($LASTEXITCODE) { throw 'Windows launcher compilation failed' }
+# It wants Ardia's updater too, which is taken out again below: any program will do.
 & ./scripts/windows/assemble-gpui.ps1 -Engine "$work/engine" -AppDll $dll `
-  -UboDir "$env:RUNNER_TEMP/gpui-ubo/ubo/ext" -UpdateVerify "$work/verify/ardia-update-verify.exe" `
+  -UboDir "$env:RUNNER_TEMP/gpui-ubo/ubo/ext" -UpdateVerify "$work/Savannardia.exe" `
   -AppIcon "$root/savannah/icons/savannah.ico" -Out $stage -Shippable -Version $release.ARDIA_VERSION -Build $release.ARDIA_BUILD
 pwsh -NoProfile -File scripts/windows/dependency-check.ps1 -App $stage
 if ($LASTEXITCODE) { throw 'Missing runtime dependencies' }
 # Stock Ardia's feed must never replace the fork.
 Remove-Item "$stage/ardia-update-verify.exe", "$stage/windows-update.pem"
-rustc -O --edition=2024 --target x86_64-pc-windows-msvc "$root/savannah/windows/launch.rs" -o "$stage/Savannardia.exe"
-if ($LASTEXITCODE) { throw 'Windows launcher compilation failed' }
+Copy-Item "$work/Savannardia.exe" $stage
 # With the type that gave Ardia.exe its icon, which assemble-gpui.ps1 left loaded.
 $frames = [ArdiaLauncherIdentity]::ReadIco("$root/savannah/icons/savannah.ico")
 [ArdiaLauncherIdentity]::Write("$stage/Savannardia.exe", [ArdiaLauncherIdentity]::Read("$stage/Savannardia.exe"), $frames, $null)
