@@ -63,7 +63,7 @@ A push to main or a savannah/ branch, or **Run workflow** on that branch, tests 
 | Source | The Ardia tag is an ancestor, all patches apply, and the plugin, release and maintenance tests pass. A release's tag fits Ardia's version and is on main. |
 | macOS | Rust and Swift tests, optimized build, exact engine, and the app out of the DMG answering the Savannah commands. |
 | Ubuntu 24.04 x64 | Exact engine, terminal tests, and both packages installed, opened and removed. |
-| Windows x64 | Pinned engine hash, host DLL build, dependency scan, Inno Setup install, version handshake, local page load and enabled Savannah plugin. |
+| Windows x64 | AI terminal shell smoke test, pinned engine hash, host DLL build, dependency scan, Inno Setup install, version handshake, local page load and enabled Savannah plugin. |
 | Verify release candidates | All four packages and their SHA-256 digests tied to the same Git commit and Ardia version. |
 
 The combined **savannardia-COMMIT** artifact of a successful run holds the tested packages for 30 days. The separate tested-* uploads are intermediate files. What the compiler makes of unchanged crates is kept between runs (`sccache.sh`); a new Ardia starts that again and takes longer.
@@ -95,6 +95,8 @@ savannah/release/deploy-linux.sh ../candidates MANIFEST_SHA256 rog-01
 ```
 
 For a local install, see [notes.md](notes.md).
+
+On Windows, Ctrl+Win+T opens the AI terminal. Its agents can work in the terminal. The browser command is unavailable on Windows.
 
 ## Before publishing
 

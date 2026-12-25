@@ -11,7 +11,6 @@ pub mod panel;
 pub mod pop;
 pub mod popup;
 pub mod share;
-#[cfg_attr(target_os = "windows", path = "terminal_windows.rs")]
 pub mod terminal;
 pub mod windows;
 

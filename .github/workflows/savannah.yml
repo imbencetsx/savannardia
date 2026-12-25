@@ -169,7 +169,7 @@ jobs:
             build/sccache
             build/tree/apps/browser/build-ardiacore/prebuilt-linux-x86_64
             ~/Library/Caches/ardia-engines
-          key: savannah-2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'savannah/linux/terminal.sh', 'savannah/terminal/build.sh', 'version.env') }}
+          key: savannah-2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'savannah/terminal/program/build.sh', 'savannah/terminal/build.sh', 'version.env') }}
           restore-keys: savannah-2-${{ runner.os }}-${{ runner.arch }}-
       - name: Keep what the compiler makes of unchanged code
         shell: bash
@@ -197,6 +197,10 @@ jobs:
           NOTARY_KEY_ID: ${{ env.SIGN && secrets.NOTARY_KEY_ID }}
           NOTARY_ISSUER: ${{ env.SIGN && secrets.NOTARY_ISSUER }}
         run: bash savannah/release/unix.sh
+      - if: runner.os == 'Windows'
+        name: Build the AI terminal and run a shell in it
+        shell: bash
+        run: savannah/terminal/program/build.sh build/windows-terminal --test
       - if: runner.os == 'Windows'
         uses: ./.github/actions/ubo
         with:
@@ -230,6 +234,14 @@ jobs:
           path: dist/screenshots
           if-no-files-found: ignore
           retention-days: 30
+      - if: always() && runner.os == 'Windows'
+        name: Save the picture of the terminal in the browser
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: terminal-picture
+          path: ${{ runner.temp }}/savannah/terminal/*.png
+          if-no-files-found: ignore
+          retention-days: 7
       - if: failure() && runner.os != 'Windows'
         run: tail -100 build/build.log || true
       - name: How much of it was kept
