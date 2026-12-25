@@ -1,0 +1,11 @@
+#!/bin/sh
+# Profiles in people's homes are left alone.
+set -e
+if [ "$1" = remove ]; then
+  if [ -e /etc/apparmor.d/savannardia ]; then
+    if command -v apparmor_parser >/dev/null; then apparmor_parser -R /etc/apparmor.d/savannardia >/dev/null 2>&1 || true; fi
+    rm -f /etc/apparmor.d/savannardia
+  fi
+  policy=/usr/share/polkit-1/actions/dev.ardia.linux.policy
+  if cmp -s /opt/savannardia/policy "$policy" && ! dpkg -S "$policy" >/dev/null 2>&1; then rm -f "$policy"; fi
+fi

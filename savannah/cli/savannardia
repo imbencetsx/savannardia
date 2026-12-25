@@ -6,6 +6,7 @@ set -eu
 
 if [ "$(uname)" = Linux ]; then
   support="${XDG_DATA_HOME:-$HOME/.local/share}" ours=savannardia ardias=ardia-gpui me=/usr/local/bin/savannardia
+  [ -e "$me" ] || me=/usr/bin/savannardia
 else
   support="$HOME/Library/Application Support" ours=com.imbencetsx.savannardia ardias=Ardia me="$HOME/.local/bin/savannardia"
 fi
