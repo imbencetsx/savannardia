@@ -12,7 +12,7 @@ apparmor() { [[ ! -e /etc/apparmor.d/abi/4.0 ]] || ! command -v apparmor_parser 
 
 if [[ "${1:-}" == --remove ]]; then
   [[ ! -e "$profile" ]] || { apparmor -R "$profile" || true; rm -f "$profile"; }
-  rm -rf "$app" "$command" "$share"/applications/savannardia{,-little,-settings,-import}.desktop "$share/icons/hicolor/256x256/apps/savannardia.png"
+  rm -rf "$app" "$command" "$share"/applications/savannardia{,-little,-settings,-import}.desktop "$share"/icons/hicolor/*/apps/savannardia.png
   echo "removed $app"
   exit
 fi
@@ -33,7 +33,11 @@ ln -sfn "$app/lib/ardia/Resources/Savannah/savannardia" "$command"
 for entry in "$from"/share/applications/savannardia*.desktop; do
   install -D -m 0644 "$entry" "$share/applications/$(basename "$entry")"
 done
-install -D -m 0644 "$from/share/icons/hicolor/256x256/apps/ardia.png" "$share/icons/hicolor/256x256/apps/savannardia.png"
+for icon in "$from"/share/icons/hicolor/*/apps/savannardia.png; do
+  install -D -m 0644 "$icon" "$share/${icon#"$from/share/"}"
+done
+# Desktops look for new icons only in a folder that changed.
+touch "$share/icons/hicolor"
 
 # Asks who you are before it shows a password. An installed Ardia has it already.
 if [[ ! -e "/usr/$policy" ]]; then

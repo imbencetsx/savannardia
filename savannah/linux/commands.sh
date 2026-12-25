@@ -40,6 +40,9 @@ cmd_build() {
       -e 's/^StartupWMClass=ardia/StartupWMClass=savannardia/' -e "s/^\(Name=.*\)Ardia/\1$app_name/" "$entry" >"$stage/share/applications/savannardia${name#ardia}"
     rm "$entry"
   done
+  rm -rf "$stage/share/icons"
+  mkdir -p "$stage/share/icons"
+  cp -R savannah/icons/hicolor "$stage/share/icons/"
   git rev-parse --short HEAD >"$stage/COMMIT"
   say "built build/linux/app"
 }

@@ -13,6 +13,8 @@ use crate::folder_watch::FolderWatcher;
 use crate::plugins::v3::{discovery, grants::GrantBook};
 use crate::screen_share::Pending;
 
+#[path = "launcher.rs"]
+pub(crate) mod launcher;
 #[cfg(target_os = "macos")]
 #[path = "terminal.rs"]
 mod terminal;
