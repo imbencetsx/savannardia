@@ -1,0 +1,38 @@
+savannardia
+https://github.com/imbencetsx/savannardia
+
+savannardia is Ardia (https://github.com/ardia-browser/ardia) with changes of its own, all of them in the
+savannah folder of its repository. As distributed it is licensed under the GNU General Public License, version 3
+(LICENSE), as Ardia is, and comes with ABSOLUTELY NO WARRANTY. What Ardia is made of is in Ardia's NOTICE.
+SOURCE says which commit this copy was built from and where its source is.
+
+savannardia is not made or supported by the Ardia team.
+
+It adds this third-party software:
+- Ghostty (MIT), https://github.com/ghostty-org/ghostty: its library reads, and on macOS draws, the terminal
+  beside the browser. The Linux build carries its copy of JetBrains Mono (SIL Open Font License 1.1, OFL.txt
+  beside the fonts). The libraries Ghostty is built with are listed in its build.zig.zon.
+
+Ghostty's licence:
+
+MIT License
+
+Copyright (c) 2024 Mitchell Hashimoto, Ghostty contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
