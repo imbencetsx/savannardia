@@ -38,7 +38,7 @@ index 32e361994d87eb8a57bb8cf2228bca4515f54c73..4d08c7c0695ba192e07619bcaf801277
  }
  
 diff --git a/crates/ardia-app/src/app_icon_choice/platform.rs b/crates/ardia-app/src/app_icon_choice/platform.rs
-index 747058a215e88873b80a80cffac71a55c3177509..9e53c1f0472c92377734b6a7cbdc52ab07affd75 100644
+index 747058a215e88873b80a80cffac71a55c3177509..9666e7619999c855b29516cb35c7014b42a85032 100644
 --- a/crates/ardia-app/src/app_icon_choice/platform.rs
 +++ b/crates/ardia-app/src/app_icon_choice/platform.rs
 @@ -318,7 +318,8 @@ pub fn apply_to_windows(cx: &mut gpui::App, again: impl FnOnce() + Send + 'stati
@@ -64,6 +64,19 @@ index 5f7807861cf973d40be13bfee91eab623d9109c3..bd82b67afdc7231dc124fbc5dc797d0b
              return None;
          }
          let system_dark = self.system_dark();
+diff --git a/crates/ardia-state/src/settings.rs b/crates/ardia-state/src/settings.rs
+index c81441a39f385c62e371325938e825fac04bd784..721e4c36fbede6fcc5d685066c3d7b63c6936459 100644
+--- a/crates/ardia-state/src/settings.rs
++++ b/crates/ardia-state/src/settings.rs
+@@ -452,7 +452,7 @@ settings! {
+     window_buttons: "windowButtons" => WindowButtons = if cfg!(target_os = "linux") { WindowButtons::TrafficLights } else { WindowButtons::Native }, any, false;
+     glass_tint_with_theme: "glassTintWithTheme" => bool = false, any, true;
+     glass_tint_amount: "glassTintAmount" => f64 = 0.8, fraction, true;
+-    app_icon_tint_with_theme: "appIconTintWithTheme" => bool = true, any, false;
++    app_icon_tint_with_theme: "appIconTintWithTheme" => bool = false, any, false;
+     fade_unloaded_tabs: "fadeUnloadedTabs" => bool = false, any, true;
+     strike_sleeping_tabs: "strikeSleepingTabs" => bool = false, any, true;
+     warn_before_closing_tab_group: "warnBeforeClosingTabGroup" => bool = true, any, true;
 diff --git a/crates/ardia-ui/src/ntp/mod.rs b/crates/ardia-ui/src/ntp/mod.rs
 index b270226b5ed275ad9d070b50bd162a794df7de23..61f7854c094e38d4d8c5632654c2b06ded55aba6 100644
 --- a/crates/ardia-ui/src/ntp/mod.rs
