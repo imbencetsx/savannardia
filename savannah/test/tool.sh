@@ -53,6 +53,13 @@ works "an old patch can be added to" save 10-glow
 is "and keeps its reason" "$(head -1 "$ours/savannah/patches/10-glow.patch")" 'Why glow is there.'
 is "in the patch that was named" "$(grep -c '^+line 30 glow' "$ours/savannah/patches/10-glow.patch")" 1
 works "all of them apply" check
+works "and give a tree" tree
+works "which is left alone while no patch changes" tree
+said "no patch changed" || no "it says so"
+echo '# a word' | cat - "$ours/savannah/patches/30-panel.patch" >"$work/swap" && cat "$work/swap" >"$ours/savannah/patches/30-panel.patch"
+works "and made again when one does" tree
+said "ok      30-panel" || no "every patch is applied again"
+sed 1d "$ours/savannah/patches/30-panel.patch" >"$work/swap" && cat "$work/swap" >"$ours/savannah/patches/30-panel.patch"
 is "no file of Ardia's changed on the branch" "$(git -C "$ours" status --porcelain -- src)" ""
 git -C "$ours" add -A && git -C "$ours" commit -qm 'patches'
 
@@ -109,7 +116,7 @@ works "replay answers" replay 30
 app="$(cd "$ours" && pwd)/build/app.noindex/[savannardia].app/Contents/MacOS/ardia"
 (exec -a "$app" sleep 60) &
 pid=$!
-sleep 0.2
+for _ in {1..100}; do ps -p "$pid" -o command= | grep -qF "$app" && break; sleep 0.1; done
 works "the app is found by its name with brackets" stop
 said "^stopped" || no "it says it stopped it"
 if wait "$pid" 2>/dev/null; then no "and it is stopped"; else ok "and it is stopped"; fi
