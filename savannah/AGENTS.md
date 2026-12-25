@@ -43,9 +43,30 @@ The whole procedure, with going back and dropping a feature, is the `maintain` s
 One file, `<data>/savannah.json`. Native code reads it through `ardia_theme::savannah::get()`; the
 plugin writes it. Unknown keys are kept by both.
 
+## Working fast
+
+- **Smallest check that can fail first.** Plugin: `node --test savannah/test/plugin.test.mjs`. Our Rust:
+  `./savannah.sh compile`, then `test --rust`. Only to look at it: `build --fast`. The full `build` runs once, at
+  the end, for something that will be installed. All the tests still run before a PR.
+- **Never sleep or poll for a build.** Run it in the background and act when it exits, or wait on its own PID.
+  Searching the process list for its name finds the search too. For GitHub, watch the PR instead of asking again.
+- **After two failed guesses, stop building.** Get a trace, a log or a failing test that shows the cause first.
+- **Compare the two ends first** when looking for the commit that broke or slowed something, and write down each
+  result with its commit so that none is measured twice.
+- **Before a picture**, check that the screen is on; this prints `0` or `false` when it is:
+  `osascript -l JavaScript -e 'ObjC.import("CoreGraphics"); $.CGDisplayIsAsleep($.CGMainDisplayID())'`.
+  `savannah.sh` keeps the Mac awake while it builds, not its screen.
+- **Two or three agents at once are allowed** here without asking, when the parts don't share files. Agree on the
+  interface first, give each a worktree, and let one agent put it together. Builds still take turns.
+- **Reasoning effort**: low for questions, text, lookups and one-file edits; medium for ordinary code; high only once
+  medium got stuck, or for a race, a crash or a design that is hard to undo. Don't start at xhigh or max.
+- **One subject per thread.** For an unrelated task suggest a new one, and carry over the goal, the files, the
+  failing case and the last green check. Leave the same four in your last message whenever you stop halfway.
+
 ## Limits
 
 - Never open, quit or write to the installed Ardia, `[savannardia]`, or their data folders. Test
   with `./savannah.sh run`, which is hidden and on its own profile.
-- One cargo at a time; this Mac has 16 GB.
+- One cargo at a time; this Mac has 16 GB. `savannah.sh` queues them across all worktrees. Run any other cargo
+  through the same queue: `AC_CARGO_BUILD_SLOTS=1 build/tree/scripts/agent/locked cargo -- cargo ...`
 - Commits carry no agent attribution lines (Ardia's rule, kept).
