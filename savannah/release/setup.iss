@@ -25,10 +25,16 @@ UninstallDisplayIcon={#Icon}
 UninstallDisplayName={#Name}
 SetupIconFile={#SetupIcon}
 OutputBaseFilename=savannardia-windows-x64
+#ifdef Small
 Compression=lzma2/fast
 LZMAUseSeparateProcess=yes
 LZMANumBlockThreads=4
 SolidCompression=yes
+#else
+; To check, it is packed once and unpacked three times. Only a release has to be small.
+Compression=zip/1
+SolidCompression=no
+#endif
 DisableProgramGroupPage=yes
 DisableWelcomePage=no
 ; It is asked to quit first, which keeps its tabs. Its helpers have no window to be asked by, and are closed.

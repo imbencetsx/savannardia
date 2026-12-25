@@ -80,7 +80,9 @@ if (!$iscc) {
     if ($run.ExitCode) { throw 'Inno Setup unavailable' }
     $iscc = "$work/inno/ISCC.exe"
 }
-& $iscc /Qp "/O$out" "/DStage=$stage" "/DVersion=$($release.ARDIA_VERSION)" "/DSetupIcon=$root/savannah/icons/savannah.ico" "$root/savannah/release/setup.iss"
+# Only a release, or trying one, takes the time to make it small.
+$small = if ($env:SIGN) { @('/DSmall') } else { @() }
+& $iscc /Qp @small "/O$out" "/DStage=$stage" "/DVersion=$($release.ARDIA_VERSION)" "/DSetupIcon=$root/savannah/icons/savannah.ico" "$root/savannah/release/setup.iss"
 if ($LASTEXITCODE) { throw 'Installer compilation failed' }
 Add-Signature @("$out/savannardia-windows-x64.exe")
 $(if ($certificate) { 'authenticode' } else { 'unsigned' }) | Set-Content "$out/savannardia-windows.signing" -Encoding ascii
