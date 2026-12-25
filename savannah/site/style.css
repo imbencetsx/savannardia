@@ -158,12 +158,64 @@ footer p + p { margin-top: 10px; }
 .toast.on { transform: none; opacity: 1; visibility: visible; transition: transform .6s var(--spring), opacity .12s; }
 .toast i { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 11px; background: color-mix(in srgb, var(--b) 26%, #fff); }
 
+
+/* Menu for phones, where the bar has no room for the pages. */
+.bar [aria-current] { text-decoration: underline; }
+.menu { display: none; place-items: center; width: 44px; height: 44px; margin-left: auto; padding: 0; }
+#menu { position: fixed; inset: 70px 14px auto auto; padding: 10px; border: 0; border-radius: 20px; background: #2A1206; color: #FFF1DC; box-shadow: 0 24px 50px -16px rgb(40 10 0 / .7); }
+#menu a { display: flex; align-items: center; min-height: 48px; padding: 0 44px 0 16px; border-radius: 12px; font-weight: 600; text-decoration: none; }
+#menu :is(a:hover, [aria-current]) { background: rgb(255 241 220 / .14); }
+
+table { border-collapse: collapse; width: 100%; font-size: 17px; text-align: left; }
+.scroll { margin-top: 24px; overflow-x: auto; }
+th, td { padding: 12px 18px 12px 0; border-top: 1px solid var(--line); vertical-align: top; font-weight: 450; }
+thead th { border: 0; }
+thead th, tbody th { font-weight: 650; }
+td { font-variant-numeric: tabular-nums; }
+td small { display: block; font-size: 14px; opacity: .85; white-space: nowrap; }
+
+/* Docs, from dawn to sunset. The system picked at the top decides what the page shows. */
+.start { min-height: calc(88vh - 72px); }
+.start .platforms { width: fit-content; padding: 6px; border-radius: 17px; background: #2A1206; color: #FFF3DF; }
+.start .platforms span { min-height: 48px; padding: 0 16px; font-size: 17px; }
+main:has([value=mac]:checked) .on:not(.mac), main:has([value=windows]:checked) .on:not(.windows), main:has([value=linux]:checked) .on:not(.linux) { display: none; }
+.keys { display: grid; gap: 22px; margin-top: 30px; }
+.keys div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 24px; }
+.keys p { margin: 0 !important; font-size: 21px; font-weight: 600; }
+.keys span { display: flex; gap: 8px; }
+.keys kbd { display: grid; place-items: center; min-width: 62px; height: 62px; padding: 0 16px; border-radius: 14px; font-size: 21px; font-weight: 650; background: #FFF6E6; color: #2A1206; box-shadow: 0 7px 0 #D98A4E, 0 14px 20px -4px rgb(90 30 0 / .4); transition: transform .08s, box-shadow .08s; }
+.keys kbd.down { transform: translateY(6px); box-shadow: 0 1px 0 #D98A4E; background: #FFCA72; }
+.here { position: absolute; left: -34px; top: 0; transition: transform .5s var(--spring); }
+.here svg { display: block; width: 22px; height: 22px; fill: #C9431C; stroke: none; }
+.docs { display: grid; grid-template-columns: 180px minmax(0, 680px); gap: 0 80px; padding-top: 0; }
+.toc { position: sticky; top: 104px; margin-top: 70px; align-self: start; display: grid; font-size: 17px; }
+.toc a { display: flex; align-items: center; min-height: 38px; text-decoration: none; }
+.toc a:hover { text-decoration: underline; }
+.toc [data-now] { font-weight: 700; }
+.docs h2 { font-size: clamp(38px, 4vw, 54px); }
+.docs h3 { margin-top: 36px; font-size: 22px; }
+.docs small { font-size: 16px; font-weight: 500; }
+.docs article { padding-top: 84px; scroll-margin-top: 20px; }
+.docs :is(p, ul) { margin-top: 18px; }
+.docs ul { padding-left: 1.1em; }
+.docs li + li { margin-top: 10px; }
+.docs .code pre { padding-right: 100px; }
+.docs td code { white-space: nowrap; }
+.docs .pic { margin: 28px 0 32px; border-radius: 3.4% / 4.6%; filter: drop-shadow(0 18px 28px rgb(70 22 0 / .3)); }
+.docs .side { float: right; width: 214px; margin: 24px 0 20px 36px; border-radius: 8% / 7.2%; }
+.docs .care { padding: 20px 24px; border-radius: 20px; background: rgb(255 255 255 / .42); }
+
 @media (max-width: 1000px) {
   .spoof { grid-template-columns: minmax(0, 1fr); }
   .sees { max-width: 560px; width: 100%; }
 }
 @media (max-width: 700px) {
-  .bar { gap: 14px; height: 64px; } .bar nav, .hub span { display: none; } .bar .hub { margin-left: auto; padding: 0 10px; }
+  .bar { gap: 14px; height: 64px; } .bar :is(nav, .hub) { display: none; } .menu { display: grid; }
+  .docs { grid-template-columns: minmax(0, 1fr); padding-top: 28px; }
+  .toc { position: static; grid-template-columns: 1fr 1fr; margin-top: 40px; } .here { display: none; } .toc a { min-height: 44px; }
+  .docs .side { float: none; margin: 24px 0; }
+  table { font-size: 15px; } th, td { padding-right: 12px; } .docs td code { white-space: normal; overflow-wrap: anywhere; }
+  .start .platforms span { padding: 0 11px; font-size: 16px; } .keys kbd { min-width: 50px; height: 52px; padding: 0 12px; font-size: 18px; }
   :root { font-size: 18px; }
   h1 { font-size: 20vw; }
   .lead > p { font-size: 19px; }

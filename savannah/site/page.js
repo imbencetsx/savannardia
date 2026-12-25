@@ -10,6 +10,7 @@ const css = (c) => `rgb(${c.map(Math.round).join(' ')})`;
 /* The day. Each hour: the sky, the dunes from far to near, their lit edge, how
    high the dunes stand, and where the sun and moon are, in shares of the window. */
 const hours = [
+  { t: -1, sky: '#FFA27A', low: '#FFDD8C', far: '#F0913F', near: '#6E2410', rim: '#FFE08A', up: 1, sun: [.68, .6], moon: [.84, 1.4] },
   { t: 0, sky: '#FFEC8E', low: '#FBB04A', far: '#F3A846', near: '#B94A18', rim: '#FFD267', up: 1, sun: [.8, .34], moon: [.84, 1.4] },
   { t: 1, sky: '#FFE3A0', low: '#FFC27A', far: '#F3A846', near: '#B94A18', rim: '#FFD267', up: 0, sun: [.9, -.35], moon: [.84, 1.4] },
   { t: 1.5, sky: '#FFC163', low: '#FA7F45', far: '#E8743A', near: '#8E2E1A', rim: '#FFC15E', up: .8, sun: [.88, .36], moon: [.84, 1.4] },
@@ -43,7 +44,7 @@ const ridge = (x, i) => { const s = i * 2.7 + .6; return Math.sin(x * .0031 + s)
 const dunes = $$('.dune').map((canvas, i) => ({ canvas, i, c: canvas.getContext('2d'), cell: 8 + i * 2 }));
 const land = $('.land'), bar = $('.bar'), sunCanvas = $('#sun'), moonCanvas = $('#moon');
 const stars = $('#stars'), starContext = stars.getContext('2d');
-const sections = $$('section');
+const sections = $$('section'), last = +(sections.at(-1).dataset.end || 4);
 // Match the 8:5 screenshot with a grid of square cells.
 const wipeColumns = 64, wipeRows = 40, pixelBand = 4;
 const wipeOffsets = Array.from({ length: wipeColumns }, (_, x) => ridge(x * 17, 1) * 4);
@@ -120,6 +121,11 @@ const hour = (y) => {
 const hsl = (h, s, l) => { const f = (n) => { const k = (n + h / 30) % 12; return 255 * (l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1))); }; return [f(0), f(8), f(4)]; };
 const dots = $$('.wheel button').map((el, i) => ({ el, h: [40, 9][i], s: [.92, .97][i] }));
 let picks = [rgb('#F7B733'), rgb('#FC5A3C')];
+/* Picked colours stay for the visit, on every page. */
+try {
+  const kept = JSON.parse(sessionStorage.colors || 'null');
+  if (kept) { picks = kept.map(([h, s]) => hsl(h, s, .6)); dots.forEach((d, i) => { [d.h, d.s] = kept[i]; }); }
+} catch {}
 
 const night = $('#night'), pixelPath = $('#night-pixels path'), front = dunes[3];
 
@@ -153,7 +159,7 @@ const draw = () => {
   queued = false;
   if (needsMeasure) { measure(); needsMeasure = false; }
   const y = scrollY, end = clamp(1 - (scrollLimit - y) / (H * .45));
-  const t = mix(hour(y), 4, end), now = at(t), day = clamp(1 - Math.abs(t - 1) * 2);
+  const t = mix(hour(y), last, end), now = at(t), day = clamp(1 - Math.abs(t - 1) * 2);
   now.sky = blend(now.sky, blend(picks[0], [255, 255, 255], .62), day);
   now.low = blend(now.low, blend(picks[1], [255, 255, 255], .62), day);
   const sky = css(now.sky), low = css(now.low);
@@ -166,8 +172,9 @@ const draw = () => {
   bar.classList.toggle('on', y > 20);
   const middle = blend(now.sky, now.low, .3), light = (middle[0] * .3 + middle[1] * .59 + middle[2] * .11) / 255;
   root.classList.toggle('dark', light < .43);
+  if (!scene) now.sun[1] += .38 * clamp(t - 3); // half behind the dunes, clear of what there is to read
   setStyle(sunCanvas, 'transform', `translate(${now.sun[0] * W}px, ${now.sun[1] * H}px)`);
-  const left = Math.max(0, y - scene.top - scene.high + H);
+  const left = scene ? Math.max(0, y - scene.top - scene.high + H) : 0;
   setStyle(moonCanvas, 'transform', `translate(${now.moon[0] * W}px, ${now.moon[1] * H - left}px)`);
   setStyle(stars, 'opacity', String(clamp((t - 2.2) * 2) * clamp((3.4 - t) * 4)));
   const hero = parts[0].high, gone = t < 1 ? clamp(y / (hero * .62)) : t > 2.9 ? 0 : 1;
@@ -177,6 +184,7 @@ const draw = () => {
     setStyle(d.canvas, 'transform', `translateY(${(1 - up) * 104}%)`);
     if (up > 0) drawDune(d, now);
   }
+  if (!scene) return;
   const p = clamp((y - scene.top) / (scene.high - H));
   const progress = clamp((p - .3) / .45);
   const level = (1 - progress) * wipeStart + progress * wipeEnd;
@@ -193,9 +201,12 @@ const paintDots = () => {
   });
   root.style.setProperty('--a', css(picks[0])); root.style.setProperty('--b', css(picks[1]));
 };
-const pick = () => { picks = dots.map((d) => hsl(d.h, d.s, .6)); root.classList.add('picked'); paintDots(); ask(); };
+const pick = () => {
+  picks = dots.map((d) => hsl(d.h, d.s, .6)); paintDots(); ask();
+  try { sessionStorage.colors = JSON.stringify(dots.map((d) => [d.h, d.s])); } catch {}
+};
 const wheel = $('#wheel');
-wheel.addEventListener('pointerdown', (e) => {
+wheel?.addEventListener('pointerdown', (e) => {
   const place = (ev) => {
     const r = wheel.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width * 2 - 1, y = (ev.clientY - r.top) / r.height * 2 - 1;
     return { x, y, h: (Math.atan2(y, x) * 180 / Math.PI + 360) % 360, s: Math.min(1, Math.hypot(x, y)) };
@@ -237,14 +248,35 @@ const see = () => {
     span.textContent = text; dd.replaceChildren(span); dd.classList.toggle('new', !first);
   }
 };
-mask.onclick = () => { mask.setAttribute('aria-checked', mask.getAttribute('aria-checked') !== 'true'); see(); };
-document.addEventListener('visibilitychange', see); see();
+if (mask) {
+  mask.onclick = () => { mask.setAttribute('aria-checked', mask.getAttribute('aria-checked') !== 'true'); see(); };
+  document.addEventListener('visibilitychange', see); see();
+}
+
+/* Docs: your system is picked for you, the sun goes down the list with you, and the keys go down with yours. */
+const parted = $$('.toc a').map((a) => [a, $(a.getAttribute('href'))]);
+if (parted.length) {
+  const system = /Win/.test(ua) ? 'windows' : /Linux/.test(ua) && !/Android/.test(ua) ? 'linux' : 'mac';
+  $(`[name=system][value=${system}]`).checked = true;
+  const here = $('.here');
+  const mark = () => {
+    const now = parted.findLast(([, el]) => el.getBoundingClientRect().top < innerHeight * .4) || parted[0];
+    for (const [a] of parted) a.toggleAttribute('data-now', a === now[0]);
+    here.style.transform = `translateY(${now[0].offsetTop + now[0].offsetHeight / 2 - 11}px)`;
+  };
+  addEventListener('scroll', mark, { passive: true }); mark();
+  const caps = { Meta: ['⌘', 'Super', 'Win'], Control: ['⌃', 'Ctrl'], Shift: ['Shift'] };
+  const press = (e, down) => { for (const k of $$('.keys kbd')) if ((caps[e.key] || [e.key.toUpperCase()]).includes(k.textContent)) k.classList.toggle('down', down); };
+  addEventListener('keydown', (e) => press(e, true));
+  addEventListener('keyup', (e) => { press(e, false); if (e.key === 'Meta') for (const k of $$('.keys .down')) k.classList.remove('down'); });
+  addEventListener('blur', () => { for (const k of $$('.keys .down')) k.classList.remove('down'); });
+}
 
 /* Copying shows the app's own kind of message. */
 let hide;
 const toast = (text) => { $('.toast span').textContent = text; $('.toast').classList.add('on'); clearTimeout(hide); hide = setTimeout(() => $('.toast').classList.remove('on'), 2200); };
 for (const b of $$('[data-from]')) b.onclick = async () => {
-  try { await navigator.clipboard.writeText($('#' + b.dataset.from).textContent); toast('Copied Build Commands'); }
+  try { await navigator.clipboard.writeText($('#' + b.dataset.from).textContent); toast('Copied'); }
   catch { toast('Couldn’t copy. Select the text instead.'); }
 };
 
@@ -263,7 +295,7 @@ const releases = async () => {
   const found = (await load('actions/artifacts?per_page=100')).artifacts.find((f) => !f.expired && /^savannardia-[0-9a-f]{40}$/.test(f.name));
   if (found) for (const a of $$('[data-run]')) a.href = `https://github.com/imbencetsx/savannardia/actions/runs/${found.workflow_run.id}`;
 };
-releases().catch(() => {});
+if ($('[data-file]')) releases().catch(() => {});
 
 const come = new IntersectionObserver((all) => { for (const e of all) if (e.isIntersecting) { e.target.classList.add('in'); come.unobserve(e.target); } }, { rootMargin: '0px 0px -14% 0px' });
 for (const el of $$('h1, h2, .pop')) come.observe(el);
