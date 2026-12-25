@@ -665,14 +665,17 @@ mod tests {
         });
         assert!(set_terminal_width(777.0));
         assert_eq!(get().terminal_width, 778.0);
-        std::thread::scope(|threads| {
-            let reading = threads.spawn(|| (0..500).for_each(|_| reload()));
-            for width in 400..600 {
-                assert!(set_terminal_width(width as f32));
-                assert_eq!(get().terminal_width, width as f32);
-            }
-            reading.join().unwrap();
+        // A read waits for a change that is being written, so it can't have begun before it.
+        let writing = WRITING.lock().unwrap();
+        let (done, read) = std::sync::mpsc::channel();
+        let reading = std::thread::spawn(move || {
+            reload();
+            let _ = done.send(());
         });
+        let early = read.recv_timeout(std::time::Duration::from_millis(200));
+        drop(writing);
+        reading.join().unwrap();
+        assert!(early.is_err(), "it read in the middle of a change");
         std::fs::remove_file(path).unwrap();
     }
 

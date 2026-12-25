@@ -10,6 +10,9 @@ all. CI runs that on Linux.
 somewhere else, it gets a law. Never loosen a check to get a change through: say which law is in the way,
 and ask.
 
+**Trusting a test.** Undo the fix and see the test fail, then put the fix back. A test that passes both ways, or
+fails only when the timing is bad, checks nothing: hold the lock, or pass the time in, and make it certain.
+
 **Writing the code.** Put a decision in a function that takes values and gives a value, away from windows,
 files and clocks. Then try every case of a small world on it, not a few examples: every list of three
 rules, every order of five presses. Say what is true after it, and check that. If it needs no window, put it with the
