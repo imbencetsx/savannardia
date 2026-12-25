@@ -1,11 +1,14 @@
-"""Produce or verify a matched pair of tested desktop installers."""
+"""Produce or verify the matched set of tested desktop packages."""
 import argparse
 import hashlib
 import json
 import pathlib
 import subprocess
 
-FILES = ("savannardia-linux-x64.tar.gz", "savannardia-windows-x64.exe")
+# What each package's own job says about its signature, in savannardia-SYSTEM.signing.
+SIGNING = {"macos": ("ad-hoc", "developer-id", "notarized"), "windows": ("unsigned", "authenticode")}
+FILES = ("savannardia-macos-arm64.dmg", "savannardia-windows-x64.exe",
+         "savannardia-linux-x64.deb", "savannardia-linux-x64.tar.gz")
 
 
 def digest(path):
@@ -15,9 +18,32 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def manifest(folder, commit, version):
-    return {"commit": commit, "version": version,
-            "sha256": {name: digest(folder / name) for name in FILES}}
+def signing(folder):
+    said = {system: (folder / f"savannardia-{system}.signing").read_text().strip() for system in SIGNING}
+    check_signing(said)
+    return said
+
+
+def check_signing(said):
+    if set(said) != set(SIGNING) or any(said[system] not in known for system, known in SIGNING.items()):
+        raise ValueError(f"Unknown signing: {said}")
+
+
+def verify(folder, record=False):
+    sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    version = dict(line.split("=", 1) for line in pathlib.Path("version.env").read_text().splitlines()
+                   if "=" in line)["ARDIA_VERSION"]
+    expected = {"commit": sha, "version": version, "sha256": {name: digest(folder / name) for name in FILES}}
+    path = folder / "SHA256.json"
+    if record:
+        path.write_text(json.dumps({**expected, "signing": signing(folder)}, indent=2) + "\n")
+        for system in SIGNING:
+            (folder / f"savannardia-{system}.signing").unlink()
+    found = json.loads(path.read_text())
+    check_signing(found.get("signing", {}))
+    if {key: value for key, value in found.items() if key != "signing"} != expected:
+        raise SystemExit("Wrong commit, version or installer checksum")
+    return found
 
 
 if __name__ == "__main__":
@@ -25,13 +51,4 @@ if __name__ == "__main__":
     parser.add_argument("folder", type=pathlib.Path)
     parser.add_argument("--record", action="store_true")
     args = parser.parse_args()
-    sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
-    version = dict(line.split("=", 1) for line in pathlib.Path("version.env").read_text().splitlines()
-                   if "=" in line)["ARDIA_VERSION"]
-    expected = manifest(args.folder, sha, version)
-    record = args.folder / "SHA256.json"
-    if args.record:
-        record.write_text(json.dumps(expected, indent=2) + "\n")
-    if json.loads(record.read_text()) != expected:
-        raise SystemExit("Wrong commit, version or installer checksum")
-    print(json.dumps(expected, indent=2))
+    print(json.dumps(verify(args.folder, args.record), indent=2))
