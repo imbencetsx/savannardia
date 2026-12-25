@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -125,6 +125,65 @@ test("a session goes on after its agent was unloaded, and only until it is quit"
   } finally {
     rmSync(folder, { recursive: true });
   }
+});
+
+test("an agent is found, asked and locked on the Mac as on the others", { skip: !mac }, () => {
+  const folder = mkdtempSync(join(tmpdir(), "savannah-agents-"));
+  try {
+    const [program, data] = [join(folder, "check"), join(folder, "data")];
+    execFileSync("xcrun", ["swiftc", "-swift-version", "5", "-parse-as-library", "-o", program, "-lsqlite3", ...["Agents", "Session"].map((name) => file(`terminal/${name}.swift`)), file("test/fixtures/terminal-agents.swift")]);
+    const bin = ["first", "second"].map((name) => join(folder, name));
+    mkdirSync(join(data, "terminal/files"), { recursive: true });
+    const script = (path, text) => {
+      mkdirSync(join(path, ".."), { recursive: true });
+      writeFileSync(path, `#!/bin/sh\n${text}\n`);
+      chmodSync(path, 0o755);
+    };
+    // A folder of that name isn't the agent.
+    mkdirSync(join(bin[0], "claude"), { recursive: true });
+    script(join(bin[1], "claude"), 'echo "$@"');
+    const env = { HOME: folder, PATH: `${bin.join(":")}:/usr/bin:/bin`, ARDIA_DATA_DIR: data };
+    const check = (words, more = {}) => spawnSync(program, words, { encoding: "utf8", env: { ...env, ...more }, timeout: 20_000 });
+    assert.equal(check(["path"]).stdout.trim(), join(bin[1], "claude"));
+
+    const settings = join(data, "savannah.json");
+    const asks = () => !check(["become"], { SAVANNAH_AGENT: "claude" }).stdout.includes("dontAsk");
+    assert.equal(asks(), false, "without settings");
+    for (const [text, wanted] of [["{}", false], ['{"terminalNeverAsks":true}', false], ['{"terminalNeverAsks":false}', true], ["", true], ["[]", true],
+      ['{"terminalNeverAsks":0}', true], ['{"terminalNeverAsks":1}', true], ['{"terminalNeverAsks":"false"}', true], ['{"terminalNeverAsks":null}', true]]) {
+      writeFileSync(settings, text);
+      assert.equal(asks(), wanted, text);
+    }
+    rmSync(settings);
+    mkdirSync(settings);
+    assert.equal(asks(), true, "settings that can't be read");
+
+    const codex = (names) => {
+      script(join(bin[1], "codex"), `case "$*" in *"mcp list"*) printf '%s' '${JSON.stringify(names.map((name) => ({ name })))}';; *) echo started;; esac`);
+      return check(["become"], { SAVANNAH_AGENT: "codex" }).stdout;
+    };
+    assert.match(codex(["a-b", "c_1"]), /started/);
+    for (const name of ["a.b", "", "a\n", "a b"]) assert.match(codex([name]), /couldn't be turned off/, JSON.stringify(name));
+
+    // What it started keeps the pipe open for longer than it is given.
+    const began = Date.now();
+    assert.equal(check(["run"]).stdout, "said\n");
+    assert.ok(Date.now() - began < 10_000);
+
+    const place = join(folder, "Bence's own $HOME", "it");
+    script(place, 'echo "started $1"');
+    const command = check(["command", place]).stdout.trim();
+    assert.match(command, /^shell:/);
+    assert.equal(spawnSync("/bin/sh", ["-c", command.slice(6)], { encoding: "utf8" }).stdout, "started --agent\n");
+    assert.equal(check(["command", "/Applications/it"]).stdout.trim(), "direct:/Applications/it --agent");
+  } finally {
+    rmSync(folder, { recursive: true });
+  }
+});
+
+test("the agent that is left hears that the user isn't in it", () => {
+  const pick = read("terminal/Screen.swift").split("private func pick(")[1].split("\n    }\n")[0];
+  assert.match(pick, /if picked != agent \{ current\?\.focus\(false\) \}[^]*picked = agent/);
 });
 
 test("dragging the terminal's edge doesn't drag the window", () => {
