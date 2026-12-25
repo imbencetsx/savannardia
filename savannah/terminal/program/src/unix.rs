@@ -83,24 +83,13 @@ const FOLDERS: [&str; 6] =
 /// What the login shell sets up, PATH above all: a program the desktop started
 /// has next to none of it. Not an interactive one, whose settings may do anything.
 pub fn surroundings() -> Vec<(OsString, OsString)> {
-    use std::os::unix::ffi::OsStringExt as _;
     let shell = std::env::var_os("SHELL").unwrap_or_else(|| "/bin/sh".into());
     let mark = format!("savannah-{}", std::process::id());
     let ask = format!("printf '%s\\0' {mark}; /usr/bin/env -0; printf '%s' {mark}");
     let mut login = Command::new(shell);
     login.args(["-lc", &ask]);
     let said = output(login, Duration::from_secs(5), Some(mark.as_bytes()));
-    let mut parts = said.split(|byte| *byte == 0).skip_while(|part| !part.ends_with(mark.as_bytes()));
-    parts.next();
-    let mut read: Vec<(OsString, OsString)> = parts
-        .filter_map(|part| {
-            let equals = part.iter().position(|byte| *byte == b'=')?;
-            let name = std::str::from_utf8(&part[..equals]).ok()?;
-            let own = ["ARDIA_DATA_DIR", "PWD", "OLDPWD", "SHLVL", "TERM", "_"];
-            let taken = own.contains(&name) || name.starts_with("LD_") || name.starts_with("SAVANNAH_");
-            (!taken).then(|| (name.into(), OsString::from_vec(part[equals + 1..].to_vec())))
-        })
-        .collect();
+    let mut read = variables(&said, mark.as_bytes());
     let at = read.iter().position(|(name, _)| name == "PATH");
     let path = at.map(|at| read.remove(at).1).or_else(|| std::env::var_os("PATH"));
     let mut folders: Vec<PathBuf> = path.iter().flat_map(std::env::split_paths).collect();
@@ -123,6 +112,19 @@ pub fn surroundings() -> Vec<(OsString, OsString)> {
         read.push(("PATH".into(), path));
     }
     read
+}
+
+/// `NAME=VALUE`, each with a zero after it, once the mark was said.
+fn variables(said: &[u8], mark: &[u8]) -> Vec<(OsString, OsString)> {
+    use std::os::unix::ffi::OsStringExt as _;
+    let variable = |part: &[u8]| {
+        let equals = part.iter().position(|byte| *byte == b'=')?;
+        let name = std::str::from_utf8(&part[..equals]).ok()?;
+        let own = ["ARDIA_DATA_DIR", "PWD", "OLDPWD", "SHLVL", "TERM", "_"];
+        let taken = name.is_empty() || own.contains(&name) || name.starts_with("LD_") || name.starts_with("SAVANNAH_");
+        (!taken).then(|| (name.into(), OsString::from_vec(part[equals + 1..].to_vec())))
+    };
+    said.split(|byte| *byte == 0).skip_while(|part| !part.ends_with(mark)).skip(1).filter_map(variable).collect()
 }
 
 /// Started so that `stop` ends all it started too.
@@ -371,5 +373,12 @@ mod tests {
         shell.args(["-c", "printf mm; sleep 9 & printf mm"]);
         assert_eq!(output(shell, Duration::from_secs(8), Some(b"mm")), b"mmmm");
         assert!(began.elapsed() < Duration::from_secs(4));
+    }
+
+    #[test]
+    fn a_variable_without_a_name_isnt_taken() {
+        let said = b"hello\0A=no\0motd mm\0A=1\0=x\0=\0none\0B=a=b\0C=\0TERM=x\0LD_PRELOAD=x\0SAVANNAH_AGENT=x\0\xff=x\0mm";
+        let read: Vec<_> = [("A", "1"), ("B", "a=b"), ("C", "")].map(|(name, value)| (name.into(), value.into())).into();
+        assert_eq!(variables(said, b"mm"), read);
     }
 }
