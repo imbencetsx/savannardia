@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::ptr::{null, null_mut};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError, channel, sync_channel};
 use std::time::{Duration, Instant};
 
@@ -325,6 +326,8 @@ pub struct Program {
     job: OwnedHandle,
     console: Option<Console>,
     to: Sender<Vec<u8>>,
+    /// How many bytes of that aren't taken yet.
+    waiting: Arc<AtomicUsize>,
     from: Receiver<Vec<u8>>,
     waker: Waker,
     silent: bool,
@@ -395,21 +398,30 @@ impl Program {
         let (send, from) = sync_channel(16);
         read_all(File::from(output), send, waker.clone());
         let (to, written) = channel::<Vec<u8>>();
+        let waiting = Arc::new(AtomicUsize::new(0));
+        let (left, room) = (waiting.clone(), waker.clone());
         std::thread::spawn(move || {
             let mut input = File::from(input);
             for part in written {
                 if input.write_all(&part).is_err() {
                     break;
                 }
+                left.fetch_sub(part.len(), Ordering::Relaxed);
+                room.wake();
             }
         });
         let job = job()?;
         let process = spawn(&program, line, &block(surroundings), folder, &console, &job)?;
-        Some(Program { process, job, console: Some(console), to, from, waker, silent: false, ended: false })
+        Some(Program { process, job, console: Some(console), to, waiting, from, waker, silent: false, ended: false })
     }
 
-    /// How much of it was taken: all, by the thread that writes it.
+    /// How much of it was taken: all, by the thread that writes it. While that has enough to do, none, and the rest waits.
     pub fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+        const ENOUGH: usize = 1 << 16;
+        if self.waiting.load(Ordering::Relaxed) >= ENOUGH {
+            return Err(ErrorKind::WouldBlock.into());
+        }
+        self.waiting.fetch_add(data.len(), Ordering::Relaxed);
         self.to.send(data.to_vec()).map_err(|_| io::Error::from(ErrorKind::BrokenPipe))?;
         Ok(data.len())
     }

@@ -15,6 +15,9 @@ const SHIFT: u16 = 1;
 const CTRL: u16 = 2;
 const ALT: u16 = 4;
 
+/// How much of what a program asked of its terminal waits for it to be read. One that never reads gets no more.
+const MOST_ANSWERS: usize = 1 << 20;
+
 /// The sixteen colours for a light panel. Ghostty's own are for a dark one.
 const LIGHT: [u32; 16] = [
     0x1d1d1f, 0xc4281c, 0x1d7a3c, 0x8a6100, 0x1f5fc4, 0x8b3fb5, 0x0f7480, 0x6b6b70, //
@@ -96,7 +99,10 @@ pub struct Terminal {
 
 unsafe extern "C" fn write_pty(_: Handle, heard: *mut c_void, data: *const u8, len: usize) {
     let (heard, data) = unsafe { (&*heard.cast::<Heard>(), std::slice::from_raw_parts(data, len)) };
-    heard.out.borrow_mut().extend_from_slice(data);
+    let mut out = heard.out.borrow_mut();
+    if out.len() + data.len() <= MOST_ANSWERS {
+        out.extend_from_slice(data);
+    }
 }
 
 unsafe extern "C" fn version(_: Handle, _: *mut c_void) -> vt::Str {

@@ -227,3 +227,17 @@ fn a_button_let_go_far_away_is_told_at_the_edge() {
     assert_eq!(told, "\x1b[<35;4;4M\x1b[<0;4;4M\x1b[<32;20;5M\x1b[<32;1;1M\x1b[<0;1;1m");
     close(terminal);
 }
+
+#[test]
+fn what_a_program_asks_and_never_reads_doesnt_pile_up() {
+    let mut terminal = terminal("asks", sized(80, 24));
+    let asks = "\x1b[>q".repeat(16_384);
+    for _ in 0..40 {
+        terminal.hear(asks.as_bytes());
+        assert!(terminal.heard.out.borrow().len() <= MOST_ANSWERS, "{} bytes wait", terminal.heard.out.borrow().len());
+    }
+    // What the user types is never left out.
+    terminal.press(1, 0, Some("a"), Some("a"));
+    assert_eq!(terminal.heard.out.borrow().last(), Some(&b'a'));
+    close(terminal);
+}
