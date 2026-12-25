@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>savannardia</title>
+<meta name="claude:search" content="Showcase and download page for savannardia, an unofficial fork of the Ardia browser. A pixel savanna goes from morning to night to dawn as you scroll, past Mac screenshots, a working color wheel and a Spoof Mode demo. It ends with Mac, Windows and Linux builds.">
+<meta name="description" content="Ardia, but weirder. A free, unofficial browser for Mac, with experimental Windows and Linux builds.">
+<meta name="theme-color" content="#FFEC8E">
+<meta property="og:title" content="savannardia">
+<meta property="og:description" content="Ardia, but weirder.">
+<link rel="icon" href="assets/icon.png">
+<link rel="preload" href="fonts/DMSans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script>document.documentElement.classList.add('live')</script>
+</head>
+<body id="top">
+<a class="skip" href="#color">Skip to the features</a>
+
+<div class="land" aria-hidden="true">
+  <canvas id="stars"></canvas>
+  <canvas id="sun" width="28" height="28"></canvas>
+  <canvas id="moon" width="20" height="20"></canvas>
+  <canvas class="dune"></canvas><canvas class="dune"></canvas><canvas class="dune"></canvas>
+</div>
+<canvas class="dune front" aria-hidden="true"></canvas>
+
+<svg hidden>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="3"/><path d="M16 8V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v6a3 3 0 0 0 3 3h1"/></symbol>
+  <symbol id="i-github" viewBox="0 0 16 16"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></symbol>
+</svg>
+
+<header class="bar">
+  <a class="name" href="#top"><img src="assets/icon.png" alt="" width="34" height="34">savannardia</a>
+  <nav aria-label="On this page">
+    <a href="#color">Colors</a>
+    <a href="#spoof">Spoof Mode</a>
+  </nav>
+  <a class="hub" href="https://github.com/imbencetsx/savannardia"><svg class="solid" aria-hidden="true"><use href="#i-github"/></svg><span>GitHub</span></a>
+  <a class="btn small" href="#get">Download</a>
+</header>
+
+<main>
+
+<section class="hero" data-t="0">
+  <h1>Ardia, but weirder.</h1>
+  <div class="lead">
+    <p>A free browser for your Mac.</p>
+    <div class="acts">
+      <a class="btn" data-file="savannardia-macos-arm64.dmg" href="#mac">Get it for Mac</a>
+      <a class="btn quiet" href="#windows">Windows, experimental</a>
+    </div>
+  </div>
+  <img class="shot" src="assets/mac-light.webp" width="1920" height="1200" alt="savannardia on a Mac: tabs in an orange sidebar on the left, Wikipedia’s Savanna article on the right" fetchpriority="high">
+</section>
+
+<section class="color" id="color" data-t="1">
+  <h2>Pick your colors.</h2>
+  <div class="wheel" id="wheel">
+    <button type="button" role="slider" aria-label="First color, hue" aria-valuemin="0" aria-valuemax="359"></button>
+    <button type="button" role="slider" aria-label="Second color, hue" aria-valuemin="0" aria-valuemax="359"></button>
+  </div>
+  <p>Drag a dot.</p>
+</section>
+
+<section class="tabbar" data-t="1">
+  <h2>Go anywhere.</h2>
+  <img class="pop" src="assets/new-tab-bar.webp" width="1280" height="267" alt="The new tab bar with acacia typed in it, offering to switch to the open Acacia tab or to search" loading="lazy">
+  <p>Press <kbd>⌘T</kbd> and type.</p>
+</section>
+
+<section class="dusk" id="dark" data-t="sunset">
+  <div class="pin">
+    <h2>Stay for the sunset.</h2>
+    <div class="both">
+      <img src="assets/mac-light.webp" width="1920" height="1200" alt="savannardia in light mode" loading="lazy">
+      <img id="night" src="assets/mac-dark.webp" width="1920" height="1200" alt="The same window in dark mode" loading="lazy">
+    </div>
+  </div>
+</section>
+
+<section class="spoof" id="spoof" data-t="3">
+  <div class="say">
+    <h2>Go in disguise.</h2>
+    <p>Choose what a site knows about you.</p>
+  </div>
+  <div class="sees">
+    <div class="top"><b>What this site sees</b><button type="button" role="switch" aria-checked="false" id="mask" aria-label="Spoof Mode, demo"><i></i></button></div>
+    <dl aria-live="polite">
+      <div><dt>System</dt><dd data-see="os"></dd></div>
+      <div><dt>Browser</dt><dd data-see="browser"></dd></div>
+      <div><dt>Are you looking?</dt><dd data-see="view"></dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="rest" data-t="3">
+  <h2>And a bit more.</h2>
+  <ul>
+    <li>AI agents beside the page</li>
+    <li>Split view</li>
+    <li>Typing where pasting is blocked</li>
+    <li>Chrome extensions</li>
+    <li>Tabs that reload themselves</li>
+    <li>uBlock Origin, built in</li>
+  </ul>
+</section>
+
+<section class="get" id="get" data-t="4">
+  <h2>Get savannardia.</h2>
+  <div class="systems">
+    <div id="mac">
+      <h3>Mac</h3>
+      <a class="btn" data-file="savannardia-macos-arm64.dmg" data-ready="Download" href="#build">Build it</a>
+    </div>
+    <div id="windows">
+      <h3>Windows</h3>
+      <a class="btn quiet" data-file="savannardia-windows-x64.exe" data-ready="Download" data-run href="https://github.com/imbencetsx/savannardia/actions/runs/51672336857">Test build</a>
+      <p>Experimental</p>
+    </div>
+    <div id="linux">
+      <h3>Linux</h3>
+      <a class="btn quiet" data-file="savannardia-linux-x64.tar.gz" data-ready="Download" data-run href="https://github.com/imbencetsx/savannardia/actions/runs/51672336857">Test build</a>
+      <p>Experimental</p>
+    </div>
+  </div>
+  <details id="build">
+    <summary>How to install</summary>
+    <p data-until><b>Mac.</b> There’s no ready-made download yet. On Apple silicon, with Xcode 26, rustup, Node 24 and pnpm 12, run:</p>
+    <div class="code" data-until>
+<pre><code id="commands">git clone https://github.com/imbencetsx/savannardia.git
+cd savannardia
+pnpm install
+./savannah.sh build
+./savannah.sh install</code></pre>
+      <button type="button" class="btn small" data-from="commands">Copy</button>
+    </div>
+    <p data-tests><b>Windows and Linux.</b> Sign in to GitHub, open the test build and download the <code>savannardia-…</code> file under Artifacts. It holds both, about 500 MB.</p>
+    <p>Windows needs an x64 PC and will warn you, because the build is unsigned. Linux is for Ubuntu 24.04 on x64.</p>
+  </details>
+</section>
+</main>
+
+<footer>
+  <p class="who"><a href="https://github.com/imbencetsx/savannardia"><svg class="solid" aria-hidden="true"><use href="#i-github"/></svg>imbencetsx/savannardia</a><a href="https://github.com/imbencetsx"><img src="assets/icon.png" alt="" width="22" height="22">Made by imbencetsx</a></p>
+  <p>An unofficial fork of <a href="https://github.com/ardia-browser/ardia">Ardia</a>, whose team built the browser underneath. <a href="https://github.com/imbencetsx/savannardia/blob/main/LICENSE">GPL v3</a>.</p>
+</footer>
+
+<div class="toast" role="status"><i><svg aria-hidden="true"><use href="#i-copy"/></svg></i><span></span></div>
+<script src="page.js" onerror="document.documentElement.classList.remove('live')"></script>
+</body>
+</html>
