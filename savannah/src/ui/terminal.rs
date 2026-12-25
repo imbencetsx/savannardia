@@ -141,6 +141,8 @@ fn toggle(window: isize) {
         shown.opening = open;
         shown.menu = None;
         shown.profile.clear();
+        // Its edge goes with the card, and nothing hears of the drag's end.
+        shown.dragged = None;
     });
     wake();
 }
@@ -212,7 +214,10 @@ pub fn reserve(layout: &mut ChromeLayout, page_full: bool, window: &Window, cx: 
 
 fn here(terminal: &Terminal, window: &Window) -> bool {
     match OPEN_IN.load(Ordering::Relaxed) {
-        0 => false,
+        0 => {
+            SHOWN.with_borrow_mut(|shown| shown.dragged = None);
+            false
+        }
         open => terminal.number(window) == open,
     }
 }
@@ -622,7 +627,7 @@ fn keep_width() {
 
 #[cfg(test)]
 mod tests {
-    use super::Mine;
+    use super::{Mine, SHOWN, toggle, width};
 
     fn mine(chosen: &[&str], installed: i32) -> Mine {
         let chosen: Vec<_> = chosen.iter().map(|name| (*name).to_owned()).collect();
@@ -636,6 +641,14 @@ mod tests {
         assert!(mine(&["agy"], 0b0111).agents.is_empty());
         assert!(mine(&[], 0b1111).agents.is_empty());
         assert!(mine(&["claude"], -1).agents.is_empty());
+    }
+
+    #[test]
+    fn closed_while_its_edge_is_dragged_it_has_the_width_in_the_settings_again() {
+        SHOWN.with_borrow_mut(|shown| shown.dragged = Some(1.0));
+        assert_eq!(width(), 1.0);
+        toggle(0);
+        assert_eq!(width(), crate::savannah::get().terminal_width);
     }
 
     #[test]
