@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
-# Which systems a push has to be built and tested on, as platforms=[...] and windows=yes for the workflow. Reads the changed files,
-# one a line. No list, or any file it doesn't know to belong to one system alone, is all of them.
+# Which systems a push has to be built and tested on, as platforms=[...] and windows=yes for the workflow.
+# Reads the changed files, one a line. No list, or any file it doesn't know to belong to one system alone, is all of them.
 set -euo pipefail
 all=windows,linux,macos,macos-tests
 files=$(cat)
 answer() {
-  if [[ ",$1," == *,windows,* ]]; then echo windows=yes; fi
-  echo "platforms=$(tr , '\n' <<<"$1" | sed -n '/^windows$/d; /./s/.*/"&"/p' | paste -sd , - | sed 's/.*/[&]/')"
+  local each list=
+  for each in ${1//,/ }; do
+    if [[ "$each" == windows ]]; then echo windows=yes; else list="$list${list:+,}\"$each\""; fi
+  done
+  echo "platforms=[$list]"
   exit
 }
 [[ -n "$files" ]] || answer "$all"
