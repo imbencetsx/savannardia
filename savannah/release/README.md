@@ -68,7 +68,7 @@ A push to main or a savannah/ branch, or **Run workflow** on that branch, tests 
 
 The **tested-*** artifacts of a run hold its packages for 30 days. A release, or a dry run of one (`gh workflow run savannah.yml -f dry_run=true --ref main`), also gives the combined **savannardia-COMMIT**. A push that changes nothing the app is made of, such as the plugin, a test or an installer, gets the app an earlier run of any branch compiled and tests that ([kept.sh](kept.sh)). Otherwise it starts from everything cargo made of main, and compiles only what differs ([warm.sh](warm.sh)). Only main saves that, so it always compiles; a new Ardia starts it again and takes longer. To save it for a branch too: `gh workflow run savannah.yml --ref BRANCH -f seed=true`. A release is compiled anew, with `sccache.sh` for the crates that didn't change. A push that only touches one system's own files runs only there ([affected.sh](affected.sh)), and one that only changes the docs builds nothing.
 
-**Machines.** Windows is compiled on Blacksmith's machine with 8 cores. The repository's variables `WINDOWS_RUNNER`, `LINUX_RUNNER` and `MACOS_RUNNER` name another machine, without a commit: `gh variable set WINDOWS_RUNNER --body windows-2025` goes back to GitHub's free one, such as when the month's free minutes are used up. Windows' tests need a desktop, so they always run on GitHub's.
+**Machines.** Everything runs on GitHub's free machines, but for one job: a release's Windows app, or a dry run's, is compiled on Blacksmith's machine with 8 cores. Its free minutes are few (3,000 a month, and a minute there counts as 8), so no push uses them.
 
 ## Use it from your Mac
 

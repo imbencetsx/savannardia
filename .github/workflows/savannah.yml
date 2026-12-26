@@ -175,8 +175,7 @@ jobs:
       matrix:
         # The Mac's tests and its app are compiled apart, so they get a machine each.
         platform: ${{ fromJSON(needs.plan.outputs.platforms) }}
-    # The repository's variables can name a faster machine, see savannah/release/README.md.
-    runs-on: ${{ matrix.platform == 'linux' && (vars.LINUX_RUNNER || 'ubuntu-24.04') || vars.MACOS_RUNNER || 'macos-26' }}
+    runs-on: ${{ matrix.platform == 'linux' && 'ubuntu-24.04' || 'macos-26' }}
     timeout-minutes: 120
     env: &build-env
       # A release is optimized, and compiled from nothing but what sccache holds. The rest is only to be checked: it is
@@ -416,12 +415,13 @@ jobs:
     strategy:
       matrix:
         platform: [windows]
-    runs-on: ${{ vars.WINDOWS_RUNNER || 'blacksmith-8vcpu-windows-2025' }}
+    # Only a release, or trying one, is compiled on Blacksmith, which counts its minutes. All else is on GitHub's free ones.
+    runs-on: ${{ (github.ref_type == 'tag' || inputs.dry_run) && 'blacksmith-8vcpu-windows-2025' || 'windows-2025' }}
     timeout-minutes: 120
     env: *build-env
     steps: *build-steps
 
-  # Blacksmith only compiles. The two tests of the installer need a desktop, and GitHub's machines with one are free.
+  # The two tests of the installer, side by side. They need a desktop, so a release's are on GitHub's machines too.
   windows-test:
     name: windows (${{ matrix.test }})
     needs: windows-build

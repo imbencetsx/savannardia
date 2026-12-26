@@ -83,3 +83,8 @@ test("only these jobs may write, and only this", () => {
 test("no variable of the workflow is one that Ardia's own tests read", () => {
   for (const line of lines) assert.doesNotMatch(line, /^\s+(SEED|ITERATIONS): /);
 });
+
+test("only a release is compiled on a machine whose minutes are counted", () => {
+  const counted = lines.filter((line) => /runs-on:.*blacksmith|vars\./.test(line));
+  assert.deepEqual(counted.map((line) => line.trim()), ["runs-on: ${{ (github.ref_type == 'tag' || inputs.dry_run) && 'blacksmith-8vcpu-windows-2025' || 'windows-2025' }}"]);
+});
