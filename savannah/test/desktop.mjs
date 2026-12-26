@@ -170,6 +170,9 @@ await check("our commands are there", () =>
     return ["toggleSpoof", "typeClipboard", "reload.1", "reload.off"].every((name) => names.includes(`savannah.${name}`));
   }),
 );
+await check("tiles and fields start without outlines", async () => {
+  assert.equal((await ask("settings.get", { keys: ["elementOutlines"] })).elementOutlines, false);
+});
 await check("the plugin is the one installed with the app", () => existsSync(join(data, "Plugins/savannah/.savannah-build")));
 
 const { tab } = await ask("new_tab", { url: `${site}/plains` });

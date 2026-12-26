@@ -26,6 +26,7 @@ noted. If this list and the folders disagree, the folders are right: fix the lis
 | Windows: the sidebar on the right | `right.rs`, `../right_width.rs` | `98-right-sidebar` | Ardia's: Sidebar on Right |
 | Windows: the page's round corners | `src/ui/round_page.rs` | `98-round-page` | Ardia's: Page frame |
 | Windows: the shadow of the tab you are on | `tab_shadow.rs` | `98-tab-shadow` | Ardia's: the selected tab's glow |
+| Linux and Windows: no outlines around tiles and fields, out of the box | none | `96-no-outlines` | Ardia's: Outlines around tiles and fields |
 | Spoof Mode | none | uses `45` and `50` | `spoof` |
 | Type Clipboard | none | none | `typing.speed` |
 | Reload Every | none | none | none, lives with the tab |

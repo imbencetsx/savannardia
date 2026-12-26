@@ -1,0 +1,15 @@
+On Linux and Windows there are no outlines around tiles and fields out of the box. A Mac keeps Ardia's, which its Classic look has. Profiles that exist keep what they have saved.
+
+diff --git a/crates/ardia-state/src/settings.rs b/crates/ardia-state/src/settings.rs
+index 88520e6e9789bbcfd4df9f31126c6bb221869d4a..09933117662fbd1d3c3bd7340b60eb549c29addd 100644
+--- a/crates/ardia-state/src/settings.rs
++++ b/crates/ardia-state/src/settings.rs
+@@ -447,7 +447,7 @@ settings! {
+     sidebar_text_size: "sidebarTextSize" => SidebarTextSize = SidebarTextSize::DEFAULT, any, false;
+     sidebar_text_contrast: "sidebarTextContrast" => SidebarTextContrast = SidebarTextContrast::Auto, any, true;
+     selected_top_app: "selectedTopApp" => SelectedTopApp = SelectedTopApp::Ring, any, true;
+-    element_outlines: "elementOutlines" => bool = true, any, true;
++    element_outlines: "elementOutlines" => bool = cfg!(target_os = "macos"), any, true;
+     interface_style: "interfaceStyle" => InterfaceStyle = InterfaceStyle::Glass, any, true;
+     window_buttons: "windowButtons" => WindowButtons = if cfg!(target_os = "linux") { WindowButtons::TrafficLights } else { WindowButtons::Native }, any, false;
+     glass_tint_with_theme: "glassTintWithTheme" => bool = false, any, true;
