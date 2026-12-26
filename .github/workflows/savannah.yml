@@ -183,7 +183,7 @@ jobs:
       # compiled as fast as can be, starting from what main compiled (savannah/release/warm.sh).
       CARGO_INCREMENTAL: ${{ (github.ref_type == 'tag' || inputs.dry_run) && '0' || '1' }}
       SAVANNAH_PROFILE: ${{ !(github.ref_type == 'tag' || inputs.dry_run) && (startsWith(matrix.platform, 'macos') && 'dev-fast' || 'ci-package') || '' }}
-      SEED: ${{ !(github.ref_type == 'tag' || inputs.dry_run) && (github.ref == 'refs/heads/main' || inputs.seed) && 'yes' || '' }}
+      KEEP_WARM: ${{ !(github.ref_type == 'tag' || inputs.dry_run) && (github.ref == 'refs/heads/main' || inputs.seed) && 'yes' || '' }}
       SCCACHE_DIR: ${{ github.workspace }}/build/sccache
       SCCACHE_CACHE_SIZE: 1500M
       # Or it stops after ten quiet minutes, and its count with it.
@@ -246,7 +246,7 @@ jobs:
         id: app
         shell: bash
         # What the next runs start from has to be compiled, also when an earlier run has the app.
-        env: { GH_TOKEN: "${{ github.token }}", KEPT_ANEW: "${{ env.SEED }}" }
+        env: { GH_TOKEN: "${{ github.token }}", KEPT_ANEW: "${{ env.KEEP_WARM }}" }
         run: |
           savannah/release/kept.sh get app
           # Every file of Ardia's, in one line, and the rest to compare with another run's.
@@ -275,7 +275,7 @@ jobs:
           key: warm-1-${{ matrix.platform }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'version.env') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             warm-1-${{ matrix.platform }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'version.env') }}-
-            ${{ env.SEED && 'nothing-else' || format('warm-1-{0}-', matrix.platform) }}
+            ${{ env.KEEP_WARM && 'nothing-else' || format('warm-1-{0}-', matrix.platform) }}
       - if: ${{ !env.SIGN && !steps.app.outputs.found }}
         name: Compile only what differs from that
         shell: bash
@@ -351,13 +351,13 @@ jobs:
           # ./savannah.sh try opens these.
           retention-days: ${{ github.event_name == 'schedule' && 1 || 30 }}
       # Not after a failure: half a build says it is newer than it is.
-      - if: ${{ env.SEED && steps.warm.outputs.cache-primary-key }}
+      - if: ${{ env.KEEP_WARM && steps.warm.outputs.cache-primary-key }}
         name: Note what this was compiled from
         shell: bash
         run: |
           savannah/release/warm.sh note
           du -sh build/tree/target/* | sort -h | tail -5
-      - if: ${{ env.SEED && steps.warm.outputs.cache-primary-key }}
+      - if: ${{ env.KEEP_WARM && steps.warm.outputs.cache-primary-key }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: *warm

@@ -79,3 +79,7 @@ test("only these jobs may write, and only this", () => {
   assert.deepEqual(may, ["provenance attestations: write", "provenance id-token: write", "release contents: write", "quiet actions: write"]);
   assert.doesNotMatch(lines.join("\n"), /write-all/);
 });
+
+test("no variable of the workflow is one that Ardia's own tests read", () => {
+  for (const line of lines) assert.doesNotMatch(line, /^\s+(SEED|ITERATIONS): /);
+});
