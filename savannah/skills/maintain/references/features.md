@@ -24,7 +24,7 @@ noted. If this list and the folders disagree, the folders are right: fix the lis
 | AI terminal | `../terminal.rs`, `../terminal_drawn.rs`, `terminal.rs`, `terminal.swift`, `terminal/` | `80-terminal` | `terminal`, `terminalWidth`, `terminalAgents`, `terminalNeverAsks` |
 | Windows: the window's buttons, out of sight | `caption.rs` | `97-caption-buttons`, `98-caption-reveal` | none |
 | Windows: the sidebar on the right | `right.rs`, `../right_width.rs` | `98-right-sidebar` | Ardia's: Sidebar on Right |
-| Windows: the page's round corners | none | `98-round-page` | Ardia's: Page frame |
+| Windows: the page's round corners | `src/ui/round_page.rs` | `98-round-page` | Ardia's: Page frame |
 | Windows: the shadow of the tab you are on | `tab_shadow.rs` | `98-tab-shadow` | Ardia's: the selected tab's glow |
 | Spoof Mode | none | uses `45` and `50` | `spoof` |
 | Type Clipboard | none | none | `typing.speed` |
@@ -62,6 +62,8 @@ same for Linux. Keep those. Type Clipboard's keys for each system are in the plu
 - **AI terminal**: the programs in `savannah/terminal/` (Swift for the Mac, `program/` for Linux and Windows), their
   build lines in both `cmd_build`s, `release/windows.ps1` and the workflow, and `src/terminal.tsx`. On Windows its
   agents can't see or use the browser until Ardia has a command there (`command` in `program/src/windows.rs`).
+- **The page on Windows** is a window of the engine's over Ardia's own, not a part of Ardia's picture. Anything of
+  ours that is drawn over it needs a `page_hole`, and nothing done in GPUI's renderer changes how it looks.
 - **The window's buttons on Windows**: `98-round-page` also calls into `caption.rs`, for how round. The page must
   never be made smaller when the card goes down (`rested`), or every page is laid out anew each time.
 - **Spoof Mode**: `src/spoof.ts` and its start in `src/main.ts`, `ext/` and its registration in

@@ -11,7 +11,7 @@ import { createInterface } from "node:readline";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { connectFirst, controlEndpoints } from "../../scripts/verify-packaged-features.mjs";
-import { difference, picture } from "./picture.mjs";
+import { color, difference, picture } from "./picture.mjs";
 
 const windows = process.platform === "win32";
 const [launcher, home, out] = process.argv.slice(2).map((path) => resolve(path));
@@ -285,7 +285,7 @@ if (windows) await check("Type Clipboard types with its own keys", async () => {
 async function clickField() {
   await ask("activate_tab", { tab });
   await sleep(500);
-  await machine.click("900", "300");
+  await machine.click("900", "240");
   await sleep(500);
 }
 await check("the page's menu has Reload Every", async () => {
@@ -299,26 +299,48 @@ await check("the page's menu has Reload Every", async () => {
   assert.ok(changed > 5000, `no menu: only ${changed} pixels changed`);
 });
 
+// Where the window opens on the screen of GitHub's machine, which is 1440 by 900.
+const WINDOW = { left: 80, top: 13, right: 1360 };
+const at = (x, y) => [String(x), String(WINDOW.top + y)];
+if (windows) await check("the page's corners are round, and the frame around it is seen through them", async () => {
+  await machine.move("900", "400");
+  await sleep(1000);
+  const seen = await shoot("window-rested");
+  const middle = seen.width >> 1;
+  // Below its picture the page has one colour.
+  const [row, inside] = [600, color(seen, middle, 600)];
+  const same = (x, y) => color(seen, x, y).every((part, index) => Math.abs(part - inside[index]) < 5);
+  let [left, right, foot] = [middle, middle, row];
+  while (same(left - 1, row)) left--;
+  while (same(right + 1, row)) right++;
+  while (same(middle, foot + 1)) foot++;
+  assert.ok(left > WINDOW.left + 150 && right < WINDOW.right && foot > row + 100, `the page is from ${left} to ${right} and down to ${foot}`);
+  for (const [edge, inward] of [[left, 1], [right, -1]]) {
+    assert.ok(!same(edge, foot) && !same(edge + inward, foot - 1), `square at ${edge}, ${foot}`);
+    assert.ok(same(edge + 5 * inward, foot - 5) && same(edge + 12 * inward, foot), `cut too far at ${edge}, ${foot}`);
+  }
+  return `at ${left} and ${right}, ${foot}`;
+});
 if (windows) await check("the window's buttons come at its top edge, over a page that stays still, and leave again", async () => {
   await machine.move("900", "400");
   await sleep(1000);
   const page = await shoot("window-rested");
   // One step at a time, as a hand does it: the edge is only a few pixels high.
-  for (const y of ["60", "20", "4"]) {
-    await machine.move("900", y);
+  for (const y of [70, 30, 4]) {
+    await machine.move(...at(900, y));
     await sleep(60);
   }
   const buttons = await shoot("window-buttons");
-  const came = difference(page, buttons, { bottom: 40 });
-  const moved = difference(page, buttons, { top: 60 });
-  await machine.move(String(page.width - 20), "14");
+  const came = difference(page, buttons, { bottom: WINDOW.top + 34 });
+  const moved = difference(page, buttons, { top: WINDOW.top + 50 });
+  await machine.move(...at(WINDOW.right - 20, 14));
   const close = await shoot("window-buttons-close");
   await machine.move("900", "400");
   await sleep(1000);
   const left = difference(page, await shoot("window-buttons-gone"));
   assert.ok(came > 1500, `no buttons: only ${came} pixels changed`);
   assert.ok(moved < 200, `the page moved: ${moved} pixels changed`);
-  assert.ok(difference(buttons, close, { bottom: 40 }) > 1000, "the close button is not red under the pointer");
+  assert.ok(difference(buttons, close, { bottom: WINDOW.top + 34 }) > 1000, "the close button is not red under the pointer");
   assert.ok(left < 200, `they stayed: ${left} pixels differ`);
   return `${came} pixels changed`;
 });
@@ -328,21 +350,22 @@ if (windows) await check("a sidebar on the right has the window's buttons in its
   await sleep(1500);
   const right = await shoot("window-right");
   assert.ok(difference(left, right) > 100_000, "the sidebar did not change sides");
-  await machine.click("1287", "24");
+  await machine.click(...at(WINDOW.right - 280 + 127, 24));
   const menu = difference(right, await shoot("window-right-menu"));
   await machine.escape();
   await command("toggleSidebar");
   await machine.move("900", "400");
   await sleep(1000);
-  await shoot("window-right-hidden");
-  await machine.move("1439", "450");
+  const hidden = await shoot("window-right-hidden");
+  await machine.move(...at(WINDOW.right - 1, 440));
   await sleep(800);
-  await shoot("window-right-floating");
+  const floating = difference(hidden, await shoot("window-right-floating"));
   await machine.move("900", "400");
   await command("toggleSidebar");
   await ask("settings.set", { values: { sidebarSide: "left" } });
   await sleep(1500);
   assert.ok(menu > 3000, `no menu: only ${menu} pixels changed`);
+  assert.ok(floating > 50_000, `no sidebar at the edge: only ${floating} pixels changed`);
   return `${menu} pixels of menu`;
 });
 await check("the settings show in the window", async () => {

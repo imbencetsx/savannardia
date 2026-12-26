@@ -14,6 +14,7 @@ pub mod panel;
 pub mod pop;
 pub mod popup;
 pub mod right;
+pub mod round_page;
 pub mod share;
 pub mod tab_shadow;
 pub mod terminal;

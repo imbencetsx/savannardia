@@ -18,6 +18,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, Window, WindowControlArea, canvas, div, prelude::*,
 };
 
+use crate::content::web_slot::page_hole;
 use crate::msg::Msg;
 use crate::primitives::a11y::Accessible;
 use crate::scale::{logical_point, px};
@@ -153,23 +154,27 @@ fn moved(card: Rect, down: f32) -> Rect {
 
 /// The layout with the card up, which is what the page keeps the size of.
 pub fn rested(layout: &ChromeLayout) -> ChromeLayout {
-    ChromeLayout { card: moved(layout.card, -DROP.get()), ..*layout }
+    ChromeLayout { card: moved(layout.card, -dropped()), ..*layout }
 }
 
-/// The page, cut off where the card begins.
+/// How far that is, in the window that is being drawn.
+pub fn dropped() -> f32 {
+    DROP.get()
+}
+
+/// The page, cut off where the card begins, also where it is a window of its own.
 pub fn below(page: impl IntoElement, layout: &ChromeLayout) -> AnyElement {
-    if DROP.get() <= 0.0 {
+    let drop = dropped();
+    if drop <= 0.0 {
         return page.into_any_element();
     }
-    let top = layout.page().y;
+    let seen = layout.page();
+    let round = if layout.toolbar > 0.0 { 0.0 } else { layout.frame.radius };
+    let covered = Rect { y: seen.y - drop, h: drop, ..seen };
     div()
-        .overflow_hidden()
-        .window_slice(
-            Rect::new(0.0, top, layout.width, (layout.height - top).max(0.0)),
-            layout.width,
-            layout.height,
-            page,
-        )
+        .place_at(Rect::new(0.0, 0.0, layout.width, layout.height))
+        .child(div().overflow_hidden().rounded_t(px(round)).window_slice(seen, layout.width, layout.height, page))
+        .child(div().place_at(covered).child(page_hole(0.0)))
         .into_any_element()
 }
 
@@ -243,10 +248,11 @@ pub fn bar(c: &Chrome, shown: Vec<Control>) -> Vec<AnyElement> {
             .place_at(Rect::new(top.left, 0.0, top.right - top.left, top.edge))
             .occlude()
             .window_control_area(WindowControlArea::Drag)
+            .when(top.edge > layout.unreserved_card.y, |edge| edge.child(page_hole(0.0)))
             .into_any_element(),
     );
     if share > 0.0 && top.right > top.left {
-        let row = Rect::new(top.left, 0.0, top.right - top.left, layout.unreserved_card.y + DROP.get());
+        let row = Rect::new(top.left, 0.0, top.right - top.left, layout.unreserved_card.y + dropped());
         out.push(
             div()
                 .id("caption-bar")
