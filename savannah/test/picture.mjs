@@ -33,11 +33,18 @@ export function picture(png) {
   return { width, height, channels, pixels };
 }
 
-/** How many pixels differ by more than a shade. */
-export function difference(one, other) {
+export function color({ width, channels, pixels }, x, y) {
+  const at = (y * width + x) * channels;
+  return [...pixels.subarray(at, at + 3)];
+}
+
+/** How many pixels differ by more than a shade, in the rows from `top` to `bottom`. */
+export function difference(one, other, { top = 0, bottom = one.height } = {}) {
   if (one.width !== other.width || one.height !== other.height) return one.width * one.height;
   let count = 0;
-  for (let at = 0, to = 0; at < one.pixels.length; at += one.channels, to += other.channels)
+  for (let pixel = top * one.width; pixel < bottom * one.width; pixel++) {
+    const [at, to] = [pixel * one.channels, pixel * other.channels];
     if ([0, 1, 2].some((part) => Math.abs(one.pixels[at + part] - other.pixels[to + part]) > 4)) count++;
+  }
   return count;
 }

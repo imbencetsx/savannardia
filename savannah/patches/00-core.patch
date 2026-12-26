@@ -1,10 +1,10 @@
 Where savannah/src joins Ardia: one module in each of three crates, and its start.
 
 diff --git a/crates/ardia-app/src/boot.rs b/crates/ardia-app/src/boot.rs
-index 27111809a5b1f42a633545179047293dc37f7f71..d04b7bf53862061a5278f99564e64cc4b4f00be6 100644
+index 05048e7ebdbc672224db2eeb1224334a8d272331..6e705a6fc19503497925e625cdcb63c5cd2817df 100644
 --- a/crates/ardia-app/src/boot.rs
 +++ b/crates/ardia-app/src/boot.rs
-@@ -136,7 +136,11 @@ impl OwnerWrites {
+@@ -140,7 +140,11 @@ impl OwnerWrites {
      }
  }
  

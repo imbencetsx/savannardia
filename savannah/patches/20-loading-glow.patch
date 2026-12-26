@@ -15,10 +15,10 @@ index 21455aa3785a87d01d1b2597d670970ff2bfc81b..f412e7196cd29ebaab6483a2e4b4dedf
                  frame,
                  field.color,
 diff --git a/crates/ardia-ui/src/content/toolbar.rs b/crates/ardia-ui/src/content/toolbar.rs
-index 2cab57f41dad03459dde3a6f7656b9ef077b1575..838e20b6e24751c4cac530f3efe47754e606562d 100644
+index ebab679a0e8dd90070dcea08f876bfa91208317d..34872e2e17711032b7920e25edbdaf503eeb3769 100644
 --- a/crates/ardia-ui/src/content/toolbar.rs
 +++ b/crates/ardia-ui/src/content/toolbar.rs
-@@ -1357,7 +1357,7 @@ pub fn field_load_color(c: &Chrome) -> Hsla {
+@@ -1360,7 +1360,7 @@ pub fn field_load_color(c: &Chrome) -> Hsla {
      if c.look.theme.custom.is_some()
          && let Some(color) = c.look.theme.power_up_color
      {

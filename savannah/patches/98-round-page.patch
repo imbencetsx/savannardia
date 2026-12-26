@@ -1,0 +1,57 @@
+On Windows the page has round corners. It is a window of the engine's over Ardia's there, so they are cut out of it, and that window keeps its size when the card goes down.
+
+diff --git a/crates/ardia-ui/src/content/web_slot.rs b/crates/ardia-ui/src/content/web_slot.rs
+index 7136a3d149b7864442303626e67eba0118ae628d..ebac0b487543a0d4e36143156397bfad2fbd43e3 100644
+--- a/crates/ardia-ui/src/content/web_slot.rs
++++ b/crates/ardia-ui/src/content/web_slot.rs
+@@ -79,7 +79,7 @@ impl PageSlots {
+         let tab = tab.clone();
+         canvas(
+             move |bounds, window, _| {
+-                let bounds = window.visible_native_view_bounds(bounds);
++                let bounds = crate::savannah::round_page::whole(bounds, window.visible_native_view_bounds(bounds));
+                 if let Some(frame) = device_frame(bounds, window.scale_factor()) {
+                     measured.borrow_mut().frames.push((tab, frame));
+                 }
+@@ -199,7 +199,7 @@ pub fn page_hole(radius: f32) -> impl IntoElement {
+     .inset_0()
+ }
+ 
+-fn record_drawn_hole(
++pub(crate) fn record_drawn_hole(
+     window: &mut Window,
+     bounds: Bounds<Pixels>,
+     radius: f32,
+@@ -943,6 +943,7 @@ pub(crate) fn web_slot(
+                 .relative()
+                 .child(page)
+                 .child(slots.measure(&tab.id))
++                .children(crate::savannah::round_page::cut(corners))
+                 .into_any_element()
+         } else {
+             page
+diff --git a/crates/ardia-ui/src/window/browser_window.rs b/crates/ardia-ui/src/window/browser_window.rs
+index c98d58bc2a7a4b77d003ab13560cf509c3cee9a5..4ff2a7e2ae7e858b57efb0e4baa72735e8649caa 100644
+--- a/crates/ardia-ui/src/window/browser_window.rs
++++ b/crates/ardia-ui/src/window/browser_window.rs
+@@ -6510,6 +6510,7 @@ impl BrowserWindowView {
+                         .relative()
+                         .child(live)
+                         .child(slots.measure(&tab.id))
++                        .children(crate::savannah::round_page::cut(peek_corners))
+                         .into_any_element()
+                 } else {
+                     live
+diff --git a/crates/ardia-ui/src/window/layout.rs b/crates/ardia-ui/src/window/layout.rs
+index a6b5b70946c7dc78b0f077c283c4180571564753..0fb07fc1c499eb95ddfca3b81046747a6838a1cc 100644
+--- a/crates/ardia-ui/src/window/layout.rs
++++ b/crates/ardia-ui/src/window/layout.rs
+@@ -292,7 +292,7 @@ pub fn window_corner_in(measured: Option<crate::host::WindowCorner>) -> crate::h
+     let scale = crate::scale::current();
+     crate::host::WindowCorner {
+         current: corner.current / scale,
+-        windowed: corner.windowed / scale,
++        windowed: crate::savannah::caption::page_corner(corner.windowed) / scale,
+     }
+ }
+ 

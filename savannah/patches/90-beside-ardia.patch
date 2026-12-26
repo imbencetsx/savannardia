@@ -1,6 +1,7 @@
 On Linux, a data folder, window names and a login entry of its own, so it can be there beside an Ardia.
 
 diff --git a/crates/ardia-app/src/cli/folders.rs b/crates/ardia-app/src/cli/folders.rs
+index 1e3063653a3dd08303b4652c5c0c5d5e10ca08bc..2c0cb1746ebaea4d6a6e8cabb2b7dc346dbfa598 100644
 --- a/crates/ardia-app/src/cli/folders.rs
 +++ b/crates/ardia-app/src/cli/folders.rs
 @@ -1,6 +1,6 @@
@@ -11,7 +12,7 @@ diff --git a/crates/ardia-app/src/cli/folders.rs b/crates/ardia-app/src/cli/fold
  
  pub fn resolved_folder(path: &Path) -> PathBuf {
      if let Ok(real) = std::fs::canonicalize(path) {
-@@ -71,16 +71,9 @@
+@@ -71,16 +71,9 @@ pub struct EngineFolderChoice<'a> {
  }
  
  pub fn kept_engine_dir_for(
@@ -59,10 +60,10 @@ index 799999282d01c93a42820cb70c6daa44ac709208..a86b2b55b13476a1d0e57ea12112c2d1
  
      fn linux_autostart_entry(exe: &Path) -> Option<String> {
 diff --git a/crates/ardia-ui/src/window/mod.rs b/crates/ardia-ui/src/window/mod.rs
-index e367695ed845f68224a4229e63a5722440d492ea..421cbbcb50d0b3b5920b0091eaef471db45dbf85 100644
+index 38267739d71f1608e8ba62d0b37754b7046bd778..7b1abf63e56b78b8128367c03be050afe4dfd6cb 100644
 --- a/crates/ardia-ui/src/window/mod.rs
 +++ b/crates/ardia-ui/src/window/mod.rs
-@@ -134,7 +134,7 @@ impl WindowClass {
+@@ -135,7 +135,7 @@ impl WindowClass {
      pub fn app_id_in(self, flatpak_id: Option<&str>) -> String {
          match (self, sandbox_app_id(flatpak_id)) {
              (WindowClass::Main, Some(id)) => id.to_owned(),

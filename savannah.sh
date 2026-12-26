@@ -360,6 +360,9 @@ icon_into() {
   for helper in "$engine"/Versions/Current/Helpers/*"Alerts).app"; do
     [[ -d "$helper" ]] || continue
     cp savannah/icons/AppIcon.icns "$helper/Contents/Resources/app.icns"
+    # Activity Monitor shows this one, which Ardia names after itself.
+    plutil -replace CFBundleName -string "$app_name" "$helper/Contents/Info.plist"
+    plutil -replace CFBundleDisplayName -string "$app_name" "$helper/Contents/Info.plist"
     [[ ! -f "$to/Resources/Assets.car" ]] || cp "$to/Resources/Assets.car" "$helper/Contents/Resources/"
     codesign --force --sign - --preserve-metadata=identifier,entitlements,flags "$helper" 2>/dev/null
   done

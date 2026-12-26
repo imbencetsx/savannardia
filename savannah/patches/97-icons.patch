@@ -364,7 +364,7 @@ index 5f7807861cf973d40be13bfee91eab623d9109c3..f5e5f96a61df2c4aaf9da823ea5187c6
              assert!(dock_png.starts_with(b"\x89PNG"));
          }
 diff --git a/crates/ardia-state/src/settings.rs b/crates/ardia-state/src/settings.rs
-index c81441a39f385c62e371325938e825fac04bd784..721e4c36fbede6fcc5d685066c3d7b63c6936459 100644
+index 09933117662fbd1d3c3bd7340b60eb549c29addd..83da6ce0dec5dee9a3edee37c40de4f4ec470e88 100644
 --- a/crates/ardia-state/src/settings.rs
 +++ b/crates/ardia-state/src/settings.rs
 @@ -452,7 +452,7 @@ settings! {

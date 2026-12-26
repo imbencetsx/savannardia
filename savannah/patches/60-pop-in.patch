@@ -1,7 +1,7 @@
 The site panel, the downloads and the new tab bar pop in, as Savannah's do. A change inside an open panel stays still: animated, it blanks the panel for a frame.
 
 diff --git a/crates/ardia-app/swift/popovers/Popovers.swift b/crates/ardia-app/swift/popovers/Popovers.swift
-index dc5bf4357fec871d49d1354bd731704ec7a27f1b..2af931f6d5734dfbb821510e056b0e11c76667b2 100644
+index 625ff572324e4b5054d78bd32c888ea834e2fd18..b1c18cb357d06e7cfe3c0f9d8173e00d44979a3d 100644
 --- a/crates/ardia-app/swift/popovers/Popovers.swift
 +++ b/crates/ardia-app/swift/popovers/Popovers.swift
 @@ -10,6 +10,7 @@ private struct Header: Decodable {
@@ -12,7 +12,7 @@ index dc5bf4357fec871d49d1354bd731704ec7a27f1b..2af931f6d5734dfbb821510e056b0e11
  }
  
  private struct Envelope<Body: Decodable>: Decodable {
-@@ -67,7 +68,7 @@ final class PopoverHost: NSObject {
+@@ -68,7 +69,7 @@ final class PopoverHost: NSObject {
      kind = header.kind
      glass = PopoverContent.usesGlass(header.glass)
      let popover = NSPopover()
@@ -21,7 +21,7 @@ index dc5bf4357fec871d49d1354bd731704ec7a27f1b..2af931f6d5734dfbb821510e056b0e11
      popover.appearance = NSAppearance(named: header.dark ? .darkAqua : .aqua)
      popover.contentViewController = controller
      popover.delegate = self
-@@ -108,6 +109,8 @@ final class PopoverHost: NSObject {
+@@ -109,6 +110,8 @@ final class PopoverHost: NSObject {
        return
      }
      if let controller = makeController(header, data: data) {
@@ -30,7 +30,7 @@ index dc5bf4357fec871d49d1354bd731704ec7a27f1b..2af931f6d5734dfbb821510e056b0e11
        glass = PopoverContent.usesGlass(header.glass)
        Self.extend(controller, by: popover.contentViewController?.view.safeAreaInsets ?? NSEdgeInsets())
        popover.contentViewController = controller
-@@ -222,9 +225,9 @@ final class PopoverHost: NSObject {
+@@ -223,9 +226,9 @@ final class PopoverHost: NSObject {
      ]
    }
  

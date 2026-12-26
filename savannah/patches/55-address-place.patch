@@ -1,7 +1,7 @@
-On a Mac the address starts out in the sidebar. On Windows and Linux it stays in the toolbar, as Ardia has it.
+On a Mac and on Windows the address starts out in the sidebar, which on Windows is wider for it. On Linux it stays in the toolbar, as Ardia has it.
 
 diff --git a/crates/ardia-state/src/settings.rs b/crates/ardia-state/src/settings.rs
-index 4f6199243dc7aa7950a8d13d1d10a377542851dc..61b42b76acd0c360e9131287e2a4133e29d57b73 100644
+index 4f6199243dc7aa7950a8d13d1d10a377542851dc..91c2ccfb4f40ac423554306d7685db8cd01884ba 100644
 --- a/crates/ardia-state/src/settings.rs
 +++ b/crates/ardia-state/src/settings.rs
 @@ -479,7 +479,7 @@ settings! {
@@ -9,7 +9,20 @@ index 4f6199243dc7aa7950a8d13d1d10a377542851dc..61b42b76acd0c360e9131287e2a4133e
      adaptive_dark_mode_sites: "adaptiveDarkModeSites" => IndexMap<String, bool> = IndexMap::new(), any, true;
      page_scroll_bars: "pageScrollBars" => PageScrollBars = PageScrollBars::Thin, any, true;
 -    address_bar: "addressBar" => AddressBar = AddressBar::Toolbar, any, true;
-+    address_bar: "addressBar" => AddressBar = if cfg!(all(target_os = "macos", not(test))) { AddressBar::Sidebar } else { AddressBar::Toolbar }, any, true;
++    address_bar: "addressBar" => AddressBar = if cfg!(all(any(target_os = "macos", target_os = "windows"), not(test))) { AddressBar::Sidebar } else { AddressBar::Toolbar }, any, true;
      compact_toolbar: "compactToolbar" => bool = false, any, true;
      address_bar_buttons: "addressBarButtons" => AddressBarButtons = AddressBarButtons::Hover, any, true;
      address_bar_action: "addressBarAction" => AddressBarAction = AddressBarAction::CopyLink, any, true;
+diff --git a/crates/ardia-theme/src/layout.rs b/crates/ardia-theme/src/layout.rs
+index b6682226a55a596ddda4623f9bd0be6116bace6b..180214cb4be454e7d500aef60e62e62030535a60 100644
+--- a/crates/ardia-theme/src/layout.rs
++++ b/crates/ardia-theme/src/layout.rs
+@@ -10,7 +10,7 @@ pub const MIN_PEEK_GAP: f32 = 1.0;
+ pub const PEEK_EDGE_STRIP: f32 = 3.0;
+ pub const TAB_DRAG_EDGE_STRIP: f32 = 8.0;
+ pub const PEEK_HOLD_SLACK: f32 = 40.0;
+-pub const DEFAULT_SIDEBAR_WIDTH: f32 = 190.0;
++pub const DEFAULT_SIDEBAR_WIDTH: f32 = if cfg!(all(target_os = "windows", not(test))) { 216.0 } else { 190.0 };
+ pub const SIDEBAR_MIN_WIDTH: f32 = 160.0;
+ pub const SIDEBAR_MAX_WIDTH: f32 = 400.0;
+ pub const MIN_WINDOW_WIDTH: f32 = 500.0;
