@@ -17,7 +17,7 @@ timed tab reloads. The changes live in [savannah](../savannah/).
 
 Experimental means usable, but not ready to be your everyday browser yet.
 
-[Check the workflow](https://github.com/imbencetsx/savannardia/actions/workflows/savannah.yml) and [verify both installers](../savannah/release/README.md) before installing.
+[Check the workflow](https://github.com/eefochu/savannardia/actions/workflows/savannah.yml) and [verify both installers](../savannah/release/README.md) before installing.
 Windows candidates are unsigned. The fork has no automatic updater.
 
 **Agent permissions**. The optional AI terminal starts agents with **Never ask** enabled by default. They can act in logged-in tabs and browser tools may save files outside the agent folder. Turn this off in Settings → Automations before using untrusted sites. Restart existing agents to apply the change.

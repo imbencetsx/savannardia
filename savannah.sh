@@ -16,7 +16,7 @@
 #   ./savannah.sh compile         only see whether it all still compiles (what CI does)
 #   ./savannah.sh quick           the laws, the plugin and the settings, in seconds, whoever else is building
 #   ./savannah.sh test [--rust]   the plugin's and the tool's own tests (--rust: our Rust's too)
-#   ./savannah.sh mac             everything that is checked on a Mac, here: GitHub only does it for a release
+#   ./savannah.sh mac             everything that is checked on a Mac, here and optimized: GitHub only does that for a release
 #   ./savannah.sh release         is this commit ready to be a release, and what would happen (--yes: start it)
 #
 #   ./savannah.sh tree            write the patched sources to build/tree, to edit there

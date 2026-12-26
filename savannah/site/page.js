@@ -281,7 +281,7 @@ for (const b of $$('[data-from]')) b.onclick = async () => {
 };
 
 /* A published release turns the buttons into downloads. Until then the newest test build is used. */
-const api = 'https://api.github.com/repos/imbencetsx/savannardia/';
+const api = 'https://api.github.com/repos/eefochu/savannardia/';
 const load = (path) => fetch(api + path).then((r) => (r.ok ? r.json() : Promise.reject(r.status)));
 const releases = async () => {
   const files = (await load('releases?per_page=5')).filter((r) => !r.draft).flatMap((r) => r.assets);
@@ -293,7 +293,7 @@ const releases = async () => {
   }
   if (!$('[data-run]')) return $('[data-tests]').hidden = true;
   const found = (await load('actions/artifacts?per_page=100')).artifacts.find((f) => !f.expired && /^savannardia-[0-9a-f]{40}$/.test(f.name));
-  if (found) for (const a of $$('[data-run]')) a.href = `https://github.com/imbencetsx/savannardia/actions/runs/${found.workflow_run.id}`;
+  if (found) for (const a of $$('[data-run]')) a.href = `https://github.com/eefochu/savannardia/actions/runs/${found.workflow_run.id}`;
 };
 if ($('[data-file]')) releases().catch(() => {});
 

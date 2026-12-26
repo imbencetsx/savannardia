@@ -52,7 +52,7 @@ Depends: {", ".join(ardia.deb_depends(ours / "lib/ardia"))}
 Recommends: {", ".join(ardia.DEB_RECOMMENDS)}
 Section: web
 Priority: optional
-Homepage: https://github.com/imbencetsx/savannardia
+Homepage: https://github.com/eefochu/savannardia
 Description: Ardia, a web browser on Chromium, with Savannah's changes
  It goes beside an installed Ardia and keeps its own profile in
  ~/.local/share/savannardia, which stays when the package is removed.

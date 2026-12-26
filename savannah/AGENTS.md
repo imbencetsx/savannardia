@@ -7,7 +7,7 @@ matrix) is for its contributors. Skip it here.
 
 ## Pull requests
 
-Use a topic branch and open a pull request against `imbencetsx/savannardia` on `main`.
+Use a topic branch and open a pull request against `eefochu/savannardia` on `main`.
 Check the target before publishing. `origin` is our fork and `upstream` is Ardia.
 Keep unrelated local commits out of the PR. Include the checks you ran and link the PR
 in your reply. Leave merging to the user unless they ask you to merge.
@@ -54,7 +54,7 @@ plugin writes it. Unknown keys are kept by both.
   and the settings, in about 8 s, and it doesn't wait for another agent's build. Then, for our other Rust,
   `./savannah.sh compile` and `test --rust`, which take their turn. Only to look at it: `build --fast`. The full `build` runs once, at
   the end, for something that will be installed. All the tests still run before a PR,
-  the Mac's by `./savannah.sh mac` on the commit you push: GitHub builds Windows and Linux only, and the Mac for a release.
+  the Mac's by `./savannah.sh mac` on the commit you push: GitHub checks a quick build of all three on every push, and the optimized one only for a release.
 - **Never sleep or poll for a build.** Run it in the background and act when it exits, or wait on its own PID.
   Searching the process list for its name finds the search too. For GitHub, watch the PR instead of asking again.
 - **After two failed guesses, stop building.** Get a trace, a log or a failing test that shows the cause first.
