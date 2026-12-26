@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # Which systems a push has to be built and tested on, as platforms=[...] and windows=yes for the workflow.
+# macos is the app and the tests of our Rust on one Mac; with RELEASE set the app alone, and macos-tests the tests.
 # Reads the changed files, one a line. No list, or any file it doesn't know to belong to one system alone, is all of them.
 set -euo pipefail
 all=windows,linux,macos,macos-tests
 files=$(cat)
 answer() {
-  local each list=
-  for each in ${1//,/ }; do
+  local each list='' all="$1"
+  # A free Mac is there at once, or only after 5 or 10 minutes. So a push waits for one, and a release, which compiles for longer, for two.
+  [[ -n "${RELEASE:-}" ]] || all=${all/macos,macos-tests/macos}
+  for each in ${all//,/ }; do
     if [[ "$each" == windows ]]; then echo windows=yes; else list="$list${list:+,}\"$each\""; fi
   done
   echo "platforms=[$list]"

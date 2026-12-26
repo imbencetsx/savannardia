@@ -1,12 +1,44 @@
 #!/usr/bin/env bash
 # On GitHub's machines: what cargo made of main, kept so that a push only compiles what it changed.
-#   warm.sh use    after the cache is there: have cargo see which files differ from the ones it was made of
-#   warm.sh note   before it is saved, and only after a build that worked: write down which files those are
+#   warm.sh use         put what ahead.sh fetched in its place, and have cargo see which files differ from the ones it was made of
+#   warm.sh note        only after a build that worked: write down which files those are
+#   warm.sh pack FILE   all of it in one file, for the runs after this one
 # Cargo goes by a file's date, and a checkout dates every file now. So all of them are dated long ago, but for the
 # ones whose contents differ.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 list=build/tree/target/savannah-sources
+at_home=(.cargo/registry/index .cargo/registry/cache .cargo/git Library/Caches/ardia-engines)
+here=(build/tree/target build/tree/apps/browser/build-ardiacore/prebuilt-linux-x86_64)
+
+if [[ "$1" == pack ]]; then
+  tar=tar
+  [[ $RUNNER_OS != macOS ]] || tar=gtar
+  there() { local each; for each in "${@:2}"; do [[ ! -e "$1/$each" ]] || echo "$each"; done; }
+  # Dates to the last digit: cargo goes by them.
+  # shellcheck disable=SC2046
+  $tar --posix -cf - -C "$HOME" $(there "$HOME" "${at_home[@]}") -C "$PWD" $(there . build/ghostty/library-* "${here[@]}") | zstd -q -T0 -3 -f -o "$2"
+  ls -lh "$2"
+  exit
+fi
+
+# What ahead.sh fetches. Without it, or with half of it, all is compiled.
+ahead="${RUNNER_TEMP:-/nowhere}/ahead"
+if [[ "$1" == use && -f "$ahead/warm.log" ]]; then
+  for _ in {1..1200}; do [[ ! -f "$ahead/warm.done" ]] || break; sleep 0.5; done
+  cat "$ahead/warm.log"
+  if [[ "$(cat "$ahead/warm.done" 2>/dev/null)" == 0 ]]; then
+    place() {
+      [[ -e "$ahead/files/$1" ]] || return 0
+      rm -rf "${2:?}/$1"
+      mkdir -p "$(dirname "$2/$1")"
+      mv "$ahead/files/$1" "$2/$1"
+    }
+    for each in "${at_home[@]}"; do place "$each" "$HOME"; done
+    for each in $(cd "$ahead/files" && ls -d build/ghostty/library-* "${here[@]}" 2>/dev/null || true); do place "$each" .; done
+  fi
+fi
+
 now=$(mktemp)
 trap 'rm -f "$now" "$now".*' EXIT
 # Each file as HASH<tab>PATH from here. savannah/ in the tree is a link to ours.

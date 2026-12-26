@@ -12,6 +12,12 @@ Check the target before publishing. `origin` is our fork and `upstream` is Ardia
 Keep unrelated local commits out of the PR. Include the checks you ran and link the PR
 in your reply. Leave merging to the user unless they ask you to merge.
 
+Write the description, also when you update one, in short factual paragraphs under these headings:
+`Closes #N` first if there is an issue. **Problem**: what is wrong now, and the PR or run it comes from.
+**Change**: what this does and what stays as it was, with a small table if there are values to list.
+**Verification**: what was checked and the evidence for it, such as run numbers. End with
+`Not run:` and what was not tested.
+
 ## Where a change goes, first that fits
 
 1. **The plugin**, `savannah/plugin/savannah/`: page behaviour, shortcuts, settings, any of Ardia's

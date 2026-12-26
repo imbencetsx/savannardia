@@ -30,6 +30,8 @@ Copy-Item "$root/savannah" savannah -Recurse
 $release = Get-Content version.env -Raw | ConvertFrom-StringData
 $env:ARDIA_RELEASE_VERSION = $release.ARDIA_VERSION
 if (!$env:CARGO_INCREMENTAL) { $env:CARGO_INCREMENTAL = '0' }
+# Meanwhile, since most of it waits for the network.
+$engine = Start-ThreadJob { & "$using:root/build/tree/scripts/windows/fetch-engine.ps1" -Cpu x64 -Out "$using:work/engine" }
 # A push only checks the app, and compiles it in a fraction of the time. A release leaves this empty.
 $cargoProfile = if ($env:SAVANNAH_PROFILE) { $env:SAVANNAH_PROFILE } else { 'release' }
 $dll = "$root/build/kept/ardia_app_host.dll"
@@ -40,7 +42,7 @@ if (Test-Path $dll) { 'With the app an earlier run compiled from the same files'
     & "$env:ProgramFiles/Git/bin/bash.exe" ../../savannah/release/kept.sh keep "build/tree/$dll" "build/tree/$($dll -replace 'dll$', 'd')"
     if ($LASTEXITCODE) { throw 'Could not keep the app for the next run' }
 }
-& ./scripts/windows/fetch-engine.ps1 -Cpu x64 -Out "$work/engine"
+Receive-Job $engine -Wait -AutoRemoveJob
 rustc -O --edition=2024 --target x86_64-pc-windows-msvc "$root/savannah/windows/launch.rs" -o "$work/Savannardia.exe"
 if ($LASTEXITCODE) { throw 'Windows launcher compilation failed' }
 $lists = "$root/build/kept-blocker"

@@ -350,6 +350,25 @@ part_sync_laws() {
   refuses "no release at all is said" "no release" sync
 }
 
+# As GitHub makes the tree.
+part_at_once() {
+  start
+  works "a tree without patches can be made at once" tree
+  swap "$ours/build/tree/src/bar.rs" '^line 10$' 'line 10 glow'
+  tool save 10-glow
+  swap "$ours/build/tree/src/bar.rs" 'line 10 glow' 'line 10 glow more'
+  tool save 20-more
+  local one; one="$(git -C "$ours/build/tree" rev-parse 'HEAD^{tree}')"
+  rm "$ours/build/tree.key"
+  export SAVANNAH_AT_ONCE=yes
+  works "all patches at once" tree
+  is "in one commit" "$(git -C "$ours/build/tree" log --format=%s | wc -l | tr -d ' ')" 1
+  is "give the same files" "$(git -C "$ours/build/tree" rev-parse 'HEAD^{tree}')" "$one"
+  works "and check agrees" check
+  swap "$ours/savannah/patches/20-more.patch" '^-line 10 glow$' '-line 10 other'
+  refuses "one that doesn't apply is named here too" "BROKEN  20-more" tree
+}
+
 part_tree_names() {
   start_patched
   tool tree

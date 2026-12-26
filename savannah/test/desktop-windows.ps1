@@ -1,7 +1,7 @@
 # On a Windows test machine that is thrown away afterwards: installs SETUP where it goes by itself, drives the
 # browser in a visible window (desktop.mjs), then upgrades it while it is open and takes it out.
-#   ./savannah/test/desktop-windows.ps1 SETUP OUT
-param([Parameter(Mandatory)][string]$Setup, [Parameter(Mandatory)][string]$Out)
+#   ./savannah/test/desktop-windows.ps1 SETUP OUT [-Part window|upgrade]   one of the two halves, for a machine each
+param([Parameter(Mandatory)][string]$Setup, [Parameter(Mandatory)][string]$Out, [ValidateSet('all', 'window', 'upgrade')][string]$Part = 'all')
 $ErrorActionPreference = 'Stop'
 $Setup = (Resolve-Path $Setup).Path
 $Out = (New-Item -ItemType Directory $Out -Force).FullName
@@ -66,8 +66,14 @@ New-Item -ItemType Directory $work -Force | Out-Null
 # The browser refuses a profile folder others can write to.
 $me = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 icacls $work /inheritance:r /grant:r "*${me}:(OI)(CI)F" '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
-node savannah/test/desktop.mjs "$app\Savannardia.exe" "$work" "$Out"
-if ($LASTEXITCODE) { $script:failed = $true }
+if ($Part -ne 'upgrade') {
+    node savannah/test/desktop.mjs "$app\Savannardia.exe" "$work" "$Out"
+    if ($LASTEXITCODE) { $script:failed = $true }
+}
+if ($Part -eq 'window') {
+    if ($script:failed) { throw 'Some checks failed (above)' }
+    exit
+}
 
 $env:LOCALAPPDATA, $local = $work, $env:LOCALAPPDATA
 Start-Process "$app\Savannardia.exe"

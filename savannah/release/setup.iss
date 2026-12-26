@@ -31,8 +31,8 @@ LZMAUseSeparateProcess=yes
 LZMANumBlockThreads=4
 SolidCompression=yes
 #else
-; To check, it is packed once and unpacked three times. Only a release has to be small.
-Compression=zip/1
+; To check, it is packed once and unpacked three times on machines beside each other. Only a release has to be small.
+Compression=none
 SolidCompression=no
 #endif
 DisableProgramGroupPage=yes
