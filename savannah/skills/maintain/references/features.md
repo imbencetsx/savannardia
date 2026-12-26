@@ -23,6 +23,7 @@ noted. If this list and the folders disagree, the folders are right: fix the lis
 | App icon, its choices and tint | `../icon.rs`, `../desktop_icon.rs`, art in `savannah/icons/` | `97-icons` | Ardia's: App Icon and its tint |
 | AI terminal | `../terminal.rs`, `../terminal_drawn.rs`, `terminal.rs`, `terminal.swift`, `terminal/` | `80-terminal` | `terminal`, `terminalWidth`, `terminalAgents`, `terminalNeverAsks` |
 | Windows: the window's buttons, out of sight | `caption.rs` | `97-caption-buttons`, `98-caption-reveal` | none |
+| Windows: the sidebar on the right | `right.rs`, `../right_width.rs` | `98-right-sidebar` | Ardia's: Sidebar on Right |
 | Windows: the page's round corners | none | `98-round-page` | Ardia's: Page frame |
 | Windows: the shadow of the tab you are on | `tab_shadow.rs` | `98-tab-shadow` | Ardia's: the selected tab's glow |
 | Spoof Mode | none | uses `45` and `50` | `spoof` |

@@ -1,7 +1,8 @@
 //! The window's buttons on Windows: as large as Windows' own, in its own corner, and out of sight until
 //! the pointer is at the window's top edge. Then the page's card goes down to make room for them. The page
 //! in it is covered from above and not made smaller, so nothing on it moves. With the tabs along the top
-//! they are always there, at the end of that row. The menu stays at the head of the sidebar.
+//! they are always there, at the end of that row, and so they are in a sidebar on the right (`right.rs`). The
+//! menu stays at the head of the sidebar.
 
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -34,7 +35,7 @@ use crate::window::place_at::PlaceAt;
 pub const ON: bool = cfg!(all(target_os = "windows", not(test)));
 
 /// A button of Windows' own, and its mark.
-const BUTTON: f32 = 46.0;
+pub const BUTTON: f32 = 46.0;
 const HEIGHT: f32 = 34.0;
 const MARK: f32 = 10.0;
 /// The sidebar's menu, and the buttons of a small window.
@@ -112,11 +113,18 @@ fn hides(layout: &ChromeLayout) -> bool {
         && layout.strip.is_none()
         && !layout.window_frame.full_screen
         && !layout.page_full_screen
+        && !(layout.trailing && layout.sidebar.is_some())
 }
 
 /// Before anything is placed on the card: takes it as far down as the buttons are out.
 pub fn lower(layout: &mut ChromeLayout, id: &WindowId, window: &Window) {
-    let share = if ON && hides(layout) { share(id, motion_clock::now(), window) } else { 0.0 };
+    let share = if ON && hides(layout) {
+        share(id, motion_clock::now(), window)
+    } else {
+        // Or they would be out again once the pointer has long gone.
+        BARS.with_borrow_mut(|bars| bars.remove(id));
+        0.0
+    };
     let drop = drop_at(layout.card.y, share);
     DROP.set(drop);
     layout.card = moved(layout.card, drop);
@@ -176,9 +184,10 @@ struct Top {
 impl Top {
     fn of(layout: &ChromeLayout) -> Top {
         let card = layout.unreserved_card;
-        let (left, right) = if layout.trailing { (card.x, card.right()) } else { (card.x, layout.width) };
+        let (left, right) = (card.x, layout.width);
         let (left, right) = match layout.peek {
-            Some(peek) if layout.trailing => (left, right.min(peek.x)),
+            // That one has them.
+            Some(_) if layout.trailing => (left, left),
             Some(peek) => (left.max(peek.right()), right),
             None => (left, right),
         };
@@ -186,7 +195,7 @@ impl Top {
     }
 
     fn holds(&self, [x, y]: [f32; 2], height: f32) -> bool {
-        (self.left..=self.right).contains(&x) && (0.0..height).contains(&y)
+        (self.left..self.right).contains(&x) && (0.0..height).contains(&y)
     }
 
     /// Whether the pointer there brings the buttons, and whether it keeps them.
@@ -214,20 +223,29 @@ pub fn bar(c: &Chrome, shown: Vec<Control>) -> Vec<AnyElement> {
     let width = BUTTON * shown.len() as f32;
     if layout.strip.is_some() {
         let corner = Rect::new(layout.width - width, 0.0, width, HEIGHT);
-        return vec![div().place_at(corner).children(buttons(c, shown, 0.0)).into_any_element()];
+        return vec![div().place_at(corner).children(buttons(c, shown, 0.0, HEIGHT, 0.0)).into_any_element()];
+    }
+    let mut out = Vec::new();
+    if let Some((place, share, round)) = super::right::buttons(layout) {
+        let row = div().place_at(place).opacity(share).children(buttons(c, shown.clone(), 0.0, place.h, round));
+        out.push(row.into_any_element());
     }
     if !hides(layout) {
-        return Vec::new();
+        return out;
     }
     let top = Top::of(layout);
     let share = with_bar(&c.window.id, |bar| bar.drawn);
-    let mut out = vec![watch(c.window.id.clone(), top)];
-    if layout.unreserved_card.y < EDGE {
-        // Or the page would have the pointer there.
-        let edge = Rect::new(top.left, 0.0, top.right - top.left, EDGE);
-        out.push(div().id("caption-edge").place_at(edge).occlude().into_any_element());
-    }
-    if share > 0.0 {
+    out.push(watch(c.window.id.clone(), top));
+    // Or the page would have the pointer there, or a hidden sidebar's edge in the corner.
+    out.push(
+        div()
+            .id("caption-edge")
+            .place_at(Rect::new(top.left, 0.0, top.right - top.left, top.edge))
+            .occlude()
+            .window_control_area(WindowControlArea::Drag)
+            .into_any_element(),
+    );
+    if share > 0.0 && top.right > top.left {
         let row = Rect::new(top.left, 0.0, top.right - top.left, layout.unreserved_card.y + DROP.get());
         out.push(
             div()
@@ -238,7 +256,7 @@ pub fn bar(c: &Chrome, shown: Vec<Control>) -> Vec<AnyElement> {
                 .occlude()
                 .window_control_area(WindowControlArea::Drag)
                 .opacity(share)
-                .children(buttons(c, shown, row.w - width))
+                .children(buttons(c, shown, row.w - width, HEIGHT, 0.0))
                 .into_any_element(),
         );
     }
@@ -273,7 +291,8 @@ fn watch(id: WindowId, top: Top) -> AnyElement {
     .into_any_element()
 }
 
-fn buttons(c: &Chrome, shown: Vec<Control>, left: f32) -> Vec<AnyElement> {
+/// In a row from `left`, the last one as round in the corner as what it is in.
+fn buttons(c: &Chrome, shown: Vec<Control>, left: f32, height: f32, round: f32) -> Vec<AnyElement> {
     let emit = c.emit.clone();
     let close: CloseWith = Rc::new(move |window, cx| {
         emit.send(Msg::command(ardia_state::commands::Command::CloseWindow.id()), window, cx)
@@ -281,12 +300,15 @@ fn buttons(c: &Chrome, shown: Vec<Control>, left: f32) -> Vec<AnyElement> {
     shown
         .into_iter()
         .enumerate()
-        .map(|(index, control)| button(c, control, left + index as f32 * BUTTON, Rc::clone(&close)))
+        .map(|(index, control)| {
+            let place = Rect::new(left + index as f32 * BUTTON, 0.0, BUTTON, height);
+            button(c, control, place, round, Rc::clone(&close))
+        })
         .collect()
 }
 
 /// Windows itself presses it, and so shows its layouts to snap to beside the middle one.
-fn button(c: &Chrome, control: Control, left: f32, close: CloseWith) -> AnyElement {
+fn button(c: &Chrome, control: Control, place: Rect, round: f32, close: CloseWith) -> AnyElement {
     let selector = control.selector();
     let closes = control == Control::Close;
     let (hover, pressed) =
@@ -305,7 +327,8 @@ fn button(c: &Chrome, control: Control, left: f32, close: CloseWith) -> AnyEleme
         .on_a11y_action(gpui::accesskit::Action::Click, move |_, window, cx| {
             press_caption(control, &close, window, cx)
         })
-        .place_at(Rect::new(left, 0.0, BUTTON, HEIGHT))
+        .place_at(place)
+        .when(closes, |button| button.rounded_tr(px(round)))
         .occlude()
         .when_some(control.area(), |button, area| button.window_control_area(area))
         .flex()
@@ -376,10 +399,8 @@ mod tests {
     fn the_top_edge_beside_the_sidebar_brings_them_and_the_sidebar_never_does() {
         for (layout, sidebar) in [
             (docked(false, 9.0), docked(false, 9.0).sidebar),
-            (docked(true, 9.0), docked(true, 9.0).sidebar),
             (docked(false, 0.0), docked(false, 0.0).sidebar),
             (floating_for_tests(false, 1.0), floating_for_tests(false, 1.0).peek),
-            (floating_for_tests(true, 1.0), floating_for_tests(true, 1.0).peek),
         ] {
             let (top, sidebar) = (Top::of(&layout), sidebar.expect("a sidebar"));
             for x in 0..layout.width as i32 {
@@ -390,10 +411,14 @@ mod tests {
                 assert!(!brings || keeps, "{x} brings them and lets them go");
             }
             assert!(top.meets([(top.left + top.right) / 2.0, 0.0])[0]);
-            assert_eq!(top.meets([top.right, HEIGHT]), [false, true]);
-            assert_eq!(top.meets([top.right, HEIGHT + SLACK]), [false, false]);
+            assert_eq!(top.meets([top.right - 1.0, HEIGHT]), [false, true]);
+            assert_eq!(top.meets([top.right - 1.0, HEIGHT + SLACK]), [false, false]);
         }
         assert_eq!(Top::of(&docked(false, 9.0)).right, 1200.0, "as far as the window's own corner");
+        assert!(!hides(&docked(true, 9.0)), "a sidebar on the right has them");
+        let open = Top::of(&floating_for_tests(true, 1.0));
+        assert!((0..1360).all(|x| open.meets([x as f32, 1.0]) == [false; 2]), "one that floats there has them too");
+        assert_eq!(Top::of(&floating_for_tests(true, 0.0)).right, 1360.0);
     }
 
     #[test]

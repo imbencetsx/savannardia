@@ -322,6 +322,29 @@ if (windows) await check("the window's buttons come at its top edge, over a page
   assert.ok(left < 200, `they stayed: ${left} pixels differ`);
   return `${came} pixels changed`;
 });
+if (windows) await check("a sidebar on the right has the window's buttons in its first row, and a menu for the rest", async () => {
+  const left = await shoot("window-left");
+  await ask("settings.set", { values: { sidebarSide: "right" } });
+  await sleep(1500);
+  const right = await shoot("window-right");
+  assert.ok(difference(left, right) > 100_000, "the sidebar did not change sides");
+  await machine.click("1287", "24");
+  const menu = difference(right, await shoot("window-right-menu"));
+  await machine.escape();
+  await command("toggleSidebar");
+  await machine.move("900", "400");
+  await sleep(1000);
+  await shoot("window-right-hidden");
+  await machine.move("1439", "450");
+  await sleep(800);
+  await shoot("window-right-floating");
+  await machine.move("900", "400");
+  await command("toggleSidebar");
+  await ask("settings.set", { values: { sidebarSide: "left" } });
+  await sleep(1500);
+  assert.ok(menu > 3000, `no menu: only ${menu} pixels changed`);
+  return `${menu} pixels of menu`;
+});
 await check("the settings show in the window", async () => {
   await sleep(5500); // until Spoof Mode's toast is gone
   const base = await shoot("settings-standard");

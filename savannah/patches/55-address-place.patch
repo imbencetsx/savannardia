@@ -1,18 +1,9 @@
-On a Mac and on Windows the address starts out in the sidebar, which on Windows is wide enough for it. On Linux it stays in the toolbar, as Ardia has it.
+On a Mac and on Windows the address starts out in the sidebar, which on Windows is wider for it. On Linux it stays in the toolbar, as Ardia has it.
 
 diff --git a/crates/ardia-state/src/settings.rs b/crates/ardia-state/src/settings.rs
-index 4f6199243dc7aa7950a8d13d1d10a377542851dc..9321852ba8fe2dbbd3e5c938cc78f6d9b0567898 100644
+index 4f6199243dc7aa7950a8d13d1d10a377542851dc..91c2ccfb4f40ac423554306d7685db8cd01884ba 100644
 --- a/crates/ardia-state/src/settings.rs
 +++ b/crates/ardia-state/src/settings.rs
-@@ -436,7 +436,7 @@ settings! {
-     block_autoplay_everywhere: "blockAutoplayEverywhere" => bool = false, any, true;
-     block_notification_requests: "blockNotificationRequests" => bool = false, any, true;
-     video_upscaling: "videoUpscaling" => bool = true, any, true;
--    sidebar_width: "sidebarWidth" => f64 = f64::from(DEFAULT_SIDEBAR_WIDTH), positive, false;
-+    sidebar_width: "sidebarWidth" => f64 = if cfg!(all(target_os = "windows", not(test))) { 216.0 } else { f64::from(DEFAULT_SIDEBAR_WIDTH) }, positive, false;
-     show_sidebar_button: "showSidebarButton" => bool = true, any, true;
-     show_clear_button: "showClearButton" => bool = true, any, true;
-     tidy_tabs: "tidyTabs" => bool = false, any, true;
 @@ -479,7 +479,7 @@ settings! {
      adaptive_dark_mode: "adaptiveDarkMode" => bool = false, any, true;
      adaptive_dark_mode_sites: "adaptiveDarkModeSites" => IndexMap<String, bool> = IndexMap::new(), any, true;
@@ -22,3 +13,16 @@ index 4f6199243dc7aa7950a8d13d1d10a377542851dc..9321852ba8fe2dbbd3e5c938cc78f6d9
      compact_toolbar: "compactToolbar" => bool = false, any, true;
      address_bar_buttons: "addressBarButtons" => AddressBarButtons = AddressBarButtons::Hover, any, true;
      address_bar_action: "addressBarAction" => AddressBarAction = AddressBarAction::CopyLink, any, true;
+diff --git a/crates/ardia-theme/src/layout.rs b/crates/ardia-theme/src/layout.rs
+index b6682226a55a596ddda4623f9bd0be6116bace6b..180214cb4be454e7d500aef60e62e62030535a60 100644
+--- a/crates/ardia-theme/src/layout.rs
++++ b/crates/ardia-theme/src/layout.rs
+@@ -10,7 +10,7 @@ pub const MIN_PEEK_GAP: f32 = 1.0;
+ pub const PEEK_EDGE_STRIP: f32 = 3.0;
+ pub const TAB_DRAG_EDGE_STRIP: f32 = 8.0;
+ pub const PEEK_HOLD_SLACK: f32 = 40.0;
+-pub const DEFAULT_SIDEBAR_WIDTH: f32 = 190.0;
++pub const DEFAULT_SIDEBAR_WIDTH: f32 = if cfg!(all(target_os = "windows", not(test))) { 216.0 } else { 190.0 };
+ pub const SIDEBAR_MIN_WIDTH: f32 = 160.0;
+ pub const SIDEBAR_MAX_WIDTH: f32 = 400.0;
+ pub const MIN_WINDOW_WIDTH: f32 = 500.0;

@@ -13,6 +13,7 @@ pub mod nav;
 pub mod panel;
 pub mod pop;
 pub mod popup;
+pub mod right;
 pub mod share;
 pub mod tab_shadow;
 pub mod terminal;

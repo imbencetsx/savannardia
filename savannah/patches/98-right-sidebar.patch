@@ -1,0 +1,101 @@
+On Windows a sidebar on the right has the window's buttons in its first row. It is wide enough for them, and what doesn't fit beside them is in a menu.
+
+diff --git a/crates/ardia-state/src/state.rs b/crates/ardia-state/src/state.rs
+index 59d0ea56247e3f5c13ebf5f4dd4535600bee4e75..d91dca8c610eccd22130af87fa6fc2b20c84b67a 100644
+--- a/crates/ardia-state/src/state.rs
++++ b/crates/ardia-state/src/state.rs
+@@ -914,7 +914,8 @@ impl BrowserState {
+     }
+ 
+     pub fn sidebar_width(&self, window_width: Option<f32>) -> f32 {
+-        ardia_theme::layout::shown_sidebar_width(self.settings.sidebar_width as f32, window_width)
++        let right = self.settings.sidebar_side == SidebarSide::Right;
++        ardia_theme::savannah::right_width::shown(self.settings.sidebar_width as f32, right, window_width)
+     }
+ 
+     pub fn page_frame(&self, window: &str, window_radius: f32) -> PageFrame {
+diff --git a/crates/ardia-ui/src/popovers/context_menu.rs b/crates/ardia-ui/src/popovers/context_menu.rs
+index dd45139748382adf2a513798b217a3b65d83c648..ac257d3da6733719da20b6d94362adb3d25df090 100644
+--- a/crates/ardia-ui/src/popovers/context_menu.rs
++++ b/crates/ardia-ui/src/popovers/context_menu.rs
+@@ -486,7 +486,7 @@ pub fn menu_entries(c: &Chrome, target: &MenuTarget) -> Option<Vec<MenuEntry>> {
+             }
+         }
+         MenuTarget::Reload(tab) => {
+-            toolbar_menus::reload_menu(state, tab, crate::site::menus::reload_blocker(c, tab))
++            crate::savannah::right::menu(c, toolbar_menus::reload_menu(state, tab, crate::site::menus::reload_blocker(c, tab)))
+         }
+         MenuTarget::SplitPane(tab) => toolbar_menus::split_menu(state, &window.id, tab),
+         MenuTarget::PaneToolbar(menu) => toolbar_menus::pane_toolbar_menu(c, menu),
+diff --git a/crates/ardia-ui/src/sidebar/header.rs b/crates/ardia-ui/src/sidebar/header.rs
+index 9b234a757636a9861ad5806488ecadbd88aea95b..2150a679cad29e1e1dc5ce58f0def49d332709b4 100644
+--- a/crates/ardia-ui/src/sidebar/header.rs
++++ b/crates/ardia-ui/src/sidebar/header.rs
+@@ -207,7 +207,7 @@ fn menu_in_caption_row(c: &Chrome) -> bool {
+ 
+ fn nav_width(c: &Chrome) -> f32 {
+     let menu_in_nav = header_menu(c) && !menu_in_caption_row(c);
+-    c.layout.sidebar_width - if menu_in_nav { TOOLS_PITCH } else { 0.0 }
++    c.layout.sidebar_width - if menu_in_nav { TOOLS_PITCH } else { 0.0 } - crate::savannah::right::taken(c)
+ }
+ 
+ fn header_menu_button(c: &Chrome, center: [f32; 2]) -> Option<AnyElement> {
+@@ -667,6 +667,9 @@ fn nav_buttons_fitting_from(width: f32, left_bound: f32) -> (Vec<HeaderButton>,
+ }
+ 
+ fn arc_nav_layout(c: &Chrome, show_incognito: bool) -> ArcNav {
++    if let Some(row) = crate::savannah::right::arranged(c) {
++        return ArcNav { toggle: row.toggle, at: row.at, indicator_left: row.badge, buttons: row.buttons, step: row.step, plate: row.plate };
++    }
+     let width = nav_width(c);
+     let toggle = shows_arc_toggle(c);
+     let clear = arc_lights_hidden(c);
+@@ -730,6 +733,7 @@ fn header_tools(c: &Chrome, nav: ArcNav) -> Vec<AnyElement> {
+     };
+     let mut out: Vec<AnyElement> = header_menu_button(c, [nav_last_center(width), menu_y])
+         .into_iter()
++        .chain(crate::savannah::right::more(c))
+         .collect();
+     if toggle {
+         let toggle_place = place(at, TOOLS_PLATE);
+diff --git a/crates/ardia-ui/src/sidebar/header_room.rs b/crates/ardia-ui/src/sidebar/header_room.rs
+index 61c8e0fe67ef41e2b6571f2e9b27badcde967c39..e4c49c68681cc0aecfdd9724952fb44a911c2fc4 100644
+--- a/crates/ardia-ui/src/sidebar/header_room.rs
++++ b/crates/ardia-ui/src/sidebar/header_room.rs
+@@ -41,6 +41,9 @@ pub fn centred_leading(update_width: f32, downloads_in_header: bool) -> f32 {
+ }
+ 
+ pub fn corner_over_peek(layout: &ChromeLayout) -> Option<[f32; 2]> {
++    if let Some(claim) = crate::savannah::right::claim(layout) {
++        return Some(claim);
++    }
+     if !layout.trailing || layout.sidebar.is_some() || layout.peek.is_none() {
+         return None;
+     }
+diff --git a/crates/ardia-ui/src/window/browser_window.rs b/crates/ardia-ui/src/window/browser_window.rs
+index e27cd2e8aa74085331257f176ef0c355cc8eb909..c98d58bc2a7a4b77d003ab13560cf509c3cee9a5 100644
+--- a/crates/ardia-ui/src/window/browser_window.rs
++++ b/crates/ardia-ui/src/window/browser_window.rs
+@@ -1786,9 +1786,10 @@ impl BrowserWindowView {
+                 let limit = ardia_theme::layout::sidebar_width_limit(Some(crate::scale::points(
+                     window.viewport_size().width,
+                 )));
++                let (least, limit) = ardia_theme::savannah::right_width::limits(self.state.settings.sidebar_side == SidebarSide::Right, limit);
+                 self.ui.sidebar_drag = Some(crate::sidebar::resize::rubber_band(
+                     width,
+-                    ardia_theme::layout::SIDEBAR_MIN_WIDTH,
++                    least,
+                     limit,
+                 ));
+                 cx.notify();
+@@ -3197,8 +3198,9 @@ impl BrowserWindowView {
+         let limit = ardia_theme::layout::sidebar_width_limit(Some(crate::scale::points(
+             window.viewport_size().width,
+         )));
++        let (least, limit) = ardia_theme::savannah::right_width::limits(self.state.settings.sidebar_side == SidebarSide::Right, limit);
+         let width = width
+-            .clamp(ardia_theme::layout::SIDEBAR_MIN_WIDTH, limit)
++            .clamp(least, limit)
+             .round();
+         if (self.state.settings.sidebar_width - f64::from(width)).abs() < 0.5 {
+             return;

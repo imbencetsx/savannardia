@@ -71,7 +71,7 @@ pub struct Row {
 /// Ardia's row with Savannah's spacing, or its own in a private window, whose
 /// badge stands in that room.
 pub fn row(c: &Chrome, ardias: Row) -> Row {
-    if cfg!(test) || c.window.profile_id.is_incognito() {
+    if cfg!(test) || c.window.profile_id.is_incognito() || super::right::applies(c) {
         return ardias;
     }
     if ardias.shown && ardias.buttons.len() < 3 {

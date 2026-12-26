@@ -1,7 +1,7 @@
 On Linux, Mac-like lights by default, in the sidebar's own row and not in one above it, and the menu at the sidebar's foot.
 
 diff --git a/crates/ardia-state/src/settings.rs b/crates/ardia-state/src/settings.rs
-index 08267b6df2bdcc8825b0880a0e6463441a3871fc..8c2b0fca0412e35b1926ddb58ef837cdc652a4ea 100644
+index 6a529807b9387f0e05adf146bc9b12195ba7710d..88520e6e9789bbcfd4df9f31126c6bb221869d4a 100644
 --- a/crates/ardia-state/src/settings.rs
 +++ b/crates/ardia-state/src/settings.rs
 @@ -449,7 +449,7 @@ settings! {
