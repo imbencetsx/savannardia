@@ -34,6 +34,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
                 $graphics.Dispose(); $bitmap.Dispose()
             }
             'copy' { Set-Clipboard -Value ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($rest[0]))) }
+            'move' { [Desktop.User]::SetCursorPos([int]$rest[0], [int]$rest[1]) | Out-Null }
             'click' { Click $rest[0] $rest[1] 2 4 }
             'rightclick' { Click $rest[0] $rest[1] 8 16 }
             'keys' {

@@ -1,0 +1,90 @@
+On Windows the window's buttons are as large as Windows' own and in its corner, not small ones in the sidebar.
+
+diff --git a/crates/ardia-ui/src/sidebar/header.rs b/crates/ardia-ui/src/sidebar/header.rs
+index 76b2334efcce5f6766b72b15d499784a13a8256b..9b234a757636a9861ad5806488ecadbd88aea95b 100644
+--- a/crates/ardia-ui/src/sidebar/header.rs
++++ b/crates/ardia-ui/src/sidebar/header.rs
+@@ -66,7 +66,7 @@ pub fn toggle_x(window_full_screen: bool) -> f32 {
+     } else if crate::window::caption_buttons::platform() == Platform::Mac {
+         TOOLS_TOGGLE_X.max(mac_lights_end() + TOOLS_PLATE / 2.0)
+     } else {
+-        TOOLS_TOGGLE_X
++        crate::savannah::caption::toggle_x(TOOLS_TOGGLE_X)
+     }
+ }
+ 
+diff --git a/crates/ardia-ui/src/sidebar/tab_strip/insets.rs b/crates/ardia-ui/src/sidebar/tab_strip/insets.rs
+index 287957a9bea8012c5fa3ff5132a26caeb0cf7279..81452a01e124852c46100037f096bd4290cd3fbb 100644
+--- a/crates/ardia-ui/src/sidebar/tab_strip/insets.rs
++++ b/crates/ardia-ui/src/sidebar/tab_strip/insets.rs
+@@ -18,7 +18,7 @@ pub fn strip_keeps_light_slot(platform: Platform, frame: WindowFrame, peeking: b
+ }
+ 
+ pub fn strip_left(frame: WindowFrame, menu: bool) -> f32 {
+-    if !frame.full_screen {
++    if !frame.full_screen && !crate::savannah::caption::ON {
+         strip_lights_width() + LIGHTS_GAP
+     } else if menu {
+         full_screen_menu_right(frame) + LIGHTS_GAP
+diff --git a/crates/ardia-ui/src/window/caption_buttons.rs b/crates/ardia-ui/src/window/caption_buttons.rs
+index 6287ecfa16fb21daf83ef6f660f4d3577a04301f..71ef5907eb9a373ca97b1806daeac50f881ec950 100644
+--- a/crates/ardia-ui/src/window/caption_buttons.rs
++++ b/crates/ardia-ui/src/window/caption_buttons.rs
+@@ -300,6 +300,9 @@ pub struct Placement {
+ 
+ pub fn placement(platform: Platform, spot: Spot, maximized: bool, frame: WindowFrame) -> Placement {
+     let sides = sides(platform, maximized, frame);
++    if crate::savannah::caption::ON {
++        return crate::savannah::caption::placed(spot, sides.all());
++    }
+     match platform {
+         Platform::Mac => Placement::default(),
+         Platform::Windows => {
+@@ -431,7 +434,7 @@ pub fn caption_row(platform: Platform, spot: Spot, frame: WindowFrame) -> bool {
+ }
+ 
+ pub fn wants_corner(platform: Platform, spot: Spot, frame: WindowFrame) -> bool {
+-    if platform == Platform::Linux {
++    if platform == Platform::Linux || crate::savannah::caption::ON {
+         !placement(platform, spot, false, frame).corner.is_empty()
+     } else {
+         spot.bare()
+@@ -490,7 +493,9 @@ pub fn metrics_of(platform: Platform, frame: WindowFrame) -> Metrics {
+ }
+ 
+ pub fn caption_metrics_of(platform: Platform) -> Metrics {
+-    if platform == Platform::Linux {
++    if crate::savannah::caption::ON {
++        crate::savannah::caption::metrics()
++    } else if platform == Platform::Linux {
+         LINUX_METRICS
+     } else {
+         CAPTION_METRICS
+@@ -498,7 +503,7 @@ pub fn caption_metrics_of(platform: Platform) -> Metrics {
+ }
+ 
+ pub fn corner_metrics() -> Metrics {
+-    caption_metrics_of(platform())
++    if crate::savannah::caption::ON { crate::savannah::caption::corner_metrics() } else { caption_metrics_of(platform()) }
+ }
+ 
+ pub fn spot_metrics(frame: WindowFrame) -> Metrics {
+@@ -971,7 +976,7 @@ pub fn row_end_first(first_light: [f32; 2], sidebar_width: f32, count: usize) ->
+ 
+ pub fn leading_overhang(platform: Platform, spot: Spot, frame: WindowFrame) -> f32 {
+     if platform != Platform::Linux {
+-        return 0.0;
++        return crate::savannah::caption::overhang();
+     }
+     let placed = placement(platform, spot, false, frame);
+     let count = placed.spot.len();
+@@ -1115,6 +1120,9 @@ pub fn corner_captions(
+     window: &mut Window,
+     cx: &mut App,
+ ) -> Vec<AnyElement> {
++    if crate::savannah::caption::ON {
++        return crate::savannah::caption::bar(c, captions(platform, maximized, frame));
++    }
+     let Some(corner) = c.layout.caption_corner else {
+         return Vec::new();
+     };

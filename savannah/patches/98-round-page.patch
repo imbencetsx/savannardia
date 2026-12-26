@@ -1,0 +1,83 @@
+On Windows the page has round corners. Ardia knows how round, but its renderer there left the page's own square ones.
+
+diff --git a/crates/ardia-ui/src/window/layout.rs b/crates/ardia-ui/src/window/layout.rs
+index a6b5b70946c7dc78b0f077c283c4180571564753..0fb07fc1c499eb95ddfca3b81046747a6838a1cc 100644
+--- a/crates/ardia-ui/src/window/layout.rs
++++ b/crates/ardia-ui/src/window/layout.rs
+@@ -292,7 +292,7 @@ pub fn window_corner_in(measured: Option<crate::host::WindowCorner>) -> crate::h
+     let scale = crate::scale::current();
+     crate::host::WindowCorner {
+         current: corner.current / scale,
+-        windowed: corner.windowed / scale,
++        windowed: crate::savannah::caption::page_corner(corner.windowed) / scale,
+     }
+ }
+ 
+diff --git a/third_party/gpui/gpui/src/window/native_view.rs b/third_party/gpui/gpui/src/window/native_view.rs
+index 81acd6d71363cb340237541bcd59924f20489cb1..71f1d9c20c815e000f03298f9c4c5ffeeffc0eca 100644
+--- a/third_party/gpui/gpui/src/window/native_view.rs
++++ b/third_party/gpui/gpui/src/window/native_view.rs
+@@ -571,7 +571,7 @@ impl Element for NativeViewElement {
+         };
+         let opacity = window.element_opacity();
+         let hole_scale = window.scale_factor() * scale * axis_scale.x.min(axis_scale.y);
+-        let radii = if round_visible_clip {
++        let radii = if round_visible_clip || cfg!(target_os = "windows") {
+             self.0.0.corner_radii.get()
+         } else {
+             self.0.0.hole_radii.get()
+diff --git a/third_party/gpui/gpui_windows/src/directx_renderer.rs b/third_party/gpui/gpui_windows/src/directx_renderer.rs
+index a169695a7647b6872f8af603c8e66a01f1426242..196ae1b96a97c0cd897fcc61ed0861aa7fceb31e 100644
+--- a/third_party/gpui/gpui_windows/src/directx_renderer.rs
++++ b/third_party/gpui/gpui_windows/src/directx_renderer.rs
+@@ -1629,6 +1629,7 @@ pub(crate) struct NativeViewErase {
+     pub(crate) bounds: [f32; 4],
+     pub(crate) opacity: f32,
+     _pad: [f32; 3],
++    pub(crate) radii: [f32; 4],
+ }
+ 
+ pub(crate) fn native_view_erases(
+@@ -1646,6 +1647,10 @@ pub(crate) fn native_view_erases(
+                     bounds: placement.container.map(|value| value as f32),
+                     opacity: erased_opacity(native_view.opacity),
+                     _pad: [0.; 3],
++                    radii: {
++                        let round = native_view.hole_corner_radii;
++                        [round.top_left.0, round.top_right.0, round.bottom_right.0, round.bottom_left.0]
++                    },
+                 },
+                 None => NativeViewErase::default(),
+             }
+diff --git a/third_party/gpui/gpui_windows/src/shaders.hlsl b/third_party/gpui/gpui_windows/src/shaders.hlsl
+index be7a2854ac864a05c909cf9a5b8669b52d08a8f9..97dd09f61c0e2e64811e9c161ada3411f321fde8 100644
+--- a/third_party/gpui/gpui_windows/src/shaders.hlsl
++++ b/third_party/gpui/gpui_windows/src/shaders.hlsl
+@@ -1391,11 +1391,13 @@ struct NativeViewErase {
+     Bounds bounds;
+     float opacity;
+     float3 pad;
++    Corners radii;
+ };
+ 
+ struct NativeViewFragmentInput {
+     float4 position: SV_Position;
+     nointerpolation float opacity: COLOR;
++    nointerpolation uint erase: TEXCOORD0;
+ };
+ 
+ StructuredBuffer<NativeViewErase> native_view_erases: register(t1);
+@@ -1406,9 +1408,12 @@ NativeViewFragmentInput native_view_vertex(uint vertex_id: SV_VertexID, uint ins
+     NativeViewFragmentInput output;
+     output.position = to_device_position(unit_vertex, erase.bounds);
+     output.opacity = erase.opacity;
++    output.erase = batch_start_index + instance_id;
+     return output;
+ }
+ 
+ float4 native_view_fragment(NativeViewFragmentInput input): SV_Target {
+-    return float4(0., 0., 0., input.opacity);
++    NativeViewErase erase = native_view_erases[input.erase];
++    float inside = saturate(0.5 - quad_sdf(input.position.xy, erase.bounds, erase.radii));
++    return float4(0., 0., 0., input.opacity * inside);
+ }

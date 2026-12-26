@@ -5,6 +5,7 @@
 
 pub mod address;
 pub mod bar;
+pub mod caption;
 pub mod glow;
 pub mod lights;
 pub mod marks;
@@ -13,6 +14,7 @@ pub mod panel;
 pub mod pop;
 pub mod popup;
 pub mod share;
+pub mod tab_shadow;
 pub mod terminal;
 
 use ardia_state::extension_rules::ExtensionInstallSource;

@@ -44,6 +44,7 @@ const run = (program, args, options = {}) => execFileSync(program, args, { env, 
 const machine = windows
   ? {
       click: (x, y) => ps("click", x, y),
+      move: (x, y) => ps("move", x, y),
       copy: (text) => ps("copy", Buffer.from(text).toString("base64")),
       shoot: (path) => ps("shoot", path),
       typeClipboard: () => ps("keys", "11", "10", "39"), // Ctrl, Shift, 9
@@ -298,6 +299,29 @@ await check("the page's menu has Reload Every", async () => {
   assert.ok(changed > 5000, `no menu: only ${changed} pixels changed`);
 });
 
+if (windows) await check("the window's buttons come at its top edge, over a page that stays still, and leave again", async () => {
+  await machine.move("900", "400");
+  await sleep(1000);
+  const page = await shoot("window-rested");
+  // One step at a time, as a hand does it: the edge is only a few pixels high.
+  for (const y of ["60", "20", "4"]) {
+    await machine.move("900", y);
+    await sleep(60);
+  }
+  const buttons = await shoot("window-buttons");
+  const came = difference(page, buttons, { bottom: 40 });
+  const moved = difference(page, buttons, { top: 60 });
+  await machine.move(String(page.width - 20), "14");
+  const close = await shoot("window-buttons-close");
+  await machine.move("900", "400");
+  await sleep(1000);
+  const left = difference(page, await shoot("window-buttons-gone"));
+  assert.ok(came > 1500, `no buttons: only ${came} pixels changed`);
+  assert.ok(moved < 200, `the page moved: ${moved} pixels changed`);
+  assert.ok(difference(buttons, close, { bottom: 40 }) > 1000, "the close button is not red under the pointer");
+  assert.ok(left < 200, `they stayed: ${left} pixels differ`);
+  return `${came} pixels changed`;
+});
 await check("the settings show in the window", async () => {
   await sleep(5500); // until Spoof Mode's toast is gone
   const base = await shoot("settings-standard");

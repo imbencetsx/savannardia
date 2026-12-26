@@ -1,0 +1,39 @@
+On Windows those buttons are out of sight until the pointer is at the top edge. The page's card goes down for them, and the page in it is covered and not made smaller.
+
+diff --git a/crates/ardia-ui/src/window/browser_window.rs b/crates/ardia-ui/src/window/browser_window.rs
+index b78d51661d5f311f522e4564a8ddbc8ea37df248..e27cd2e8aa74085331257f176ef0c355cc8eb909 100644
+--- a/crates/ardia-ui/src/window/browser_window.rs
++++ b/crates/ardia-ui/src/window/browser_window.rs
+@@ -4760,6 +4760,7 @@ impl BrowserWindowView {
+         window: &mut Window,
+         cx: &mut Context<Self>,
+     ) -> HashMap<TabId, (Option<NativeView>, Option<NativeView>)> {
++        let layout = &crate::savannah::caption::rested(layout);
+         let page_had_focus = self.natives.page_holds_focus(window, cx);
+         self.natives.release_retired(self.gpui_window, cx);
+         self.forget_page_watches_without_a_view();
+@@ -5085,7 +5086,7 @@ impl BrowserWindowView {
+         let Some(active) = chrome.active else {
+             return div().into_any_element();
+         };
+-        let page = chrome.layout.page();
++        let page = crate::savannah::caption::rested(chrome.layout).page();
+         let held_origin = held_page.unwrap_or(page);
+         let raster = Raster::new(window.scale_factor());
+         let radius = chrome.layout.frame.radius;
+@@ -5400,6 +5401,7 @@ impl BrowserWindowView {
+         let menu_bar_shown = self.menu_bar_shown(window, page_full);
+         let mut layout = self.compute_layout(window, now, menu_bar_shown);
+         layout.collapse_empty_header(self, private);
++        crate::savannah::caption::lower(&mut layout, &self.window_id, window);
+         let (removed, kept_by_menu_bar) =
+             self.remove_in_full_screen(window, page_full, menu_bar_shown);
+         if kept_by_menu_bar && self.frame_removed_in_full_screen {
+@@ -6186,6 +6188,7 @@ impl BrowserWindowView {
+                         window,
+                     ),
+                 );
++                let page_layer = crate::savannah::caption::below(page_layer, &layout);
+                 let over = |this: gpui::Div| {
+                     this.children(frozen_bridge.map(|picture| {
+                         crate::window::frozen_page::bridge_layer(&chrome, page, picture)

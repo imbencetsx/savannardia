@@ -28,7 +28,9 @@ An upgrade closes the browser first. Uninstalling asks you to quit it.
 
 - There is no `savannardia` command and no MCP server yet: Ardia hasn't released its command for Windows.
 - Type Clipboard is Ctrl+Shift+9. Windows keeps Ctrl+Win+V for its sound settings.
-- The window's buttons are Windows' own, in the sidebar's first row.
+- The window's buttons are as large as Windows' own, in its top right corner. They are out of sight until the
+  pointer is at the top edge beside the sidebar. With the tabs along the top they are always there. The menu is
+  in the sidebar's first row.
 - There is no Liquid Glass. Pop-ups have the sidebar's color on a solid ground, so there is no slider for how
   solid the glass is, and the site panel is drawn by the window.
 - The panel's camera saves the whole page: picking a part of it is only on the Mac.

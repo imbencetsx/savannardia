@@ -16,12 +16,15 @@ noted. If this list and the folders disagree, the folders are right: fix the lis
 | Share row in Spoof Mode | `share.rs` | `45-share-as` | `spoof.shareAs`, `spoof.features.screenshare` |
 | Hidden helper extension | none | `50-hide-helper` | none |
 | Pop-in animations | `pop.rs` | `60-pop-in` | `popIn` |
-| Address in the sidebar by default, on a Mac only | none | `55-address-place` | Ardia's: Address bar |
+| Address in the sidebar by default, on a Mac and on Windows | none | `55-address-place` | Ardia's: Address bar |
 | Longer address bar | `address.rs` | `65-long-address` | `longAddress` |
 | Pop-ups | `popup.rs` | `70-pop-ups` | `popUps`, `tintedGlass` |
 | New tab bar | `bar.rs` | `75-new-tab-bar` | `newTabBar` |
 | App icon, its choices and tint | `../icon.rs`, `../desktop_icon.rs`, art in `savannah/icons/` | `97-icons` | Ardia's: App Icon and its tint |
 | AI terminal | `../terminal.rs`, `../terminal_drawn.rs`, `terminal.rs`, `terminal.swift`, `terminal/` | `80-terminal` | `terminal`, `terminalWidth`, `terminalAgents`, `terminalNeverAsks` |
+| Windows: the window's buttons, out of sight | `caption.rs` | `97-caption-buttons`, `98-caption-reveal` | none |
+| Windows: the page's round corners | none | `98-round-page` | Ardia's: Page frame |
+| Windows: the shadow of the tab you are on | `tab_shadow.rs` | `98-tab-shadow` | Ardia's: the selected tab's glow |
 | Spoof Mode | none | uses `45` and `50` | `spoof` |
 | Type Clipboard | none | none | `typing.speed` |
 | Reload Every | none | none | none, lives with the tab |
@@ -58,6 +61,8 @@ same for Linux. Keep those. Type Clipboard's keys for each system are in the plu
 - **AI terminal**: the programs in `savannah/terminal/` (Swift for the Mac, `program/` for Linux and Windows), their
   build lines in both `cmd_build`s, `release/windows.ps1` and the workflow, and `src/terminal.tsx`. On Windows its
   agents can't see or use the browser until Ardia has a command there (`command` in `program/src/windows.rs`).
+- **The window's buttons on Windows**: `98-round-page` also calls into `caption.rs`, for how round. The page must
+  never be made smaller when the card goes down (`rested`), or every page is laid out anew each time.
 - **Spoof Mode**: `src/spoof.ts` and its start in `src/main.ts`, `ext/` and its registration in
   `plugin.json`, `45-share-as` and `50-hide-helper` with what belongs to them, the panel's action, and its
   rows in `src/spoof-mode.tsx`. Type Clipboard works only on Spoof Mode's sites: keep the site list for it,

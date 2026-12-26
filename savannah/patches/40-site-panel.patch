@@ -47,10 +47,10 @@ index 57d5bf9bd3bfbc314018db97ec9a2bdf637d5f79..a635dc9061db2e9115b8b75022ede8bd
      }
  }
 diff --git a/crates/ardia-ui/src/site/controls.rs b/crates/ardia-ui/src/site/controls.rs
-index 62ddfcefcbcd0d3bf73b2a52f68348a1c64ab602..31b6613970ebf7b1c75dba9b51b718ff2ed96ba4 100644
+index ce503a42519bd39ecdfbd0cfb47d0204d8fe7770..d83a861dbfceeffd9ea5cf0343752dde7c6a94c7 100644
 --- a/crates/ardia-ui/src/site/controls.rs
 +++ b/crates/ardia-ui/src/site/controls.rs
-@@ -308,6 +308,9 @@ pub fn site_controls_panel(
+@@ -303,6 +303,9 @@ pub fn site_controls_panel(
      data: &SitePanel,
      max_height: f32,
  ) -> AnyElement {
@@ -74,10 +74,10 @@ index 414741baac4f62f0f6b1b3ae201e3b2dba827c93..18834bc47d37d82e358cc1d2d0707b70
      }
  }
 diff --git a/crates/ardia-ui/src/site/render.rs b/crates/ardia-ui/src/site/render.rs
-index be71db63fbcb19893f934fd07ada298571e0c4f1..43d52e1fd9d26529715c85c4efe9e138edce7688 100644
+index c0086e64fda909c0a9f1f846cbb3bb0ba66925bc..8637150e5717f2b4fb8b11dea1f5dc157f50be10 100644
 --- a/crates/ardia-ui/src/site/render.rs
 +++ b/crates/ardia-ui/src/site/render.rs
-@@ -238,6 +238,7 @@ pub fn native_site_wanted(
+@@ -240,6 +240,7 @@ pub fn native_site_wanted(
      }
      let data = c.host.site_panel(&tab.id);
      let spec = crate::site::spec::panel_spec(c, ui, tab, &data);

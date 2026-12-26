@@ -1,0 +1,21 @@
+On Windows the tab you are on has a faint black shadow, not Ardia's wide glow.
+
+diff --git a/crates/ardia-ui/src/sidebar/row_look.rs b/crates/ardia-ui/src/sidebar/row_look.rs
+index 8034d6db27850fb12456723bcc5f512a881727b4..994c64d6ba9557ebbdbc91845ede57fa5393b783 100644
+--- a/crates/ardia-ui/src/sidebar/row_look.rs
++++ b/crates/ardia-ui/src/sidebar/row_look.rs
+@@ -405,10 +405,10 @@ pub fn selected_glow_for(
+     if quiet {
+         return Vec::new();
+     }
+-    glow_shadows(
+-        look.theme
+-            .selected_tab_glow(settings.selected_tab_glow.glow()),
+-    )
++    let glow = look
++        .theme
++        .selected_tab_glow(settings.selected_tab_glow.glow());
++    glow_shadows(crate::savannah::tab_shadow::of(glow, look.theme.roles.dark))
+ }
+ 
+ pub fn glow_shadows(glow: ardia_theme::profile_theme::Glow) -> Vec<BoxShadow> {
