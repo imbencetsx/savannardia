@@ -416,7 +416,7 @@ jobs:
     strategy:
       matrix:
         platform: [windows]
-    runs-on: ${{ vars.WINDOWS_RUNNER || 'windows-2025' }}
+    runs-on: ${{ vars.WINDOWS_RUNNER || 'blacksmith-8vcpu-windows-2025' }}
     timeout-minutes: 120
     env: *build-env
     steps: *build-steps
