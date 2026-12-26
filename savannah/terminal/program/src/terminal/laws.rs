@@ -68,19 +68,29 @@ fn sized(cols: u16, rows: u16) -> Size {
     Size { cols, rows, width: 8, height: 17 }
 }
 
-/// A terminal whose program is never listened to: only what a test writes is in it.
-fn terminal(name: &str, size: Size) -> Terminal {
-    let places = Places::of(&std::env::temp_dir().join(format!("savannah-laws-{name}-{}", std::process::id())));
-    std::fs::create_dir_all(&places.folder).unwrap();
-    let events = crate::system::Events::new().unwrap();
-    let terminal = Terminal::new(Agent::Claude, &places, size, Look::new(true, 0x1e1e20), events.waker()).unwrap();
-    std::fs::remove_dir_all(&places.data).unwrap();
-    terminal
+fn data(name: &str) -> std::path::PathBuf {
+    std::env::temp_dir().join(format!("savannah-laws-{name}-{}", std::process::id()))
 }
 
-fn close(terminal: Terminal) {
+/// A terminal whose program is never listened to: only what a test writes is in it.
+fn terminal(name: &str, size: Size) -> Terminal {
+    let places = Places::of(&data(name));
+    std::fs::create_dir_all(&places.folder).unwrap();
+    let events = crate::system::Events::new().unwrap();
+    Terminal::new(Agent::Claude, &places, size, Look::new(true, 0x1e1e20), events.waker()).unwrap()
+}
+
+/// Its folder goes last: the program runs in it, and Windows keeps a folder that something runs in.
+fn close(name: &str, terminal: Terminal) {
     let mut ending = terminal.end();
     while !ending.over(true) {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    drop(ending);
+    let mut turns = 0;
+    while let Err(error) = std::fs::remove_dir_all(data(name)) {
+        turns += 1;
+        assert!(turns < 2000, "the folder of {name} is still in use: {error}");
         std::thread::sleep(Duration::from_millis(5));
     }
 }
@@ -177,7 +187,7 @@ fn walk(seed: u64, turns: usize) {
         }));
         assert!(went.is_ok(), "seed {seed}, turn {turn}, from {before}");
     }
-    close(terminal);
+    close(&format!("walk-{seed}"), terminal);
 }
 
 #[test]
@@ -210,7 +220,7 @@ fn the_smallest_screens_keep_the_laws() {
         }
         hold(&mut terminal, &mut shown);
     }
-    close(terminal);
+    close("small", terminal);
 }
 
 #[test]
@@ -234,8 +244,8 @@ fn what_is_written_means_the_same_in_whatever_parts_it_comes() {
         assert_eq!(one.heard.out.take(), other.heard.out.take(), "turn {turn}: {:?}", String::from_utf8_lossy(&data));
         assert_eq!(one.copied(), other.copied(), "turn {turn}");
     }
-    close(one);
-    close(other);
+    close("one", one);
+    close("other", other);
 }
 
 #[test]
@@ -248,7 +258,7 @@ fn what_is_above_the_screen_has_an_end() {
         let above = terminal.get(vt::GET_SCROLLBACK, 0usize).unwrap();
         assert!(above <= 11_000, "{above} lines are kept");
     }
-    close(terminal);
+    close("above", terminal);
 }
 
 #[test]
@@ -258,7 +268,7 @@ fn a_program_doesnt_choose_how_wide_the_screen_is() {
         terminal.hear(format!("{wide}{}", "a".repeat(100)).as_bytes());
         hold(&mut terminal, &mut shown);
     }
-    close(terminal);
+    close("wide", terminal);
 }
 
 #[test]
@@ -274,7 +284,7 @@ fn the_cursor_isnt_drawn_over_what_is_above() {
     terminal.wheel(0, -200, 0);
     shown.follow(&terminal.frame());
     assert_eq!(shown.cursor, "at 1 2 1");
-    close(terminal);
+    close("cursor", terminal);
 }
 
 /// As far away as link.rs lets it be, where the smallest cells number more than Ghostty counts to.
@@ -289,7 +299,7 @@ fn a_button_let_go_far_away_is_told_at_the_edge() {
     terminal.button(false, 1, 0);
     let told = String::from_utf8(terminal.heard.out.take()).unwrap();
     assert_eq!(told, "\x1b[<35;4;4M\x1b[<0;4;4M\x1b[<32;20;5M\x1b[<32;1;1M\x1b[<0;1;1m");
-    close(terminal);
+    close("far", terminal);
 }
 
 #[test]
@@ -303,7 +313,7 @@ fn what_a_program_asks_and_never_reads_doesnt_pile_up() {
     // What the user types is never left out.
     terminal.press(1, 0, Some("a"), Some("a"));
     assert_eq!(terminal.heard.out.borrow().last(), Some(&b'a'));
-    close(terminal);
+    close("asks", terminal);
 }
 
 #[test]
@@ -315,5 +325,5 @@ fn a_letter_stays_however_many_accents_it_has() {
         let row = shown.rows[0].clone().unwrap();
         assert!(unhex(row.rsplit(':').next().unwrap()).starts_with('e'), "{accents}: {row}");
     }
-    close(terminal);
+    close("accents", terminal);
 }
