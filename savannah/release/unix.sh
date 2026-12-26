@@ -66,7 +66,8 @@ nothing_left() {
   [[ -z "$left" ]] || { printf 'Left behind:\n%s\n' "$left" >&2; return 1; }
 }
 
-./savannah.sh build
+# On a Mac, a push checks a build that is quick to make. On Linux SAVANNAH_PROFILE itself says which.
+[[ -n "${SAVANNAH_BUILT:-}" ]] || ./savannah.sh build ${SAVANNAH_PROFILE:+--fast}
 case "$(uname)" in
   Linux)
     if grep -Fq "warning: no prebuilt Linux engine" build/build.log; then exit 1; fi

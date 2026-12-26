@@ -1,4 +1,4 @@
-# Run from the checkout after ./savannah.sh tree in a fresh Windows CI job.
+# Run from the checkout after ./savannah.sh tree in a fresh Windows CI job. Makes the installer; windows-check.ps1 tests it.
 $ErrorActionPreference = 'Stop'
 $root = (Get-Location).Path
 $out = "$root/dist"
@@ -29,16 +29,20 @@ Remove-Item -LiteralPath savannah
 Copy-Item "$root/savannah" savannah -Recurse
 $release = Get-Content version.env -Raw | ConvertFrom-StringData
 $env:ARDIA_RELEASE_VERSION = $release.ARDIA_VERSION
-$env:CARGO_INCREMENTAL = '0'
+if (!$env:CARGO_INCREMENTAL) { $env:CARGO_INCREMENTAL = '0' }
+# Meanwhile, since most of it waits for the network.
+$engine = Start-ThreadJob { & "$using:root/build/tree/scripts/windows/fetch-engine.ps1" -Cpu x64 -Out "$using:work/engine" }
+# A push only checks the app, and compiles it in a fraction of the time. A release leaves this empty.
+$cargoProfile = if ($env:SAVANNAH_PROFILE) { $env:SAVANNAH_PROFILE } else { 'release' }
 $dll = "$root/build/kept/ardia_app_host.dll"
 if (Test-Path $dll) { 'With the app an earlier run compiled from the same files' } else {
-    cargo build --locked --release -p ardia-app-host --target x86_64-pc-windows-msvc
+    cargo build --locked --profile $cargoProfile -p ardia-app-host --target x86_64-pc-windows-msvc
     if ($LASTEXITCODE) { throw 'Windows host build failed' }
-    $dll = 'target/x86_64-pc-windows-msvc/release/ardia_app_host.dll'
+    $dll = "target/x86_64-pc-windows-msvc/$cargoProfile/ardia_app_host.dll"
     & "$env:ProgramFiles/Git/bin/bash.exe" ../../savannah/release/kept.sh keep "build/tree/$dll" "build/tree/$($dll -replace 'dll$', 'd')"
     if ($LASTEXITCODE) { throw 'Could not keep the app for the next run' }
 }
-& ./scripts/windows/fetch-engine.ps1 -Cpu x64 -Out "$work/engine"
+Receive-Job $engine -Wait -AutoRemoveJob
 rustc -O --edition=2024 --target x86_64-pc-windows-msvc "$root/savannah/windows/launch.rs" -o "$work/Savannardia.exe"
 if ($LASTEXITCODE) { throw 'Windows launcher compilation failed' }
 $lists = "$root/build/kept-blocker"
@@ -66,6 +70,9 @@ $env:GITHUB_SHA | Set-Content "$plugin/.savannah-build" -Encoding ascii
 Copy-Item LICENSE, LICENSE.Apache-2.0, NOTICE -Destination $stage
 & "$env:ProgramFiles/Git/bin/bash.exe" "$root/savannah/release/licences.sh" "$stage/Licenses"
 if ($LASTEXITCODE) { throw 'Could not collect the licences' }
+foreach ($name in 'Savannardia.exe', 'Ardia.exe') {
+    if (![ArdiaLauncherIdentity]::SameImages([ArdiaLauncherIdentity]::Read("$stage/$name").First.Images, $frames)) { throw "$name has another icon" }
+}
 Add-Signature @("$stage/Ardia.exe", "$stage/Savannardia.exe")
 . ./scripts/windows/inno-compiler.ps1
 $iscc = Find-InnoCompiler (Get-InnoCandidates $work) { param($exe) Test-InnoCompiler $exe $work }
@@ -86,59 +93,3 @@ $small = @(if ($env:SIGN) { '/DSmall' })
 if ($LASTEXITCODE) { throw 'Installer compilation failed' }
 Add-Signature @("$out/savannardia-windows-x64.exe")
 $(if ($certificate) { 'authenticode' } else { 'unsigned' }) | Set-Content "$out/savannardia-windows.signing" -Encoding ascii
-$installed = "$work/installed"
-$setup = Start-Process "$out/savannardia-windows-x64.exe" -Wait -PassThru -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$installed`""
-if ($setup.ExitCode) { throw "Install failed: $($setup.ExitCode)" }
-if (Test-Path "$installed/ardia-update-verify.exe") { throw 'Unexpected stock updater' }
-foreach ($part in 'terminal.exe', 'blind.md', 'fonts/OFL.txt', 'licences/ghostty-LICENSE') {
-    if (!(Test-Path "$installed/Resources/Savannah/terminal/$part")) { throw "The terminal has no $part" }
-}
-foreach ($file in 'LICENSE', 'LICENSE.Apache-2.0', 'NOTICE', 'NOTICE.savannardia', 'SOURCE') {
-    if (!(Test-Path "$installed/Licenses/$file")) { throw "The installed app lacks Licenses/$file" }
-}
-if (!(Select-String -Quiet -SimpleMatch "/tree/$env:GITHUB_SHA" "$installed/Licenses/SOURCE")) { throw 'SOURCE names another commit' }
-foreach ($name in 'Savannardia.exe', 'Ardia.exe') {
-    if (![ArdiaLauncherIdentity]::SameImages([ArdiaLauncherIdentity]::Read("$installed/$name").First.Images, $frames)) { throw "$name has another icon" }
-}
-$smokeData = Join-Path $work 'smoke/scratch-data'
-$fakeLocal = Join-Path $work 'localappdata'
-$me = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-foreach ($privateDir in @($smokeData, $fakeLocal)) {
-    New-Item -ItemType Directory -Path $privateDir -Force | Out-Null
-    & icacls $privateDir /inheritance:r /grant:r "*${me}:(OI)(CI)F" '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
-    if ($LASTEXITCODE) { throw "Could not restrict access to $privateDir" }
-}
-pwsh -NoProfile -File scripts/windows/smoke-gpui.ps1 -App $installed -Out "$work/smoke" -ExpectedVersion $release.ARDIA_VERSION -NoFeatures
-if ($LASTEXITCODE) { throw 'Windows smoke test failed' }
-$grants = Get-Content "$smokeData/PluginsV3/grants.json" -Raw | ConvertFrom-Json
-if (!$grants.plugins.savannah.enabled) { throw 'Savannah plugin did not start' }
-
-# An icon picked before: the app must make the taskbar's file for it.
-$forkProfile = Join-Path $fakeLocal 'savannardia'
-New-Item -ItemType Directory -Path $forkProfile -Force | Out-Null
-'{"icon":"plum"}' | Set-Content "$forkProfile/app-icon.json" -Encoding utf8NoBOM
-
-$launchPsi = New-Object System.Diagnostics.ProcessStartInfo
-$launchPsi.FileName = "$installed/Savannardia.exe"
-$launchPsi.UseShellExecute = $false
-$launchPsi.EnvironmentVariables.Remove('ARDIA_DATA_DIR') | Out-Null
-$launchPsi.EnvironmentVariables['LOCALAPPDATA'] = $fakeLocal
-$launchPsi.EnvironmentVariables['ARDIA_BACKGROUND'] = '1'
-$launched = [System.Diagnostics.Process]::Start($launchPsi)
-$deadline = (Get-Date).AddSeconds(60)
-while ((Get-Date) -lt $deadline) {
-    if ((Test-Path "$forkProfile/Chromium") -and (Test-Path "$forkProfile/PluginsV3/grants.json") -and (Test-Path "$forkProfile/app-icon-plum.ico")) { break }
-    Start-Sleep -Milliseconds 500
-}
-if (!(Test-Path "$forkProfile/Chromium")) { throw 'Windows shortcut launch did not open savannardia/Chromium' }
-if (!(Test-Path "$forkProfile/PluginsV3/grants.json")) { throw 'Windows shortcut launch did not start Savannah plugin' }
-if (!(Test-Path "$forkProfile/app-icon-plum.ico")) { throw 'The picked icon did not reach the taskbar' }
-$forkGrants = Get-Content "$forkProfile/PluginsV3/grants.json" -Raw | ConvertFrom-Json
-if (!$forkGrants.plugins.savannah.enabled) { throw 'Savannah plugin did not start on shortcut launch' }
-Get-Process -Name Ardia -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq (Join-Path $installed 'Ardia.exe') } | Stop-Process -Force
-Start-Sleep -Seconds 2
-
-& "$root/savannah/release/windows-terminal.ps1" -Installed $installed -Data $smokeData -Work "$work/terminal"
-
-$uninstall = Start-Process "$installed/Uninstall/unins000.exe" -Wait -PassThru -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
-if ($uninstall.ExitCode -or (Test-Path "$installed/Ardia.exe")) { throw 'Windows uninstall failed' }

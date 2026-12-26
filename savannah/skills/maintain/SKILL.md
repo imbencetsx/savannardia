@@ -150,7 +150,7 @@ the user. With no marked branch, find the commit before the `Ardia vX` merge in 
 
 - **patches**: the log names the patch. Merge with `./savannah.sh sync`, then repair it as above.
 - **first**: only for the daily run and a release: is there anything to build? It names a patch that no longer applies, too.
-- **desktop**: inspect the failed platform’s build and launch log. See `savannah/release/README.md` for verification and installation. Only a successful combined candidate run qualifies for internal distribution.
+- **desktop**, **windows**: inspect the failed platform’s build and launch log. See `savannah/release/README.md` for verification and installation. Only a successful combined candidate run qualifies for internal distribution.
 - **"And so does the Ardia after that"**: an early warning about unreleased Ardia. Nothing to do yet.
 - **quiet** switches Ardia's own workflows off, because they need paid runners. Leave them off.
 

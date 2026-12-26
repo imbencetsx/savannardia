@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # On GitHub's machines: what an earlier run, of any branch, compiled from exactly the same files.
-#   kept.sh get app|terminal|blocker   puts it in its place if there is one (found=yes), and names it (name=, folder=)
+#   kept.sh get app|terminal|program|blocker   puts it in its place if there is one (found=yes), and names it (name=, folder=)
 #   kept.sh keep LIBRARY DEPS          puts the compiled app where the workflow keeps it from, if its name covers all in it
 # The name is a hash of everything that goes in: another input is another name. A release compiles its own.
 set -euo pipefail
@@ -41,14 +41,21 @@ case "$2" in
         [[ -n "$packages" ]]
         grep -v ' $' <<<"$packages" | LC_ALL=C sort
       fi
-      env | grep -E '^(CARGO|RUSTFLAGS|RUSTDOCFLAGS|CC|CXX|CFLAGS|CXXFLAGS|LDFLAGS|ARDIA)' | LC_ALL=C sort || true
-      grep -hE 'ARDIA_RELEASE_VERSION|CARGO|cargo build' savannah/linux/commands.sh savannah/release/windows.ps1
+      env | grep -E '^(CARGO|RUSTFLAGS|RUSTDOCFLAGS|CC|CXX|CFLAGS|CXXFLAGS|LDFLAGS|ARDIA|SAVANNAH_PROFILE)' | LC_ALL=C sort || true
+      grep -hiE 'ARDIA_RELEASE_VERSION|CARGO' savannah/linux/commands.sh savannah/release/windows.ps1
       cat savannah/release/kept.sh
     } ;;
   terminal)
     # Ghostty's library. Its script pins the sources and the compiler.
     folder=build/ghostty/library-vt-$(sed -n 's/^ghostty=//p' savannah/terminal/program/build.sh)
     key() { echo "$ImageOS"; cat savannah/terminal/program/build.sh; } ;;
+  program)
+    # Windows' terminal, as it goes into the app: of its own files and the compiler.
+    folder=build/windows-terminal
+    key() {
+      echo "${ImageOS:?}"
+      git ls-tree -r HEAD -- savannah/terminal/program savannah/terminal/browser.md savannah/terminal/blind.md rust-toolchain.toml
+    } ;;
   blocker)
     # The content blocker's lists, which the engine compiles in half a minute: of its version, and by this engine.
     # Ardia's script that would make them looks at these first, and makes its own if they don't fit.
@@ -65,6 +72,7 @@ key >"${RUNNER_TEMP:?}/kept-$2.txt"
 hash=$(sha256sum <"$RUNNER_TEMP/kept-$2.txt")
 name=kept-$2-$RUNNER_OS-$RUNNER_ARCH-${hash:0:24}
 { echo "name=$name"; echo "folder=$folder"; } | tee -a "$GITHUB_OUTPUT"
+[[ -z "${KEPT_ANEW:-}" ]] || { echo "made anew here, whether or not a run has it"; exit 0; }
 
 # Only what a run of this repository made: a fork's pull request can leave things here under any name.
 id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$name&per_page=100" --jq '

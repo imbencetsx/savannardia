@@ -15,6 +15,7 @@ on:
     # Leave these empty to build and test. ./savannah.sh try fills them in.
     inputs:
       dry_run: { description: "Put a release together, and don't make it", type: boolean }
+      seed: { description: "Save what is compiled for this branch's next runs, as main always does", type: boolean }
       try: { description: "Used by ./savannah.sh try", type: string }
       build: { description: "Used by ./savannah.sh try", type: string }
       minutes: { description: "Used by ./savannah.sh try", type: string }
@@ -106,6 +107,34 @@ jobs:
           ./savannah.sh sync
           [[ "$(git rev-parse HEAD)" == "$before" ]] || echo merged=yes >>"$GITHUB_OUTPUT"
 
+  # A push to a branch skips the systems its changes can't reach. Anything else, or any doubt, is all of them.
+  plan:
+    if: ${{ !inputs.try }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      platforms: ${{ steps.affected.outputs.platforms }}
+      windows: ${{ steps.affected.outputs.windows }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          filter: blob:none
+          sparse-checkout: savannah/release
+      - id: affected
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ (github.ref_type == 'tag' || inputs.dry_run) && 'yes' || '' }}
+          BRANCH: ${{ github.event_name == 'push' && github.ref_type == 'branch' && github.ref != 'refs/heads/main' && 'yes' || '' }}
+        run: |
+          # GitHub names 300 files at most, so that many may be more.
+          if [[ "$BRANCH" == yes ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq '.files | select(length < 300) | .[] | .filename, (.previous_filename // empty)' >"$RUNNER_TEMP/changed" || : >"$RUNNER_TEMP/changed"
+          else
+            : >"$RUNNER_TEMP/changed"
+          fi
+          savannah/release/affected.sh <"$RUNNER_TEMP/changed" | tee -a "$GITHUB_OUTPUT"
+
   patches:
     if: ${{ !inputs.try }}
     runs-on: ubuntu-latest
@@ -137,27 +166,38 @@ jobs:
         run: ./savannah.sh check upstream/main
 
   desktop:
-    needs: first
+    needs: [first, plan]
     permissions:
       contents: read
       actions: read
-    if: ${{ !cancelled() && !inputs.try && needs.first.result != 'failure' && (github.event_name != 'schedule' || needs.first.outputs.merged == 'yes') }}
+    if: ${{ !cancelled() && !inputs.try && needs.first.result != 'failure' && needs.plan.result == 'success' && needs.plan.outputs.platforms != '[]' && (github.event_name != 'schedule' || needs.first.outputs.merged == 'yes') }}
     strategy:
       fail-fast: false
       matrix:
-        # The Mac's part takes GitHub an hour and a Mac minutes: ./savannah.sh mac. A release is still built here.
-        platform: ${{ fromJSON((github.ref_type == 'tag' || inputs.dry_run) && '["linux", "windows", "macos"]' || '["linux", "windows"]') }}
-    runs-on: ${{ matrix.platform == 'linux' && 'ubuntu-24.04' || matrix.platform == 'windows' && 'windows-2025' || 'macos-26' }}
+        # macos-tests is apart from the app for a release, or when nothing but tests changed.
+        platform: ${{ fromJSON(needs.plan.outputs.platforms) }}
+    runs-on: ${{ matrix.platform == 'linux' && 'ubuntu-24.04' || 'macos-latest' }}
     timeout-minutes: 120
-    env:
-      CARGO_INCREMENTAL: 0
+    env: &build-env
+      # A release is optimized, and compiled from nothing but what sccache holds. The rest is only to be checked: it is
+      # compiled as fast as can be, starting from what main compiled (savannah/release/warm.sh).
+      CARGO_INCREMENTAL: ${{ (github.ref_type == 'tag' || inputs.dry_run) && '0' || '1' }}
+      SAVANNAH_PROFILE: ${{ !(github.ref_type == 'tag' || inputs.dry_run) && (startsWith(matrix.platform, 'macos') && 'dev-fast' || 'ci-package') || '' }}
+      KEEP_WARM: ${{ !(github.ref_type == 'tag' || inputs.dry_run) && github.event_name != 'schedule' && (github.ref == 'refs/heads/main' || inputs.seed) && 'yes' || '' }}
       SCCACHE_DIR: ${{ github.workspace }}/build/sccache
       SCCACHE_CACHE_SIZE: 1500M
       # Or it stops after ten quiet minutes, and its count with it.
       SCCACHE_IDLE_TIMEOUT: 0
       # Only a release, or trying one, gets to see the signing secrets. There are none yet, see savannah/release/README.md.
       SIGN: ${{ (github.ref_type == 'tag' || inputs.dry_run) && 'yes' || '' }}
-    steps:
+    steps: &build-steps
+      # Runs beside all that follows, up to where cargo needs it.
+      - name: Start fetching the compiler, and what it made of main
+        shell: bash
+        env: { GH_TOKEN: "${{ github.token }}", PLATFORM: "${{ startsWith(matrix.platform, 'macos') && 'macos' || matrix.platform }}" }
+        run: |
+          gh api -H 'Accept: application/vnd.github.raw' "repos/$GITHUB_REPOSITORY/contents/savannah/release/ahead.sh?ref=$GITHUB_SHA" >"$RUNNER_TEMP/ahead.sh"
+          bash "$RUNNER_TEMP/ahead.sh" "$PLATFORM"
       - if: runner.os == 'Linux'
         name: Start installing Linux build and runtime dependencies
         run: |
@@ -171,29 +211,54 @@ jobs:
           git config --global core.autocrlf false
           git config --global core.symlinks false
           git config --global core.longpaths true
+      # Two copies of Ardia are written here, this and the patched one: by all cores, and without what no desktop app is
+      # made of. build/tree leaves out the same folders.
+      - run: git config --global checkout.workers 0
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
           filter: blob:none
           persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/apps/iphone/
+            !/apps/android/
+            !/apps/dashboard/
+            !/apps/docs/
+            !/apps/videos/
+            !/apps/site/public/
+            !/packages/phone/
+            !/tools/lint-rules/
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: 24
-      - if: runner.os != 'macOS' && !env.SIGN
-        name: Was the terminal's library built before
-        id: terminal
+      - if: runner.os == 'Windows' && !env.SIGN && github.event_name != 'schedule'
+        name: Was Windows' terminal built before
+        id: program
         shell: bash
         env: &ask { GH_TOKEN: "${{ github.token }}" }
+        run: savannah/release/kept.sh get program
+      - if: runner.os != 'macOS' && !env.SIGN && !steps.program.outputs.found
+        name: Or at least its library
+        id: terminal
+        shell: bash
+        env: *ask
         run: savannah/release/kept.sh get terminal
-      # And with the library there, compile Windows' terminal too: it needs none of the patches, only a compiler no
-      # merge changes. Its test counts processes, so it has the machine to itself, below.
-      - name: Prepare the patch stack, and get the compiler meanwhile
+      # Windows' terminal needs none of the patches, only the compiler. It is tested in a job of its own.
+      - name: Prepare the patch stack, and the terminal and bun meanwhile
         shell: bash
         env:
-          TERMINAL: ${{ runner.os == 'Windows' && github.event_name != 'schedule' && steps.terminal.outputs.found }}
+          TERMINAL: ${{ runner.os == 'Windows' && !steps.program.outputs.found }}
+          SAVANNAH_AT_ONCE: 'yes'
         run: |
           set -euo pipefail
-          { rustc --version; if [[ "$TERMINAL" == yes ]]; then savannah/terminal/program/build.sh build/windows-terminal --compile; fi; } >"$RUNNER_TEMP/terminal.log" 2>&1 & rust=$!
+          {
+            for _ in {1..600}; do [[ ! -f "$RUNNER_TEMP/ahead/rust.done" ]] || break; sleep 0.5; done
+            cat "$RUNNER_TEMP/ahead/rust.log"
+            rustc --version
+            if [[ "$TERMINAL" == true ]]; then savannah/terminal/program/build.sh build/windows-terminal; fi
+          } >"$RUNNER_TEMP/terminal.log" 2>&1 & rust=$!
           [[ "$RUNNER_OS" == Windows ]] || npm install --global bun@1.3.14 & bun=$!
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then ./savannah.sh sync; fi
@@ -212,7 +277,8 @@ jobs:
         name: Was this very app compiled before
         id: app
         shell: bash
-        env: *ask
+        # What the next runs start from has to be compiled, also when an earlier run has the app.
+        env: { GH_TOKEN: "${{ github.token }}", KEPT_ANEW: "${{ env.KEEP_WARM }}" }
         run: |
           savannah/release/kept.sh get app
           # Every file of Ardia's, in one line, and the rest to compare with another run's.
@@ -224,10 +290,14 @@ jobs:
         shell: bash
         env: *ask
         run: savannah/release/kept.sh get blocker
-      # The newest of this branch, or else of main. Saved at the end, also after a failed test.
+      - if: ${{ !env.SIGN && !steps.app.outputs.found }}
+        name: Compile only what differs from main
+        shell: bash
+        run: savannah/release/warm.sh use
+      # For a release: the newest of main, or of this branch. Saved at the end, also after a failed test.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         id: kept
-        if: ${{ !steps.app.outputs.found }}
+        if: env.SIGN
         with:
           path: &kept |
             ~/.cargo/registry
@@ -241,16 +311,26 @@ jobs:
             savannah-3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'savannah/terminal/program/build.sh', 'savannah/terminal/build.sh', 'version.env') }}-
             savannah-3-${{ runner.os }}-${{ runner.arch }}-
       - name: Keep what the compiler makes of unchanged code
-        if: ${{ !steps.app.outputs.found }}
+        if: env.SIGN
         shell: bash
         run: savannah/release/sccache.sh
       - if: runner.os == 'Linux'
         name: Build, test the terminal, install, launch and remove the archive and the .deb on X11
         run: dbus-run-session -- xvfb-run -a bash savannah/release/unix.sh
-      - if: runner.os == 'macOS'
+      - if: matrix.platform == 'macos-tests'
         name: Test native code
         run: ./savannah.sh test --rust
-      - if: runner.os == 'macOS'
+      - if: matrix.platform == 'macos' && !env.SIGN
+        name: Build, then test native code while the DMG is made, downloaded as a person would and the app launched out of it
+        run: |
+          ./savannah.sh build --fast
+          ./savannah.sh test --rust >"$RUNNER_TEMP/tests.log" 2>&1 & tests=$!
+          failed=
+          SAVANNAH_BUILT=yes bash savannah/release/unix.sh || failed="the app"
+          wait $tests || failed="$failed the tests"
+          cat "$RUNNER_TEMP/tests.log"
+          [[ -z "$failed" ]] || { echo "failed: $failed"; exit 1; }
+      - if: matrix.platform == 'macos' && env.SIGN
         name: Build, make the DMG, download it as a person would and launch the app out of it
         env:
           MAC_CERTIFICATE: ${{ env.SIGN && secrets.MAC_CERTIFICATE }}
@@ -260,17 +340,11 @@ jobs:
           NOTARY_ISSUER: ${{ env.SIGN && secrets.NOTARY_ISSUER }}
         run: bash savannah/release/unix.sh
       - if: runner.os == 'Windows'
-        name: Build the AI terminal, if it isn't yet, and run a shell in it
-        # It takes a few. A test that waits for good would have the machine for six hours.
-        timeout-minutes: 20
-        shell: bash
-        run: savannah/terminal/program/build.sh build/windows-terminal --test
-      - if: runner.os == 'Windows'
         uses: ./.github/actions/ubo
         with:
           out_dir: ${{ runner.temp }}/gpui-ubo
       - if: runner.os == 'Windows'
-        name: Build, check DLLs, install and load a local page
+        name: Build, check DLLs and make the installer
         env:
           GH_TOKEN: ${{ github.token }}
           WINDOWS_CERTIFICATE: ${{ env.SIGN && secrets.WINDOWS_CERTIFICATE }}
@@ -282,34 +356,39 @@ jobs:
         run: |
           mkdir -p dist/try && tar -C dist/try -xzf dist/savannardia-linux-x64.tar.gz
           dbus-run-session -- xvfb-run -a -s '-screen 0 1440x900x24' bash savannah/test/desktop-linux.sh dist/try/app dist/screenshots
-      - if: runner.os == 'Windows'
-        name: Drive the installed app, upgrade it and take it out
-        timeout-minutes: 20
-        run: ./savannah/test/desktop-windows.ps1 dist/savannardia-windows-x64.exe dist/screenshots
-      - if: always() && runner.os != 'macOS'
+      # Before anything is kept for later: Windows' tests wait for it.
+      - if: matrix.platform != 'macos-tests' && (github.event_name != 'schedule' || matrix.platform == 'windows')
+        name: Save the package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ${{ github.event_name == 'schedule' && 'preview' || 'tested' }}-${{ matrix.platform }}
+          path: dist/savannardia-*
+          if-no-files-found: error
+          # They are compressed already.
+          compression-level: 0
+          # ./savannah.sh try opens these.
+          retention-days: ${{ github.event_name == 'schedule' && 1 || 30 }}
+      # Only main saves this, and a run that was asked to. Not after a failure: half a build says it is newer than it is.
+      # An artifact and not a cache: those are 10 GB in all, and one of these for each system is 8.
+      - if: env.KEEP_WARM && matrix.platform != 'macos-tests'
+        name: Pack what this compiled, for the next runs
+        shell: bash
+        env: { PLATFORM: "${{ matrix.platform }}" }
+        run: |
+          savannah/release/warm.sh note
+          du -hd 3 build/tree/target | sort -h | tail -12
+          savannah/release/warm.sh pack "$RUNNER_TEMP/warm-2-$PLATFORM.tar.zst"
+      - if: env.KEEP_WARM && matrix.platform != 'macos-tests'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: { path: "${{ runner.temp }}/warm-2-${{ matrix.platform }}.tar.zst", archive: false, if-no-files-found: error, retention-days: 30, overwrite: true }
+      - if: always() && runner.os == 'Linux'
         name: Save the pictures
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: screenshots-${{ matrix.platform }}
+          name: screenshots-linux
           path: dist/screenshots
           if-no-files-found: ignore
           retention-days: 30
-      - if: always() && runner.os == 'Windows'
-        name: Save the picture of the terminal in the browser
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: terminal-picture
-          path: ${{ runner.temp }}/savannah/terminal/*.png
-          if-no-files-found: ignore
-          retention-days: 7
-      - if: failure() && runner.os == 'Windows'
-        name: Save the package that failed, to look at
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: failed-windows
-          path: dist/savannardia-*
-          if-no-files-found: ignore
-          retention-days: 3
       - if: failure() && runner.os != 'Windows'
         run: tail -100 build/build.log || true
       # Also when a test failed on it: the same files would only give the same again.
@@ -321,6 +400,10 @@ jobs:
         name: Keep the terminal's library
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with: { name: "${{ steps.terminal.outputs.name }}", path: "${{ steps.terminal.outputs.folder }}", retention-days: 90, overwrite: true }
+      - if: ${{ !cancelled() && steps.program.outputs.name && !steps.program.outputs.found && hashFiles('build/windows-terminal/terminal.exe') }}
+        name: Keep Windows' terminal
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: { name: "${{ steps.program.outputs.name }}", path: "${{ steps.program.outputs.folder }}", retention-days: 30, overwrite: true }
       - if: ${{ !cancelled() && steps.blocker.outputs.name && !steps.blocker.outputs.found && hashFiles('build/kept-blocker/storage.json') }}
         name: Keep the content blocker's lists
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -336,7 +419,7 @@ jobs:
         with:
           path: *kept
           key: ${{ steps.kept.outputs.cache-primary-key }}
-      - if: runner.os == 'macOS' && !cancelled()
+      - if: matrix.platform == 'macos' && !cancelled()
         name: Save what macOS says about a downloaded copy
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -344,19 +427,137 @@ jobs:
           path: dist/gatekeeper.png
           if-no-files-found: ignore
           retention-days: 30
-      - if: github.event_name != 'schedule'
-        name: Save tested package
+
+  # The same steps, apart from the others: its tests start when it is done, and don't wait for the Mac.
+  windows-build:
+    name: windows
+    needs: [first, plan]
+    permissions:
+      contents: read
+      actions: read
+    if: ${{ !cancelled() && !inputs.try && needs.first.result != 'failure' && needs.plan.outputs.windows == 'yes' && (github.event_name != 'schedule' || needs.first.outputs.merged == 'yes') }}
+    strategy:
+      matrix:
+        platform: [windows]
+    # Only a release, or trying one, is compiled on Blacksmith, which counts its minutes. All else is on GitHub's free ones.
+    runs-on: ${{ (github.ref_type == 'tag' || inputs.dry_run) && 'blacksmith-8vcpu-windows-2025' || 'windows-2025' }}
+    timeout-minutes: 120
+    env: *build-env
+    steps: *build-steps
+
+  # Windows' terminal, tested by itself: it needs nothing of the browser, and has the machine to itself to count processes.
+  windows-terminal:
+    name: windows (terminal)
+    needs: [first, plan]
+    permissions:
+      contents: read
+      actions: read
+    if: ${{ !cancelled() && !inputs.try && needs.first.result != 'failure' && needs.plan.outputs.windows == 'yes' && (github.event_name != 'schedule' || needs.first.outputs.merged == 'yes') }}
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - name: Keep source files byte-identical on Windows
+        run: |
+          git config --global core.autocrlf false
+          git config --global core.symlinks false
+          git config --global core.longpaths true
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          filter: blob:none
+          sparse-checkout: savannah
+          persist-credentials: false
+      - if: github.ref_type != 'tag' && !inputs.dry_run
+        name: Was its library built before
+        id: terminal
+        shell: bash
+        env: *ask
+        run: savannah/release/kept.sh get terminal
+      - name: Test it, and run a shell in it
+        # It takes a few. A test that waits for good would have the machine for six hours.
+        timeout-minutes: 20
+        shell: bash
+        run: savannah/terminal/program/build.sh build/windows-terminal --test
+      - if: ${{ !cancelled() && steps.terminal.outputs.name && !steps.terminal.outputs.found && hashFiles('build/ghostty/library-vt-*/licences/ghostty-LICENSE') }}
+        name: Keep its library
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: { name: "${{ steps.terminal.outputs.name }}", path: "${{ steps.terminal.outputs.folder }}", retention-days: 90, overwrite: true }
+
+  # The tests of the installer, side by side. They need a desktop, so a release's are on GitHub's machines too.
+  windows-test:
+    name: windows (${{ matrix.test }})
+    needs: windows-build
+    if: ${{ !cancelled() && needs.windows-build.result == 'success' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        test: [installer, window, upgrade]
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - name: Keep source files byte-identical on Windows
+        run: |
+          git config --global core.autocrlf false
+          git config --global core.symlinks false
+          git config --global core.longpaths true
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: ${{ github.event_name == 'schedule' && '0' || '1' }}
+          filter: blob:none
+          sparse-checkout: |
+            savannah
+            scripts
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: ${{ github.event_name == 'schedule' && 'preview' || 'tested' }}-windows
+          path: dist
+      - if: github.event_name == 'schedule'
+        name: Bring in the Ardia that was built
+        shell: bash
+        run: ./savannah.sh sync
+      - if: matrix.test == 'installer'
+        name: Install, load a local page and open the AI terminal
+        timeout-minutes: 15
+        run: ./savannah/release/windows-check.ps1 dist/savannardia-windows-x64.exe
+      - if: matrix.test == 'window'
+        name: Drive the installed app
+        timeout-minutes: 20
+        run: ./savannah/test/desktop-windows.ps1 dist/savannardia-windows-x64.exe dist/screenshots -Part window
+      - if: matrix.test == 'upgrade'
+        name: Install it beside a stock Ardia, upgrade it while it is open and take it out
+        timeout-minutes: 15
+        run: ./savannah/test/desktop-windows.ps1 dist/savannardia-windows-x64.exe dist/screenshots -Part upgrade
+      - if: always()
+        name: Save the pictures
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: tested-${{ matrix.platform }}
-          path: dist/savannardia-*
-          if-no-files-found: error
-          # ./savannah.sh try opens these.
+          name: ${{ matrix.test == 'window' && 'screenshots-windows' || matrix.test == 'upgrade' && 'installer-logs' || 'terminal-picture' }}
+          path: |
+            dist/screenshots
+            ${{ runner.temp }}/savannah/terminal/*.png
+          if-no-files-found: ignore
           retention-days: 30
+
+  # One answer for the whole run.
+  checked:
+    name: Everything passed
+    needs: [first, plan, patches, desktop, windows-build, windows-terminal, windows-test]
+    if: ${{ always() && !inputs.try }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          [[ ! "$RESULTS" =~ failure|cancelled ]]
 
   candidates:
     name: Verify release candidates
-    needs: [patches, desktop]
+    needs: [patches, desktop, windows-build, windows-terminal, windows-test]
     if: github.ref_type == 'tag' || inputs.dry_run
     runs-on: ubuntu-24.04
     steps:

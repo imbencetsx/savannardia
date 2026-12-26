@@ -16,7 +16,7 @@
 #   ./savannah.sh compile         only see whether it all still compiles (what CI does)
 #   ./savannah.sh quick           the laws, the plugin and the settings, in seconds, whoever else is building
 #   ./savannah.sh test [--rust]   the plugin's and the tool's own tests (--rust: our Rust's too)
-#   ./savannah.sh mac             everything that is checked on a Mac, here: GitHub only does it for a release
+#   ./savannah.sh mac             everything that is checked on a Mac, here and optimized: GitHub only does that for a release
 #   ./savannah.sh release         is this commit ready to be a release, and what would happen (--yes: start it)
 #
 #   ./savannah.sh tree            write the patched sources to build/tree, to edit there
@@ -124,6 +124,16 @@ compose() {
   tip="$parent"
 }
 
+# All patches at once, without a commit for each: one git instead of a hundred, which Windows needs half a minute for.
+# Sets tip like compose does, or fails. With SAVANNAH_AT_ONCE, on machines where nobody edits build/tree. `check` sees that both give the same.
+at_once() {
+  local at index="$scratch/base.index"
+  at="$(base_tree "$1")" || return 1
+  # shellcheck disable=SC2046
+  in_index "$index" apply --cached --whitespace=nowarn $(names | sed 's|.*|savannah/patches/&.patch|') </dev/null 2>/dev/null || return 1
+  at="$(in_index "$index" write-tree)" && tip="$(commit "$at" -m "ardia $(git rev-parse "$1") with our patches")" && broken=""
+}
+
 # The commit in the build tree for patch $1, or the one it would follow.
 commit_of() { git log --format='%H %s' "$tip" | awk -v n="$1" '$2 == n { print $1; exit }'; }
 
@@ -195,7 +205,7 @@ make_tree() {
     say "build/tree is ready, no patch changed"
     return
   fi
-  compose HEAD
+  { [[ -n "${SAVANNAH_AT_ONCE:-}" ]] && at_once HEAD; } || compose HEAD
   show_tree
   [[ -n "$broken" ]] || printf '%s' "$key $tip" >"$root/build/tree.key"
   [[ -z "$broken" ]] || fail "no longer applies:$broken. Start with ./savannah.sh fix$(printf '%s' "$broken" | awk '{print " " $1}')"
@@ -211,6 +221,10 @@ cmd_check() {
   touched="$(git diff --name-only --no-renames --diff-filter=MDT "$(upstream_base)" HEAD | grep -vE '^savannah(/|\.sh$)' || true)"
   [[ -z "$touched" ]] || { say "  WARNING Ardia's own files changed on this branch (move these into a patch):"; say "$touched" | sed 's/^/            /'; }
   [[ -z "$broken" ]] || return 1
+  local each="$tip"
+  if at_once "$ref"; then
+    [[ "$(git rev-parse "$tip^{tree}")" == "$(git rev-parse "$each^{tree}")" ]] || fail "applied at once the patches give something else than one by one, and GitHub builds the first: git diff $each $tip"
+  fi
 }
 
 # Folds what was edited in build/tree into one patch, and writes the ones after it again.
@@ -384,6 +398,13 @@ cmd_build() {
   [[ -n "$version" && -n "$build_number" ]] || fail "missing Ardia version or build number in version.env"
   [[ -z "${SAVANNAH_APP:-}" ]] || fail "SAVANNAH_APP is only for run and stop"
   say "building $version ($kind); the whole log is build/build.log"
+  # The command and the terminal need nothing of the browser, so they are made while it compiles.
+  local beside="$root/build/beside" command terminal
+  identity="$(signing_identity)"
+  rm -rf "${beside:?}"
+  mkdir -p "$beside"
+  savannah/cli/build.sh "$tree" "$root/build/cli" "$beside/command" >"$beside/command.log" 2>&1 & command=$!
+  SAVANNAH_IDENTITY="${identity:--}" savannah/terminal/build.sh "$beside/Terminal.app" >"$beside/terminal.log" 2>&1 & terminal=$!
   if ! (cd "$tree" && ARDIA_RELEASE_VERSION="$version" ARDIACORE_ENGINE_COMMIT="$(upstream_base)" scripts/build-gpui-macos.sh "${flags[@]}" --out "$out") >"$root/build/build.log" 2>&1; then
     grep -E -A6 '^(error|build-gpui-macos: )' "$root/build/build.log" | head -60 >&2 || tail -20 "$root/build/build.log" >&2
     fail "the build failed (above). savannah/src is ours; Ardia's side is build/tree"
@@ -409,10 +430,14 @@ cmd_build() {
   icon_into "$app"
   plugin_into "$app/Contents/Resources/Savannah/plugin"
   cp savannah/cli/savannardia "$app/Contents/Resources/Savannah/savannardia"
-  savannah/cli/build.sh "$tree" "$root/build/cli" "$app/Contents/Resources/Savannah/command"
+  wait $command || { cat "$beside/command.log" >&2; fail "the command didn't build (above)"; }
+  cat "$beside/command.log"
+  [[ ! -d "$beside/command" ]] || mv "$beside/command" "$app/Contents/Resources/Savannah/command"
   savannah/release/licences.sh "$app/Contents/Resources/Licenses"
-  identity="$(signing_identity)"
-  SAVANNAH_IDENTITY="${identity:--}" savannah/terminal/build.sh "$app/Contents/Helpers/Terminal.app" 2>>"$root/build/build.log" || fail "the terminal didn't build: build/build.log"
+  wait $terminal || { cat "$beside/terminal.log" >&2; fail "the terminal didn't build (above)"; }
+  cat "$beside/terminal.log"
+  mkdir -p "$app/Contents/Helpers"
+  [[ ! -d "$beside/Terminal.app" ]] || mv "$beside/Terminal.app" "$app/Contents/Helpers/Terminal.app"
   SAVANNAH_IDENTITY="${identity:--}" savannah/dock/build.sh "$app" 2>>"$root/build/build.log" || fail "the Dock icon's plug-in didn't build: build/build.log"
   codesign --force --sign "${identity:--}" --entitlements "$tree/crates/ardia-app/resources/Ardia.entitlements" "$app" 2>/dev/null
   codesign --verify --strict "$app" || fail "the app's signature doesn't hold"
@@ -494,17 +519,24 @@ cmd_compile() {
 # What can be known without the browser's window. It never waits for a build: compiling the settings takes
 # under 300 MB, so they go in the light lane of Ardia's lock. The rest of our Rust takes 4 GB, and its turn.
 cmd_quick() {
-  local status=0 plugin lane=()
+  local status=0 plugin lane=() flags=() flag
+  while IFS= read -r flag; do flags+=("$flag"); done < <(as_the_app)
   node --test savannah/test/*.test.mjs >"$scratch/plugin.log" 2>&1 & plugin=$!
   if [[ -d "$tree/target" ]]; then
     [[ "$(uname)" != Darwin ]] || lane=("$tree/scripts/agent/locked" cargo --check --wait 300 --)
-    (cd "$tree" && ${lane[@]+"${lane[@]}"} cargo test --quiet --profile dev-fast -p ardia-theme --lib savannah) || status=1
+    (cd "$tree" && ${lane[@]+"${lane[@]}"} env ${flags[@]+"${flags[@]}"} cargo test --quiet --profile dev-fast -p ardia-theme --lib savannah) || status=1
   else
     say "SKIPPED the settings' Rust tests: nothing is compiled here yet. ./savannah.sh test --rust does it once"
   fi
   wait "$plugin" || status=1
   if [[ "$status" == 0 ]]; then grep -E '^. (pass|fail) ' "$scratch/plugin.log"; else cat "$scratch/plugin.log"; fi
   return $status
+}
+
+# What the compiler gets from build-gpui-macos.sh --dev-fast, so the tests and the app share what is compiled for both.
+as_the_app() {
+  [[ "$(uname)" != Darwin ]] || printf '%s\n' CARGO_TARGET_AARCH64_APPLE_DARWIN_RUSTFLAGS='-C link-arg=-Wl,-no_deduplicate' \
+    MACOSX_DEPLOYMENT_TARGET="$(sed -n 's/^ARDIA_MIN_MACOS=//p' "$tree/version.env" 2>/dev/null)"
 }
 
 cmd_test() {
@@ -517,7 +549,9 @@ cmd_test() {
   if [[ "${1:-}" == --rust ]]; then
     stay_awake
     edited || cmd_tree
-    (cd "$tree" && in_turn cargo test --profile dev-fast -p ardia-theme -p ardia-ui --lib savannah) || status=1
+    local flags=() flag
+    while IFS= read -r flag; do flags+=("$flag"); done < <(as_the_app)
+    (cd "$tree" && in_turn env ${flags[@]+"${flags[@]}"} cargo test --profile dev-fast -p ardia-theme -p ardia-ui --lib savannah) || status=1
   fi
   wait "$plugin" || status=1
   cat "$scratch/plugin.log"

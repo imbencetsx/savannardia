@@ -11,7 +11,7 @@ import sys
 
 import verify
 
-REPO = "https://github.com/imbencetsx/savannardia"
+REPO = "https://github.com/eefochu/savannardia"
 CAPTIONS = {"mac-light": "Light", "mac-dark": "Dark"}
 
 
@@ -88,7 +88,7 @@ def main(candidates, sources, tag, out):
 GitHub also keeps a signed record of where each package was built:
 
 ```sh
-gh attestation verify savannardia-macos-arm64.dmg --repo imbencetsx/savannardia --source-ref refs/tags/{tag}
+gh attestation verify savannardia-macos-arm64.dmg --repo eefochu/savannardia --source-ref refs/tags/{tag}
 ```
 
 ## Source and licences

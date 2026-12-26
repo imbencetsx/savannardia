@@ -14,7 +14,7 @@ cp "$root/savannah/release/NOTICE" "$out/NOTICE.savannardia"
 done
 cat >"$out/SOURCE" <<SOURCE
 This copy of savannardia was built from
-  https://github.com/imbencetsx/savannardia/tree/$commit
+  https://github.com/eefochu/savannardia/tree/$commit
 How to build it: .github/README.md, savannah/README.md and savannah/linux/README.md there.
 
 The engine is Ardia's. Its patches and build scripts are in the same commit (engine/, scripts/windows/engine/,
