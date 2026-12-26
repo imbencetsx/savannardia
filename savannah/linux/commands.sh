@@ -27,7 +27,7 @@ cmd_build() {
   if [[ -n "${GITHUB_ACTIONS:-}" && -f "$library" ]]; then
     say "with the app an earlier run compiled from the same files"
   else
-    library="$(ARDIA_RELEASE_VERSION="$version" CARGO_INCREMENTAL=0 scripts/linux/build-gpui.sh app-lib --native --profile release 2>>"$log")" || {
+    library="$(ARDIA_RELEASE_VERSION="$version" CARGO_INCREMENTAL="${CARGO_INCREMENTAL:-0}" scripts/linux/build-gpui.sh app-lib --native --profile "${SAVANNAH_PROFILE:-release}" 2>>"$log")" || {
       grep -E -A8 '^error' "$log" | head -60 >&2
       fail "the build failed (above, or in build/build.log). savannah/linux/README.md has what it needs"
     }

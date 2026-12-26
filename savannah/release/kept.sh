@@ -41,8 +41,8 @@ case "$2" in
         [[ -n "$packages" ]]
         grep -v ' $' <<<"$packages" | LC_ALL=C sort
       fi
-      env | grep -E '^(CARGO|RUSTFLAGS|RUSTDOCFLAGS|CC|CXX|CFLAGS|CXXFLAGS|LDFLAGS|ARDIA)' | LC_ALL=C sort || true
-      grep -hE 'ARDIA_RELEASE_VERSION|CARGO|cargo build' savannah/linux/commands.sh savannah/release/windows.ps1
+      env | grep -E '^(CARGO|RUSTFLAGS|RUSTDOCFLAGS|CC|CXX|CFLAGS|CXXFLAGS|LDFLAGS|ARDIA|SAVANNAH_PROFILE)' | LC_ALL=C sort || true
+      grep -hiE 'ARDIA_RELEASE_VERSION|CARGO' savannah/linux/commands.sh savannah/release/windows.ps1
       cat savannah/release/kept.sh
     } ;;
   terminal)
@@ -65,6 +65,7 @@ key >"${RUNNER_TEMP:?}/kept-$2.txt"
 hash=$(sha256sum <"$RUNNER_TEMP/kept-$2.txt")
 name=kept-$2-$RUNNER_OS-$RUNNER_ARCH-${hash:0:24}
 { echo "name=$name"; echo "folder=$folder"; } | tee -a "$GITHUB_OUTPUT"
+[[ -z "${KEPT_ANEW:-}" ]] || { echo "made anew here, whether or not a run has it"; exit 0; }
 
 # Only what a run of this repository made: a fork's pull request can leave things here under any name.
 id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$name&per_page=100" --jq '
