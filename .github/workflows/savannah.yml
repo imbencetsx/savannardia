@@ -203,11 +203,25 @@ jobs:
           git config --global core.autocrlf false
           git config --global core.symlinks false
           git config --global core.longpaths true
+      # Two copies of Ardia are written here, this and the patched one: by all cores, and without what no desktop app is
+      # made of. build/tree leaves out the same folders.
+      - run: git config --global checkout.workers 0
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
           filter: blob:none
           persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/apps/iphone/
+            !/apps/android/
+            !/apps/dashboard/
+            !/apps/docs/
+            !/apps/videos/
+            !/apps/site/public/
+            !/packages/phone/
+            !/tools/lint-rules/
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: 24
@@ -355,7 +369,7 @@ jobs:
         shell: bash
         run: |
           savannah/release/warm.sh note
-          du -sh build/tree/target/* | sort -h | tail -5
+          du -hd 3 build/tree/target | sort -h | tail -12
       - if: ${{ env.KEEP_WARM && steps.warm.outputs.cache-primary-key }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
