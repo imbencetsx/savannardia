@@ -116,7 +116,7 @@ struct Shown {
     grabbed: f32,
     /// The agent whose menu is open, and where, if the system has no menus to show it in.
     menu: Option<(usize, Point<Pixels>)>,
-    /// How far the row of agents is scrolled, and for which of them in how much room it was.
+    /// How far the row of agents is scrolled, and for which of them at what width it was.
     agents: ScrollHandle,
     in_sight: Option<(usize, f32)>,
 }
@@ -431,9 +431,8 @@ fn rgb(colour: gpui::Hsla) -> i32 {
 fn header(c: &Chrome, mine: &Mine, picked: Option<usize>, room: Rect) -> AnyElement {
     let p = c.p;
     let running = RUNNING.load(Ordering::Relaxed);
-    let start = row_start(c.layout.lights, room);
     let agents = SHOWN.with_borrow_mut(|shown| {
-        let in_sight = picked.map(|picked| (picked, room.w - start));
+        let in_sight = picked.map(|picked| (picked, room.w));
         if std::mem::replace(&mut shown.in_sight, in_sight) != in_sight
             && let Some(at) = mine.agents.iter().position(|agent| Some(*agent) == picked)
         {
@@ -448,7 +447,7 @@ fn header(c: &Chrome, mine: &Mine, picked: Option<usize>, room: Rect) -> AnyElem
         .flex()
         .items_center()
         .gap(px(6.0))
-        .pl(px(start))
+        .pl(px(row_start(c.layout.lights, room)))
         .pr(px(EDGE))
         .child(
             div()

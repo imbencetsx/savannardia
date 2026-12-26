@@ -129,20 +129,15 @@ fn covering<'a>(some: &'a [Place], others: &'a [Place]) -> impl Iterator<Item = 
     })
 }
 
-/// A window with each layout as it stays, not on its way there.
-fn still(cx: &mut TestAppContext) -> Browser {
-    let browser = Browser::open(cx);
-    browser.update(cx, |_, window, cx| {
-        window.activate_a11y_for_tests();
-        cx.set_reduce_motion(true);
-    });
-    browser
-}
-
 fn every_way(platform: Platform, styles: &[&str], cx: &mut TestAppContext) {
     let _open = Open::with(0b1111, 0);
     let _drawn = DrawnPlatform::on(cx, platform);
-    let browser = still(cx);
+    let browser = Browser::open(cx);
+    browser.update(cx, |_, window, cx| {
+        window.activate_a11y_for_tests();
+        // Each layout as it stays, not on its way there.
+        cx.set_reduce_motion(true);
+    });
     let (mut wrong, mut seen, mut beside_lights) = (Vec::new(), 0, 0);
     for way in 0..1_usize << 7 {
         let is = |bit: usize| way >> bit & 1 == 1;
@@ -223,23 +218,16 @@ fn nothing_is_under_either_kind_of_button_on_linux(cx: &mut TestAppContext) {
 
 /// As narrow as it goes, with the lights in it.
 fn narrow(browser: &Browser, cx: &mut TestAppContext) {
-    let sidebar = SettingsPatch::new().set("tabLayout", "sidebar").set("sidebarSide", "right");
-    browser.patch(cx, sidebar.set("addressBar", "toolbar"));
+    browser.patch(cx, SettingsPatch::new().set("sidebarSide", "right"));
+    browser.update(cx, |_, window, _| window.activate_a11y_for_tests());
     SHOWN.with_borrow_mut(|shown| shown.dragged = Some(320.0));
-    browser.redraw(cx);
-    assert!(lights_in_row(browser, cx), "{:?}", LIGHTS.get());
-}
-
-fn lights_in_row(browser: &Browser, cx: &mut TestAppContext) -> bool {
-    let card = browser.drawn(cx, "savannah-terminal");
-    LIGHTS.get().is_some_and(|[x, y]| card.contains(&point(px(x), px(y))))
 }
 
 #[gpui::test]
 fn the_agent_that_is_open_is_in_sight(cx: &mut TestAppContext) {
     let _open = Open::with(0b1111, 0);
     let _drawn = DrawnPlatform::on(cx, Platform::Mac);
-    let browser = still(cx);
+    let browser = Browser::open(cx);
     narrow(&browser, cx);
     for (picked, name) in [(0, "Claude"), (3, "Antigravity"), (1, "Codex"), (2, "OpenCode"), (0, "Claude")] {
         changed(0b1111, 0b1111, 0, picked);
@@ -255,8 +243,9 @@ fn the_agent_that_is_open_is_in_sight(cx: &mut TestAppContext) {
 fn the_agents_that_do_not_fit_are_scrolled_to(cx: &mut TestAppContext) {
     let _open = Open::with(0b1111, 0);
     let _drawn = DrawnPlatform::on(cx, Platform::Mac);
-    let browser = still(cx);
+    let browser = Browser::open(cx);
     narrow(&browser, cx);
+    browser.redraw(cx);
     assert_eq!(in_sight(&browser, cx).first().map(String::as_str), Some("Claude"));
     let row = browser.drawn(cx, "terminal-agents").center();
     browser.visual(cx).simulate_event(gpui::ScrollEvent {
@@ -268,20 +257,4 @@ fn the_agents_that_do_not_fit_are_scrolled_to(cx: &mut TestAppContext) {
     let shown = in_sight(&browser, cx);
     assert!(!shown.contains(&"Claude".to_owned()), "{shown:?}");
     assert!(shown.contains(&AGENTS[3].1.split(' ').next().unwrap_or_default().to_owned()), "{shown:?}");
-}
-
-#[gpui::test]
-fn the_open_agent_stays_in_sight_when_the_lights_come_into_the_row(cx: &mut TestAppContext) {
-    let _open = Open::with(0b1111, 3);
-    let _drawn = DrawnPlatform::on(cx, Platform::Mac);
-    let browser = still(cx);
-    narrow(&browser, cx);
-    for side in ["left", "right", "left", "right"] {
-        browser.patch(cx, SettingsPatch::new().set("sidebarSide", side));
-        browser.redraw(cx);
-        browser.redraw(cx);
-        assert_eq!(lights_in_row(&browser, cx), side == "right");
-        let shown = in_sight(&browser, cx);
-        assert!(shown.iter().any(|shown| shown == "Antigravity"), "sidebar {side}: {shown:?}");
-    }
 }
